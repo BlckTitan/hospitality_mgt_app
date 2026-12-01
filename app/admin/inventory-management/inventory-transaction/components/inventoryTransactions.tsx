@@ -8,6 +8,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { usePermissions } from "../../../../../hooks/usePermissions";
 import { formatPropertyMoney, usePropertyCurrency } from "../../components/money";
+import { ExportBar } from "../../../../../shared/exportBar";
 
 function signedQuantity(type: string, quantity: number) {
   if (type === 'usage' || type === 'waste') return -Math.abs(quantity);
@@ -45,6 +46,30 @@ export default function InventoryTransactions({ currentPropertyId }: { currentPr
 
   return (
     <div className="w-full h-full">
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Stock movements"
+          filename="stock-movements"
+          rows={rows}
+          columns={[
+            { label: 'Date', value: (row) => new Date(row.transactionDate).toLocaleString() },
+            { label: 'Type', value: (row) => row.transactionType },
+            { label: 'Item', value: (row) => row.inventoryItem?.name || '' },
+            { label: 'SKU', value: (row) => row.inventoryItem?.sku || '' },
+            {
+              label: 'Quantity',
+              value: (row) => {
+                const qty = signedQuantity(row.transactionType, row.quantity);
+                const sign = qty > 0 ? '+' : '';
+                return `${sign}${qty} ${row.inventoryItem?.unit || ''}`.trim();
+              },
+            },
+            { label: 'Unit cost', value: (row) => formatPropertyMoney(row.unitCost, currency) },
+            { label: 'Total cost', value: (row) => formatPropertyMoney(row.totalCost, currency) },
+            { label: 'Reason', value: (row) => row.reason || '' },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">
           <thead>

@@ -1,6 +1,7 @@
 'use client';
 
 import TableComponent, { TableColumn } from '../../../../shared/table';
+import { ExportBar, exportColumnsFromTable } from '../../../../shared/exportBar';
 import { billTypeLabel, formatMoney, formatUtcDate } from './labels';
 
 export type HubBillRow = {
@@ -50,11 +51,14 @@ function UrgencyPanel({
 
   return (
     <section className={`min-w-0 border-2 p-3 ${panelClass}`}>
-      <div className='flex items-center justify-between gap-2 mb-3'>
-        <h4 className='mb-0'>{title}</h4>
-        <p className={`w-fit px-2 py-1 text-white rounded-sm mb-0 ${badgeClass}`}>
-          {rows.length}
-        </p>
+      <div className='flex flex-wrap items-center justify-between gap-2 mb-3'>
+        <div className='flex items-center gap-2'>
+          <h4 className='mb-0'>{title}</h4>
+          <p className={`w-fit px-2 py-1 text-white rounded-sm mb-0 ${badgeClass}`}>
+            {rows.length}
+          </p>
+        </div>
+        <ExportBar title={title} rows={rows} columns={exportColumnsFromTable(columns)} />
       </div>
       {rows.length === 0 ? (
         <p className='mb-0 text-sm text-slate-600'>{emptyMessage}</p>

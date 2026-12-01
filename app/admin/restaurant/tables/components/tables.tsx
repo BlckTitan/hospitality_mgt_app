@@ -11,6 +11,7 @@ import { Id } from '../../../../../convex/_generated/dataModel'
 import { usePermissions } from '../../../../../hooks/usePermissions'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
 import { sortByLabel } from '../../../../../shared/alphaSort'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 type TableStatus = 'available' | 'occupied' | 'reserved' | 'out-of-service'
 
@@ -101,6 +102,19 @@ export default function Tables({
           </select>
         </label>
         )}
+      </div>
+
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Restaurant tables"
+          rows={rows}
+          columns={[
+            { label: 'Table', value: (row) => row.tableNumber },
+            { label: 'Section', value: (row) => row.section || '' },
+            { label: 'Seats', value: (row) => row.capacity },
+            { label: 'Status', value: (row) => statusLabel[row.status as TableStatus] ?? row.status },
+          ]}
+        />
       </div>
 
       <div className="flex flex-wrap gap-3 mb-4 text-xs text-gray-600">

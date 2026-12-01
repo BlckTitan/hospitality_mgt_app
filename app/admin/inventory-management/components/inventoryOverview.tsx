@@ -10,6 +10,7 @@ import { api } from '../../../../convex/_generated/api';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { usePermissions } from '../../../../hooks/usePermissions';
 import { formatPropertyMoney, usePropertyCurrency } from './money';
+import { ExportBar } from '../../../../shared/exportBar';
 
 const TABS = ['Low stock', 'Open purchase orders', 'Incoming goods', 'Overdue tasks', 'Shortages'] as const;
 
@@ -96,6 +97,19 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
       </div>
 
       {tab === 'Low stock' && (
+        <div>
+        <div className="flex justify-end py-2">
+          <ExportBar
+            title="Low stock"
+            rows={data.lowStock}
+            columns={[
+              { label: 'Item', value: (row) => row.name },
+              { label: 'SKU', value: (row) => row.sku ?? '' },
+              { label: 'On hand', value: (row) => `${row.currentQuantity} ${row.unit}` },
+              { label: 'Reorder point', value: (row) => row.reorderPoint ?? '' },
+            ]}
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm border">
             <thead>
@@ -146,9 +160,22 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
             </tbody>
           </table>
         </div>
+        </div>
       )}
 
       {tab === 'Open purchase orders' && (
+        <div>
+        <div className="flex justify-end py-2">
+          <ExportBar
+            title="Open purchase orders"
+            rows={data.openOrders}
+            columns={[
+              { label: 'Order', value: (row) => row.orderNumber },
+              { label: 'Status', value: (row) => row.status },
+              { label: 'Total', value: (row) => formatPropertyMoney(row.totalAmount, currency) },
+            ]}
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm border">
             <thead>
@@ -178,9 +205,23 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
             </tbody>
           </table>
         </div>
+        </div>
       )}
 
       {tab === 'Incoming goods' && (
+        <div>
+        <div className="flex justify-end py-2">
+          <ExportBar
+            title="Incoming goods"
+            rows={data.incoming}
+            columns={[
+              { label: 'Order', value: (row) => row.orderNumber },
+              { label: 'Supplier', value: (row) => row.supplierName },
+              { label: 'Still due', value: (row) => row.outstandingQty },
+              { label: 'Expected', value: (row) => formatDate(row.expectedDeliveryDate) },
+            ]}
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm border">
             <thead>
@@ -212,9 +253,22 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
             </tbody>
           </table>
         </div>
+        </div>
       )}
 
       {tab === 'Overdue tasks' && (
+        <div>
+        <div className="flex justify-end py-2">
+          <ExportBar
+            title="Overdue inventory tasks"
+            rows={data.overdueTasks}
+            columns={[
+              { label: 'Task', value: (row) => row.taskType },
+              { label: 'Item', value: (row) => row.itemName },
+              { label: 'Due', value: (row) => formatDate(row.dueAt) },
+            ]}
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm border">
             <thead>
@@ -244,9 +298,24 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
             </tbody>
           </table>
         </div>
+        </div>
       )}
 
       {tab === 'Shortages' && (
+        <div>
+        <div className="flex justify-end py-2">
+          <ExportBar
+            title="Inventory shortages"
+            rows={data.shortages}
+            columns={[
+              { label: 'Item', value: (row) => row.itemName },
+              { label: 'Reason', value: (row) => row.reason ?? '' },
+              { label: 'Short', value: (row) => `${row.shortQty} ${row.unit}` },
+              { label: 'Needed', value: (row) => `${row.neededQty} ${row.unit}` },
+              { label: 'When', value: (row) => formatDate(row.createdAt) },
+            ]}
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm border">
             <thead>
@@ -276,6 +345,7 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
               ))}
             </tbody>
           </table>
+        </div>
         </div>
       )}
     </div>

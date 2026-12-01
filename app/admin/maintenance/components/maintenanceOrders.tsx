@@ -8,6 +8,7 @@ import { useState } from "react";
 import { usePermissions } from "../../../../hooks/usePermissions";
 import { formatPropertyMoney, usePropertyCurrency } from "../../inventory-management/components/money";
 import { intervalLabel, reminderPhrase } from "./maintenanceScheduleFields";
+import { ExportBar } from "../../../../shared/exportBar";
 
 type Board = "" | "unassigned" | "mine" | "overdue" | "dueSoon";
 
@@ -71,6 +72,35 @@ export default function MaintenanceOrders({ currentPropertyId }: { currentProper
         </div>
       )}
 
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Maintenance orders"
+          subtitle={board ? `Board: ${board}` : undefined}
+          rows={rows}
+          columns={[
+            { label: "Title", value: (row) => row.title },
+            { label: "Type", value: (row) => row.orderType },
+            {
+              label: "Lead",
+              value: (row) =>
+                row.lead?.staff ? `${row.lead.staff.firstName} ${row.lead.staff.lastName}` : "Unassigned",
+            },
+            { label: "Status", value: (row) => row.status },
+            { label: "Priority", value: (row) => row.priority },
+            { label: "Cost", value: (row) => formatCost(row, currency) },
+            { label: "Schedule", value: (row) => (row.isScheduled ? intervalLabel(row.intervalMonths) : "") },
+            {
+              label: "Due",
+              value: (row) => {
+                const due = new Date(row.dueAt).toLocaleDateString();
+                if (row.reminder) return `${due} (${reminderPhrase(row.reminder.daysUntil)})`;
+                if (row.overdue) return `${due} (overdue)`;
+                return due;
+              },
+            },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">
           <thead>

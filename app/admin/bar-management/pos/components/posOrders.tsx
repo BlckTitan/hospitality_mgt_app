@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation, useQuery } from 'convex/react'
+import { useConvex, useMutation, useQuery } from 'convex/react'
 import Link from 'next/link'
 import { FormEvent, useEffect, useState } from 'react'
 import { useDebounce } from 'use-debounce'
@@ -13,6 +13,8 @@ import { Id } from '../../../../../convex/_generated/dataModel'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-management/components/money'
 import Pagination from '../../../../../shared/ui-pagination'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
+import { collectQueryPages } from '../../../../../lib/tableExport'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 type StatusFilter = 'all' | 'open' | 'open_tab' | 'settled' | 'voided'
 type TypeFilter = 'all' | 'bar' | 'room_service'
@@ -52,6 +54,7 @@ function formatWhen(timestamp: number | undefined) {
 }
 
 export default function PosOrders() {
+  const convex = useConvex()
   const propertiesResponse = useQuery(api.property.listAccessibleProperties, {})
   const properties = propertiesResponse?.data ?? []
   const canSelectProperty = useCanSelectProperty()
@@ -316,6 +319,51 @@ export default function PosOrders() {
             'Matches are not limited to the current page.'}
         </p>
       )}
+
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Bar sales"
+          filename="bar-sales"
+          subtitle={[
+            status === 'all' ? 'All statuses' : STATUS_LABELS[status],
+            orderType === 'all' ? 'All types' : ORDER_TYPE_LABELS[orderType],
+            searchTerm ? `Matching "${searchTerm}"` : '',
+          ].filter(Boolean).join(' · ')}
+          disabled={!currentPropertyId || listLoading || searchLoading}
+          resolveRows={() => {
+            if (!currentPropertyId) return []
+            if (searching) return searchRows
+            return collectQueryPages((cursor) =>
+              convex.query(api.posOrders.listOrders, {
+                propertyId: currentPropertyId,
+                cursor: cursor ?? null,
+                limit: 50,
+                ...(status === 'all' ? {} : { status }),
+                ...(orderType === 'all' ? {} : { orderType }),
+                ...(searchTerm ? { searchTerm } : {}),
+              }),
+            )
+          }}
+          columns={[
+            { label: 'Check', value: (row) => checkLabel(row._id, row.checkSuffix) },
+            { label: 'Opened', value: (row) => row.openedAtDateKey },
+            { label: 'Type', value: (row) => ORDER_TYPE_LABELS[row.orderType] ?? row.orderType },
+            { label: 'Bar', value: (row) => row.barName || '' },
+            { label: 'Waiter', value: (row) => row.waiterName || '' },
+            { label: 'Status', value: (row) => STATUS_LABELS[row.status] ?? row.status },
+            {
+              label: 'Guest / room',
+              value: (row) => {
+                const place = row.roomLabel ? `Room ${row.roomLabel}` : row.guestLabel || ''
+                return row.guestName ? `${place} ${row.guestName}`.trim() : place
+              },
+            },
+            { label: 'Total', value: (row) => money(row.totalAmount) },
+            { label: 'Paid', value: (row) => money(row.amountPaid) },
+            { label: 'Due', value: (row) => money(row.balanceDue) },
+          ]}
+        />
+      </div>
 
       <TableSearch
         value={searchQuery}

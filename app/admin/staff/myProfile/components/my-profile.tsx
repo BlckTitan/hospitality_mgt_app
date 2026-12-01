@@ -15,6 +15,7 @@ import {
   EmergencyChangeForm,
   TimeOffRequestForm,
 } from './profileChangeForms'
+import { ExportBar } from '../../../../../shared/exportBar'
 import {
   PunctualityDaysTable,
   PunctualityPeriod,
@@ -134,6 +135,19 @@ export default function MyProfileComponent() {
       </div>
 
       {tab === 'Hours' && (
+        <div>
+        <div className='flex justify-end py-2'>
+          <ExportBar
+            title='My hours'
+            rows={detail.hours}
+            columns={[
+              { label: 'Date', value: (item) => new Date(item.workDate).toISOString().slice(0, 10) },
+              { label: 'Regular', value: (item) => item.regularHours },
+              { label: 'OT', value: (item) => item.overtimeHours },
+              { label: 'Status', value: (item) => item.status },
+            ]}
+          />
+        </div>
         <table className='w-full text-sm border'>
           <thead>
             <tr className='bg-slate-50'>
@@ -157,9 +171,26 @@ export default function MyProfileComponent() {
             )}
           </tbody>
         </table>
+        </div>
       )}
 
       {tab === 'Time off' && (
+        <div>
+        <div className='flex justify-end py-2'>
+          <ExportBar
+            title='My time off'
+            rows={detail.timeOff}
+            columns={[
+              { label: 'Type', value: (item) => item.timeOffTypeName },
+              {
+                label: 'Dates',
+                value: (item) =>
+                  `${new Date(item.startDate).toISOString().slice(0, 10)} – ${new Date(item.endDate).toISOString().slice(0, 10)}`,
+              },
+              { label: 'Status', value: (item) => item.status },
+            ]}
+          />
+        </div>
         <table className='w-full text-sm border'>
           <thead>
             <tr className='bg-slate-50'>
@@ -183,6 +214,7 @@ export default function MyProfileComponent() {
             )}
           </tbody>
         </table>
+        </div>
       )}
 
       {tab === 'Punctuality' && (
@@ -204,6 +236,16 @@ export default function MyProfileComponent() {
       )}
 
       {tab === 'Payslips' && (
+        <div>
+        <div className='flex justify-end py-2'>
+          <ExportBar
+            title='Payslips'
+            rows={detail.payslips}
+            columns={[
+              { label: 'Generated', value: (item) => new Date(item.generatedAt).toISOString().slice(0, 10) },
+            ]}
+          />
+        </div>
         <table className='w-full text-sm border'>
           <thead>
             <tr className='bg-slate-50'>
@@ -221,6 +263,7 @@ export default function MyProfileComponent() {
             )}
           </tbody>
         </table>
+        </div>
       )}
 
       {tab === 'Change requests' && (

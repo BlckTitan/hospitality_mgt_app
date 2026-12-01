@@ -1,8 +1,10 @@
 import type { FunctionArgs } from 'convex/server';
-import { useQuery } from 'convex/react';
+import { useConvex, useQuery } from 'convex/react';
 import { Dispatch, ReactNode, SetStateAction, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../convex/_generated/api';
 import { Id } from '../convex/_generated/dataModel';
+import { collectQueryPages } from '../lib/tableExport';
+import { ExportBar, exportColumnsFromTable } from './exportBar';
 import TableComponent, { TableColumn } from './table';
 import Spinner from './spinner';
 import Pagination from './ui-pagination';
@@ -49,6 +51,46 @@ function searchPlaceholder(collectionName: string) {
   return SEARCH_PLACEHOLDERS[collectionName] ?? 'Search';
 }
 
+const EXPORT_TITLES: Record<string, string> = {
+  staffs: 'Staff',
+  users: 'Users',
+  properties: 'Properties',
+  roles: 'Roles',
+  userRoles: 'User roles',
+  roomTypes: 'Room types',
+  rooms: 'Rooms',
+  reservations: 'Reservations',
+  guests: 'Guests',
+  suppliers: 'Suppliers',
+  inventoryItems: 'Inventory items',
+  inventoryTransactions: 'Stock movements',
+  purchaseOrders: 'Purchase orders',
+  purchaseOrderLines: 'Purchase order lines',
+  bars: 'Bars',
+  beverages: 'Beverages',
+  beverageCategories: 'Beverage categories',
+  shifts: 'Shifts',
+  shiftTemplates: 'Shift templates',
+  userStockLogs: 'Stock logs',
+  storeInventories: 'Store inventory',
+  storeTransactions: 'Store transactions',
+  pendingInvites: 'Pending invites',
+  hours: 'Hours',
+  timeOff: 'Time off',
+  payrolls: 'Payroll',
+  housekeepingTasks: 'Housekeeping tasks',
+  maintenanceOrders: 'Maintenance orders',
+  inventoryTasks: 'Inventory tasks',
+  expenses: 'Expenses',
+  billPeriods: 'Bills',
+  billAccounts: 'Bill accounts',
+};
+
+function exportTitleFor(collectionName: string, override?: string) {
+  if (override) return override;
+  return EXPORT_TITLES[collectionName] ?? 'Report';
+}
+
 interface SearchComponentProps {
   setSearchQuery: Dispatch<SetStateAction<string>>;
   placeholder: string;
@@ -66,6 +108,8 @@ export default function PaginationComponent({
   searchLeading,
   showSearch = true,
   showIndex = true,
+  showExport = true,
+  exportTitle,
   emptyLabel,
   reservationStatus,
 }: {
@@ -81,11 +125,16 @@ export default function PaginationComponent({
   searchLeading?: ReactNode;
   showSearch?: boolean;
   showIndex?: boolean;
+  /** Shows PDF, Excel, and Print above the table. */
+  showExport?: boolean;
+  /** Heading used on the downloaded or printed file. */
+  exportTitle?: string;
   /** Shown when the list is empty and no search is active. */
   emptyLabel?: string;
   /** Reservations list only. Narrows the page to one booking status. */
   reservationStatus?: 'pending' | 'confirmed' | 'checked-in' | 'checked-out' | 'cancelled';
 }) {
+  const convex = useConvex();
   const limit = 10;
   const listMemory = useRememberedList(
     `${collectionName}:${propertyId ?? ''}:${filterKey}`,
@@ -204,9 +253,40 @@ export default function PaginationComponent({
   const isEmpty = pagesClientRows
     ? filteredClientRows.length === 0
     : !response?.page || response.page.length === 0;
+  const exportColumns = useMemo(() => exportColumnsFromTable(columns), [columns]);
+  const reportTitle = exportTitleFor(collectionName, exportTitle);
+  const exportSubtitle = (pagesClientRows ? clientQuery : searchTerm)
+    ? `Matching "${pagesClientRows ? clientQuery : searchTerm}"`
+    : undefined;
+
+  const resolveExportRows = async () => {
+    if (pagesClientRows) return filteredClientRows;
+    if (!collectionName || CLIENT_DATA_TABLES.has(collectionName)) return currentData;
+    return collectQueryPages((cursor) =>
+      convex.query(api.functions.paginated.getPaginatedData, {
+        table: collectionName as PaginatedArgs['table'],
+        limit: 50,
+        ...(cursor ? { cursor } : {}),
+        ...(searchTerm ? { searchTerm } : {}),
+        ...(propertyId ? { propertyId: propertyId as Id<'properties'> } : {}),
+        ...(reservationStatus ? { reservationStatus } : {}),
+      }),
+    );
+  };
 
   return (
     <>
+      {showExport && (
+        <div className="flex justify-end py-2">
+          <ExportBar
+            title={reportTitle}
+            columns={exportColumns}
+            resolveRows={resolveExportRows}
+            subtitle={exportSubtitle}
+            disabled={loading || isEmpty}
+          />
+        </div>
+      )}
       {searchVisible && (
         <SearchComponent
           value={searchQuery}

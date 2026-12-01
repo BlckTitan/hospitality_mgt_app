@@ -6,6 +6,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { toast } from 'sonner';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { api } from '../../../../convex/_generated/api';
+import { ExportBar } from '../../../../shared/exportBar';
 
 interface ReorderAlert {
   _id: Id<'reorderAlerts'>;
@@ -107,9 +108,28 @@ const ReorderAlertsTable: React.FC<ReorderAlertsProps> = ({ currentPropertyId })
 
   return (
     <div className="w-full">
-      <div className="mb-4">
-        <h3 className="text-lg font-semibold text-gray-800">Reorder Alerts Overview</h3>
-        <p className="text-sm text-gray-600">Beverages that need restocking based on current inventory levels</p>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-semibold text-gray-800">Reorder Alerts Overview</h3>
+          <p className="text-sm text-gray-600">Beverages that need restocking based on current inventory levels</p>
+        </div>
+        <ExportBar
+          title="Reorder alerts"
+          rows={alerts}
+          columns={[
+            { label: 'Beverage', value: (row) => row.beverage?.name || 'Unknown Beverage' },
+            { label: 'Category', value: (row) => row.beverage?.category || '' },
+            { label: 'Unit', value: (row) => row.beverage?.unitOfMeasure || 'units' },
+            { label: 'Current quantity', value: (row) => row.qtyInStore ?? row.qtyAtAlert },
+            { label: 'Reorder level', value: (row) => row.reorderLevel },
+            {
+              label: 'Urgency',
+              value: (row) => getUrgencyLevel(row.qtyInStore ?? row.qtyAtAlert, row.reorderLevel).level,
+            },
+            { label: 'Status', value: (row) => row.status },
+            { label: 'Alert date', value: (row) => formatDate(row.alertedAt) },
+          ]}
+        />
       </div>
 
       <div className="overflow-x-auto">

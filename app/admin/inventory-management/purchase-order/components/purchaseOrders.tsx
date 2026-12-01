@@ -8,6 +8,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { usePermissions } from "../../../../../hooks/usePermissions";
 import { formatPropertyMoney, usePropertyCurrency } from "../../components/money";
+import { ExportBar } from "../../../../../shared/exportBar";
 
 const STATUS_CLASS: Record<string, string> = {
   draft: 'bg-gray-400',
@@ -48,6 +49,21 @@ export default function PurchaseOrders({ currentPropertyId }: { currentPropertyI
 
   return (
     <div className="w-full h-full">
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Purchase orders"
+          filename="purchase-orders"
+          rows={rows}
+          columns={[
+            { label: 'Order', value: (row) => row.orderNumber },
+            { label: 'Supplier', value: (row) => row.supplier?.name || '' },
+            { label: 'Date', value: (row) => new Date(row.orderDate).toLocaleDateString() },
+            { label: 'Lines', value: (row) => row.lines?.length ?? 0 },
+            { label: 'Total', value: (row) => formatPropertyMoney(row.totalAmount, currency) },
+            { label: 'Status', value: (row) => row.status },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">
           <thead>

@@ -9,6 +9,7 @@ import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-management/components/money'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 const selectClassName = 'w-full px-3 py-2 border border-gray-300 rounded-md text-sm'
 
@@ -275,7 +276,24 @@ export default function CashUp() {
       </form>
 
       <div className="overflow-x-auto">
-        <h4 className="text-base font-semibold mb-2">Recent cash-ups</h4>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-base font-semibold mb-0">Recent cash-ups</h4>
+          <ExportBar
+            title="Cash-ups"
+            rows={history?.data ?? []}
+            columns={[
+              { label: 'Date', value: (row) => row.settlementDateKey },
+              { label: 'Server', value: (row) => row.staffName || row.serverName || '' },
+              { label: 'Cash expected', value: (row) => money(row.expectedCash) },
+              { label: 'Cash counted', value: (row) => money(row.countedCash) },
+              { label: 'Cash variance', value: (row) => money(row.varianceCash) },
+              { label: 'Card expected', value: (row) => money(row.expectedCard ?? 0) },
+              { label: 'Card batch', value: (row) => (row.countedCard == null ? '' : money(row.countedCard)) },
+              { label: 'Card variance', value: (row) => (row.varianceCard == null ? '' : money(row.varianceCard)) },
+              { label: 'Status', value: (row) => row.status },
+            ]}
+          />
+        </div>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="border-b text-left">

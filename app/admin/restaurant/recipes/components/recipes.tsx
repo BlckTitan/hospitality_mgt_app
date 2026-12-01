@@ -9,6 +9,7 @@ import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-man
 import { usePermissions } from '../../../../../hooks/usePermissions'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
 import { sortByLabel } from '../../../../../shared/alphaSort'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 type PropertyOption = { _id: Id<'properties'>; name: string }
 
@@ -56,6 +57,19 @@ export default function Recipes({
           </select>
         </label>
         )}
+      </div>
+
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Recipes"
+          rows={rows}
+          columns={[
+            { label: 'Menu item', value: (row) => row.menuItem?.name ?? '' },
+            { label: 'Recipe', value: (row) => row.name },
+            { label: 'Servings', value: (row) => row.servings },
+            { label: 'Cost', value: (row) => (row.totalCost !== undefined ? money(row.totalCost) : '') },
+          ]}
+        />
       </div>
 
       <div className="overflow-x-auto">

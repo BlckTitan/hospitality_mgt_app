@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import { useDebounce } from 'use-debounce'
 import { useRememberedList } from '../../../../../shared/listPageState'
 import { TableSearch } from '../../../../../shared/pagination'
-import { useMutation, useQuery } from 'convex/react'
+import { useConvex, useMutation, useQuery } from 'convex/react'
 import { toast } from 'sonner'
 import { FcDocument } from 'react-icons/fc'
 import { Button } from '../../../../../shared/button'
@@ -16,6 +16,8 @@ import Link from 'next/link'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-management/components/money'
 import { usePermissions } from '../../../../../hooks/usePermissions'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
+import { collectQueryPages } from '../../../../../lib/tableExport'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 type StatusFilter = 'all' | 'open' | 'open_tab' | 'settled' | 'voided'
 type TypeFilter = 'all' | 'dine_in' | 'takeout' | 'room_service'
@@ -37,6 +39,7 @@ const ORDER_TYPE_LABELS: Record<string, string> = {
 }
 
 export default function Orders() {
+  const convex = useConvex()
   const propertiesResponse = useQuery(api.property.listAccessibleProperties, {})
   const properties = propertiesResponse?.data ?? []
   const [propertyId, setPropertyId] = useState('')
@@ -291,6 +294,51 @@ export default function Orders() {
           {searchMessage || 'Matches are not limited to the current page.'}
         </p>
       )}
+
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Restaurant sales"
+          filename="restaurant-sales"
+          subtitle={[
+            status === 'all' ? 'All statuses' : status.replace('_', ' '),
+            orderType === 'all' ? 'All types' : ORDER_TYPE_LABELS[orderType],
+            searchTerm ? `Matching "${searchTerm}"` : '',
+          ].filter(Boolean).join(' · ')}
+          disabled={!currentPropertyId || listLoading || searchLoading}
+          resolveRows={() => {
+            if (!currentPropertyId) return []
+            if (searching) return searchRows
+            return collectQueryPages((cursor) =>
+              convex.query(api.restaurantOrders.listOrders, {
+                propertyId: currentPropertyId,
+                cursor: cursor ?? null,
+                limit: 50,
+                ...(status === 'all' ? {} : { status }),
+                ...(orderType === 'all' ? {} : { orderType }),
+                ...(searchTerm ? { searchTerm } : {}),
+              }),
+            )
+          }}
+          columns={[
+            { label: 'Order', value: (row) => `#${row.checkSuffix || String(row._id).slice(-6)}` },
+            { label: 'Opened', value: (row) => row.openedAtDateKey },
+            { label: 'Type', value: (row) => ORDER_TYPE_LABELS[row.orderType] ?? row.orderType },
+            { label: 'Waiter', value: (row) => row.waiterName || '' },
+            {
+              label: 'Table / room',
+              value: (row) =>
+                row.table?.tableNumber
+                  ? `Table ${row.table.tableNumber}`
+                  : row.roomLabel
+                    ? `Room ${row.roomLabel}`
+                    : row.guestLabel || '',
+            },
+            { label: 'Status', value: (row) => row.status.replace('_', ' ') },
+            { label: 'Total', value: (row) => money(row.totalAmount) },
+            { label: 'Due', value: (row) => money(row.balanceDue) },
+          ]}
+        />
+      </div>
 
       <TableSearch
         value={searchQuery}

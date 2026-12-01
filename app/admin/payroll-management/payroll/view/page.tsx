@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
 import { PayrollPageGuide } from '../../components/payrollPageGuide';
+import { ExportBar } from '../../../../../shared/exportBar';
 
 function formatDate(ms?: number) {
   if (!ms) return '—';
@@ -97,7 +98,27 @@ function PayrollViewInner() {
         <a href="/admin/payroll-management/payroll">Back to Payroll</a>
       </div>
 
-      <h4 className="mb-2">Staff pay</h4>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h4 className="mb-0">Staff pay</h4>
+        <ExportBar<(typeof run.staffPay)[number]>
+          title={`Payroll ${formatDate(run.payPeriodStart)} to ${formatDate(run.payPeriodEnd)}`}
+          filename="payroll"
+          subtitle={run.statusLabel}
+          rows={run.staffPay}
+          columns={[
+            { label: 'Staff', value: (line) => line.staffName },
+            { label: 'Regular hours', value: (line) => line.regularHours },
+            { label: 'Overtime hours', value: (line) => line.overtimeHours },
+            { label: 'Gross', value: (line) => line.grossPay },
+            { label: 'Deductions', value: (line) => line.totalDeductions },
+            { label: 'Net', value: (line) => line.netPay },
+            {
+              label: 'Pay items',
+              value: (line) => line.items.map((item) => `${item.label}: ${item.amount}`).join('; '),
+            },
+          ]}
+        />
+      </div>
       <table className="table table-striped">
         <thead>
           <tr>

@@ -11,6 +11,7 @@ import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-man
 import { usePermissions } from '../../../../../hooks/usePermissions'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
 import { sortByLabel } from '../../../../../shared/alphaSort'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 type PropertyOption = { _id: Id<'properties'>; name: string }
 
@@ -69,9 +70,25 @@ export default function InventoryItems({
             </select>
           </label>
         )}
-        <Link href="/admin/restaurant/inventory/movements" className="text-sm underline ms-auto">
-          Stock movements
-        </Link>
+        <div className="ms-auto flex flex-wrap items-center gap-3">
+          <ExportBar
+            title="Restaurant inventory"
+            filename="restaurant-inventory"
+            rows={rows}
+            columns={[
+              { label: 'SKU', value: (row) => row.sku },
+              { label: 'Name', value: (row) => row.name },
+              { label: 'Category', value: (row) => row.category },
+              { label: 'On hand', value: (row) => `${row.currentQuantity} ${row.unit}` },
+              { label: 'Reorder', value: (row) => row.reorderPoint ?? '' },
+              { label: 'Unit cost', value: (row) => row.unitCost !== undefined ? money(row.unitCost) : '' },
+              { label: 'Status', value: (row) => row.isActive ? 'Active' : 'Inactive' },
+            ]}
+          />
+          <Link href="/admin/restaurant/inventory/movements" className="text-sm underline">
+            Stock movements
+          </Link>
+        </div>
       </div>
 
       <div className="overflow-x-auto">

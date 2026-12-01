@@ -16,6 +16,8 @@ import { Bar, Line } from 'react-chartjs-2';
 import { api } from '../../../../convex/_generated/api';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { formatPropertyMoney } from '../../inventory-management/components/money';
+import { ExportBar } from '../../../../shared/exportBar';
+import type { ExportColumn } from '../../../../lib/tableExport';
 import { usePermissions } from '../../../../hooks/usePermissions';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend);
@@ -41,6 +43,154 @@ const TABS = [
 
 type Grain = (typeof GRAINS)[number]['id'];
 type TabId = (typeof TABS)[number]['id'];
+
+function lodgingReport(
+  tab: TabId,
+  data: SummaryData,
+  money: (amount: number) => string,
+): { columns: ExportColumn<Record<string, string | number>>[]; rows: Record<string, string | number>[] } {
+  if (tab === 'shifts') {
+    return {
+      columns: [
+        { label: 'Staff', value: (row) => row.staff },
+        { label: 'Date', value: (row) => row.date },
+        { label: 'Start', value: (row) => row.start },
+        { label: 'End', value: (row) => row.end },
+        { label: 'Bookings', value: (row) => row.bookings },
+        { label: 'Overnight', value: (row) => row.overnight },
+        { label: 'Short stays', value: (row) => row.shortStays },
+        { label: 'Booked value', value: (row) => row.booked },
+        { label: 'Check-ins', value: (row) => row.checkIns },
+        { label: 'Check-outs', value: (row) => row.checkOuts },
+        { label: 'Collected', value: (row) => row.collected },
+        { label: 'Cash', value: (row) => row.cash },
+        { label: 'Card', value: (row) => row.card },
+        { label: 'Transfer', value: (row) => row.transfer },
+      ],
+      rows: data.shifts.closed.map((row) => ({
+        staff: row.staffName,
+        date: row.shiftDate,
+        start: row.startTime,
+        end: row.endTime ?? '',
+        bookings: row.bookings,
+        overnight: row.overnightBookings,
+        shortStays: row.shortStayBookings,
+        booked: money(row.bookingRevenue),
+        checkIns: row.checkIns,
+        checkOuts: row.checkOuts,
+        collected: money(row.collected),
+        cash: money(row.cash),
+        card: money(row.card),
+        transfer: money(row.transfer),
+      })),
+    };
+  }
+  if (tab === 'trends') {
+    return {
+      columns: [
+        { label: 'Period', value: (row) => row.label },
+        { label: 'Lodging', value: (row) => row.lodging },
+        { label: 'Last year', value: (row) => row.prior },
+        { label: 'Collected', value: (row) => row.collected },
+        { label: 'Occupancy', value: (row) => row.occupancy },
+        { label: 'ADR', value: (row) => row.adr },
+        { label: 'RevPAR', value: (row) => row.revpar },
+        { label: 'YoY', value: (row) => row.yoy },
+      ],
+      rows: data.buckets.map((row) => ({
+        label: row.label,
+        lodging: money(row.lodgingRevenue),
+        prior: money(row.priorLodgingRevenue),
+        collected: money(row.collected),
+        occupancy: formatPct(row.occupancyRate),
+        adr: money(row.adr),
+        revpar: money(row.revpar),
+        yoy: yoyCell(row.revenueYoy),
+      })),
+    };
+  }
+  if (tab === 'rooms') {
+    return {
+      columns: [
+        { label: 'Section', value: (row) => row.section },
+        { label: 'Name', value: (row) => row.name },
+        { label: 'Room type', value: (row) => row.roomType },
+        { label: 'Stays', value: (row) => row.stays },
+        { label: 'Nights', value: (row) => row.nights },
+        { label: 'Short stays', value: (row) => row.shortStays },
+        { label: 'Revenue', value: (row) => row.revenue },
+      ],
+      rows: [
+        ...data.rooms.map((row) => ({
+          section: 'Room',
+          name: `Room ${row.roomNumber}`,
+          roomType: row.roomType,
+          stays: row.stays,
+          nights: row.nights,
+          shortStays: row.shortStays,
+          revenue: money(row.revenue),
+        })),
+        ...data.roomTypes.map((row) => ({
+          section: 'Room type',
+          name: row.name,
+          roomType: '',
+          stays: row.stays,
+          nights: row.nights,
+          shortStays: row.shortStays,
+          revenue: money(row.revenue),
+        })),
+      ],
+    };
+  }
+  if (tab === 'days') {
+    return {
+      columns: [
+        { label: 'Section', value: (row) => row.section },
+        { label: 'Name', value: (row) => row.name },
+        { label: 'Lodging', value: (row) => row.lodging },
+        { label: 'Occupancy', value: (row) => row.occupancy },
+        { label: 'Nights', value: (row) => row.nights },
+        { label: 'Collected', value: (row) => row.collected },
+      ],
+      rows: [
+        ...data.days.map((row) => ({
+          section: 'Date',
+          name: row.label,
+          lodging: money(row.lodgingRevenue),
+          occupancy: formatPct(row.occupancyRate),
+          nights: row.soldNights,
+          collected: money(row.collected),
+        })),
+        ...data.weekdays.map((row) => ({
+          section: 'Weekday',
+          name: row.day,
+          lodging: money(row.averageRevenue),
+          occupancy: formatPct(row.occupancyRate),
+          nights: row.soldNights,
+          collected: '',
+        })),
+      ],
+    };
+  }
+  return {
+    columns: [
+      { label: 'Staff', value: (row) => row.name },
+      { label: 'Bookings', value: (row) => row.bookings },
+      { label: 'Booked value', value: (row) => row.booked },
+      { label: 'Check-ins', value: (row) => row.checkIns },
+      { label: 'Check-outs', value: (row) => row.checkOuts },
+      { label: 'Collected', value: (row) => row.collected },
+    ],
+    rows: data.staff.map((row) => ({
+      name: row.name,
+      bookings: row.bookings,
+      booked: money(row.bookingRevenue),
+      checkIns: row.checkIns,
+      checkOuts: row.checkOuts,
+      collected: money(row.collected),
+    })),
+  };
+}
 
 export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> }) {
   const { hasGranularPermission, isLoading } = usePermissions();
@@ -86,6 +236,7 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
 
   const data = summary.data;
   const money = (amount: number) => formatPropertyMoney(amount, data.currency);
+  const report = lodgingReport(tab, data, money);
 
   return (
     <section className="mb-8 rounded border">
@@ -158,7 +309,8 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
         </p>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto border-t px-2" role="tablist" aria-label="Lodging detail">
+      <div className="flex items-center justify-between gap-2 border-t px-2">
+      <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Lodging detail">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -175,6 +327,15 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
             {item.label}
           </button>
         ))}
+      </div>
+        <ExportBar
+          className="my-2 shrink-0"
+          title={`Lodging · ${TABS.find((item) => item.id === tab)?.label ?? 'Report'}`}
+          filename={`lodging-${tab}`}
+          subtitle={data.periodLabel}
+          columns={report.columns}
+          rows={report.rows}
+        />
       </div>
       <div className="p-3">
         {tab === 'shifts' && <ShiftClose data={data} money={money} />}

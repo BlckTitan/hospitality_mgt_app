@@ -56,6 +56,16 @@ const SECTIONS: GuideSection[] = [
     body: 'The two lines follow the period you select. A day shows the 14 days through that day. A week or month shows each day. A year shows each month. Revenue is rooms, short stays, beverages, and the restaurant. Expenditure is the expense ledger. Net is revenue minus expenditure.',
   },
   {
+    id: 'revenue-mix',
+    title: 'Revenue sources',
+    body: 'Each slice is that source’s share of revenue for the selected period: rooms, short stays, beverages, and the restaurant. The largest slice is the main source. It uses the same totals as the revenue table.',
+  },
+  {
+    id: 'expenditure-mix',
+    title: 'Expenditure',
+    body: 'Each slice is that category’s share of the expense ledger for the selected period, including custom categories. The largest slice is where most of the money went. It uses the same totals as the expenses table.',
+  },
+  {
     id: 'weekdays',
     title: 'Weekday charts',
     body: 'These name the strongest day for rooms, bar, and food. A weekday that stays weak is where to look at price, staffing, or promotion.',

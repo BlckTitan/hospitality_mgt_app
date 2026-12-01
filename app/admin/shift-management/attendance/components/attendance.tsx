@@ -7,6 +7,7 @@ import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
 import { PunctualityStatusLabel } from '../../punctuality/components/punctualityReport';
 import { DEPARTMENT_LABELS, SHIFT_DEPARTMENTS } from '../../shift/components/validation';
+import { ExportBar } from '../../../../../shared/exportBar';
 
 const CLOCK_LABELS: Record<string, string> = {
   self: 'Self',
@@ -123,7 +124,46 @@ export default function Attendance() {
       )}
       {floor?.canView && (
         <section>
-          <h4 className="mb-2">Today&apos;s floor</h4>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="mb-0">Today&apos;s floor</h4>
+            <ExportBar
+              title="Today's floor"
+              subtitle={floor.shiftDate}
+              rows={floor.data ?? []}
+              columns={[
+                { label: 'Staff', value: (row) => row.staffName },
+                { label: 'Department', value: (row) => departmentLabel(row.department) },
+                {
+                  label: 'Expected',
+                  value: (row) =>
+                    `${row.templateName || 'Not assigned'}${row.expectedStart && row.expectedEnd ? ` · ${row.expectedStart}–${row.expectedEnd}` : ''}`,
+                },
+                { label: 'Clock', value: (row) => clockLabel(row.clockMethod) },
+                {
+                  label: 'Cover',
+                  value: (row) =>
+                    row.isCovering
+                      ? `Covering ${row.scheduledName}`
+                      : row.isCovered
+                        ? `Covered by ${row.workingName}`
+                        : '',
+                },
+                {
+                  label: 'Status',
+                  value: (row) => {
+                    if (!row.activeShift) return row.blockedReason || 'Not started';
+                    const when = row.activeShift.isFinalized
+                      ? `Ended ${row.activeShift.endTime}`
+                      : `Started ${row.activeShift.clockStartLocal || row.activeShift.startTime}`;
+                    const punctuality = row.activeShift.punctualityStatus
+                      ? ` · ${row.activeShift.punctualityStatus}${row.activeShift.minutesLate ? ` ${row.activeShift.minutesLate} min` : ''}`
+                      : '';
+                    return `${when}${punctuality}`;
+                  },
+                },
+              ]}
+            />
+          </div>
           <p className="text-sm text-gray-600 mb-3">
             {floor.shiftDate}. Start for / End for records the time the button is pressed. Staff with no phone appear here for a supervisor to clock.
           </p>

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { usePermissions } from "../../../../../hooks/usePermissions";
+import { ExportBar } from "../../../../../shared/exportBar";
 
 export default function Suppliers({ currentPropertyId }: { currentPropertyId: Id<"properties"> }) {
   const suppliersData = useQuery(api.suppliers.getAllSuppliers, { propertyId: currentPropertyId });
@@ -38,6 +39,20 @@ export default function Suppliers({ currentPropertyId }: { currentPropertyId: Id
 
   return (
     <div className="w-full h-full">
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Suppliers"
+          filename="suppliers"
+          rows={rows}
+          columns={[
+            { label: 'Name', value: (row) => row.name },
+            { label: 'Contact', value: (row) => row.contactPerson || '' },
+            { label: 'Email', value: (row) => row.email || '' },
+            { label: 'Phone', value: (row) => row.phone || '' },
+            { label: 'Status', value: (row) => row.isActive ? 'Active' : 'Inactive' },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">
           <thead>

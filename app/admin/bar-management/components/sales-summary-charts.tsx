@@ -23,6 +23,8 @@ import { usePermissions } from '../../../../hooks/usePermissions';
 import { isWaiterView } from '../../../../lib/staff-scope';
 import { GuideTopic, openPageGuide } from '../../../../shared/pageGuide';
 import { BAR_HUB_GUIDE_ID } from './barManagementPageGuide';
+import { ExportBar } from '../../../../shared/exportBar';
+import type { ExportColumn } from '../../../../lib/tableExport';
 
 // Register Chart.js components
 ChartJS.register(
@@ -469,6 +471,19 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
     </div>
   );
 
+  const chartExport = salesChartExport({
+    tab,
+    showGrossProfit,
+    formatCurrency,
+    bars: salesByBarData?.success ? salesByBarData.data : [],
+    users: salesByUserData?.success ? salesByUserData.data : [],
+    beverages: salesByBeverageData?.success ? salesByBeverageData.data ?? [] : [],
+    trend: salesData?.success ? salesData.data : [],
+    yoy: yoyTrend,
+    topSkus: health?.topSkus ?? [],
+    bottomSkus: health?.bottomSkus ?? [],
+  });
+
   if (salesLoading) {
     return (
       <div className="w-full">
@@ -827,6 +842,15 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
       )}
       </div>
 
+      <div className="mb-3 flex justify-end">
+        <ExportBar
+          title={chartExport.title}
+          filename={chartExport.filename}
+          subtitle={viewDate ? periodCaption(periodType, viewDate, salesReady ? salesByBarData.periodKey : '') : undefined}
+          columns={chartExport.columns}
+          rows={chartExport.rows}
+        />
+      </div>
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-2">
           {CHART_TABS.map((item) => (
@@ -1011,5 +1035,150 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
     </div>
   );
 };
+
+type SalesRow = Record<string, string | number>;
+
+function salesChartExport(input: {
+  tab: (typeof CHART_TABS)[number];
+  showGrossProfit: boolean;
+  formatCurrency: (value: number) => string;
+  bars: Array<{ bar?: { name?: string } | null; totalQtySold: number; totalRevenue: number; totalCogs?: number; totalWasteQty?: number; totalCompQty?: number }>;
+  users: Array<{ user?: { name?: string } | null; totalQtySold: number; totalRevenue: number; totalCogs?: number }>;
+  beverages: Array<{ beverage?: { name?: string; size?: string; category?: string } | null; totalQtySold: number; totalRevenue: number; totalCogs?: number; totalWasteQty?: number; totalCompQty?: number }>;
+  trend: Array<{ periodKey: string; totalQtySold: number; totalRevenue: number; totalCogs?: number }>;
+  yoy: { thisYear: number | string; lastYear: number | string; monthly: Array<{ label: string; currentRevenue: number; previousRevenue: number }> } | null;
+  topSkus: Array<{ name: string; qty: number; revenue: number }>;
+  bottomSkus: Array<{ name: string; qty: number; revenue: number }>;
+}): { title: string; filename: string; columns: ExportColumn<SalesRow>[]; rows: SalesRow[] } {
+  const money = input.formatCurrency;
+  if (input.tab === 'Top Performers') {
+    return {
+      title: 'Top performers',
+      filename: 'top-performers',
+      columns: [
+        { label: 'Waiter', value: (row) => row.waiter },
+        { label: 'Quantity', value: (row) => row.quantity },
+        { label: 'Revenue', value: (row) => row.revenue },
+        ...(input.showGrossProfit ? [{ label: 'Cost', value: (row: SalesRow) => row.cost }] : []),
+      ],
+      rows: input.users.map((row) => ({
+        waiter: row.user?.name || 'Unknown',
+        quantity: row.totalQtySold,
+        revenue: money(row.totalRevenue),
+        cost: money(row.totalCogs ?? 0),
+      })),
+    };
+  }
+  if (input.tab === 'Revenue Trend') {
+    if (input.yoy) {
+      return {
+        title: 'Revenue trend',
+        filename: 'revenue-trend',
+        columns: [
+          { label: 'Month', value: (row) => row.month },
+          { label: String(input.yoy.thisYear), value: (row) => row.current },
+          { label: String(input.yoy.lastYear), value: (row) => row.previous },
+        ],
+        rows: input.yoy.monthly.map((row) => ({
+          month: row.label,
+          current: money(row.currentRevenue),
+          previous: money(row.previousRevenue),
+        })),
+      };
+    }
+    return {
+      title: 'Revenue trend',
+      filename: 'revenue-trend',
+      columns: [
+        { label: 'Period', value: (row) => row.period },
+        { label: 'Quantity', value: (row) => row.quantity },
+        { label: 'Revenue', value: (row) => row.revenue },
+        ...(input.showGrossProfit ? [{ label: 'Cost', value: (row: SalesRow) => row.cost }] : []),
+      ],
+      rows: input.trend.map((row) => ({
+        period: row.periodKey,
+        quantity: row.totalQtySold,
+        revenue: money(row.totalRevenue),
+        cost: money(row.totalCogs ?? 0),
+      })),
+    };
+  }
+  if (input.tab === 'Sales by Category') {
+    const totals = new Map<string, number>();
+    for (const row of input.beverages) {
+      const category = row.beverage?.category || 'Uncategorized';
+      totals.set(category, (totals.get(category) ?? 0) + row.totalRevenue);
+    }
+    return {
+      title: 'Sales by category',
+      filename: 'sales-by-category',
+      columns: [
+        { label: 'Category', value: (row) => row.category },
+        { label: 'Revenue', value: (row) => row.revenue },
+      ],
+      rows: [...totals.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([category, revenue]) => ({ category, revenue: money(revenue) })),
+    };
+  }
+  if (input.tab === 'Beverage Sales') {
+    return {
+      title: 'Beverage sales',
+      filename: 'beverage-sales',
+      columns: [
+        { label: 'Beverage', value: (row) => row.beverage },
+        { label: 'Size', value: (row) => row.size },
+        { label: 'Category', value: (row) => row.category },
+        { label: 'Quantity', value: (row) => row.quantity },
+        { label: 'Revenue', value: (row) => row.revenue },
+        ...(input.showGrossProfit ? [{ label: 'Cost', value: (row: SalesRow) => row.cost }] : []),
+      ],
+      rows: input.beverages.map((row) => ({
+        beverage: row.beverage?.name || 'Unknown',
+        size: row.beverage?.size || '',
+        category: row.beverage?.category || '',
+        quantity: row.totalQtySold,
+        revenue: money(row.totalRevenue),
+        cost: money(row.totalCogs ?? 0),
+      })),
+    };
+  }
+  if (input.tab === 'SKU Performance') {
+    return {
+      title: 'SKU performance',
+      filename: 'sku-performance',
+      columns: [
+        { label: 'List', value: (row) => row.list },
+        { label: 'SKU', value: (row) => row.sku },
+        { label: 'Quantity', value: (row) => row.quantity },
+        { label: 'Revenue', value: (row) => row.revenue },
+      ],
+      rows: [
+        ...input.topSkus.map((row) => ({ list: 'Top', sku: row.name, quantity: row.qty, revenue: money(row.revenue) })),
+        ...input.bottomSkus.map((row) => ({ list: 'Slowest', sku: row.name, quantity: row.qty, revenue: money(row.revenue) })),
+      ],
+    };
+  }
+  return {
+    title: 'Bar performance',
+    filename: 'bar-performance',
+    columns: [
+      { label: 'Bar', value: (row) => row.bar },
+      { label: 'Quantity', value: (row) => row.quantity },
+      { label: 'Revenue', value: (row) => row.revenue },
+      ...(input.showGrossProfit ? [{ label: 'Cost', value: (row: SalesRow) => row.cost }] : []),
+      { label: 'Waste', value: (row) => row.waste },
+      { label: 'Comps', value: (row) => row.comps },
+    ],
+    rows: input.bars.map((row) => ({
+      bar: row.bar?.name || 'Unknown bar',
+      quantity: row.totalQtySold,
+      revenue: money(row.totalRevenue),
+      cost: money(row.totalCogs ?? 0),
+      waste: row.totalWasteQty ?? 0,
+      comps: row.totalCompQty ?? 0,
+    })),
+  };
+}
 
 export default SalesSummaryCharts;

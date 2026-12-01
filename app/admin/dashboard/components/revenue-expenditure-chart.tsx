@@ -20,7 +20,7 @@ import {
   shiftCashPeriodAnchor,
   type CashPeriodKind,
 } from '../../../../lib/cashPeriod';
-import { formatPropertyMoney } from '../../inventory-management/components/money';
+import { formatPropertyMoney, propertyCurrencyCode } from '../../inventory-management/components/money';
 import { GuideTopic } from '../../../../shared/pageGuide';
 import { DASHBOARD_GUIDE_ID } from './dashboardPageGuide';
 
@@ -28,6 +28,20 @@ ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip,
 
 const REVENUE_COLOR = 'rgb(22, 163, 74)';
 const EXPENDITURE_COLOR = 'rgb(220, 38, 38)';
+
+function compactAxisMoney(value: number, currency?: string) {
+  const code = propertyCurrencyCode(currency);
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: code,
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(value);
+  } catch {
+    return formatPropertyMoney(value, currency);
+  }
+}
 
 function pointLabel(key: string, grain: 'day' | 'month'): string {
   if (grain === 'month') {
@@ -153,12 +167,12 @@ export function RevenueExpenditureChart({
       },
       scales: {
         x: {
-          ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 },
+          ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 6 },
         },
         y: {
           beginAtZero: true,
           ticks: {
-            callback: (value: string | number) => formatPropertyMoney(Number(value), currency),
+            callback: (value: string | number) => compactAxisMoney(Number(value), currency),
           },
         },
       },
@@ -168,13 +182,13 @@ export function RevenueExpenditureChart({
 
   const subtitle =
     kind === 'day'
-      ? 'Each day for the 14 days through the selected day. Rooms, short stays, beverages, restaurant, and expenses use the same rules as the tables.'
+      ? 'Each day for the 14 days through the selected day.'
       : kind === 'year'
-        ? 'Each month of the selected year. The line totals match the tables above.'
-        : 'Each day of the selected period. The line totals match the tables above.';
+        ? 'Each month of the selected year.'
+        : 'Each day of the selected period.';
 
   return (
-    <div className="mt-6 border p-4">
+    <div className="flex h-full min-w-0 flex-col border p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
         <h4 className="font-semibold">
           <GuideTopic guideId={DASHBOARD_GUIDE_ID} sectionId="trend" className="font-semibold text-gray-900">
@@ -193,7 +207,7 @@ export function RevenueExpenditureChart({
       ) : points.length === 0 ? (
         <p className="text-sm text-slate-600">No days in this period.</p>
       ) : (
-        <div className="h-72 w-full">
+        <div className="h-64 min-w-0 w-full">
           <Line data={chartData} options={options} />
         </div>
       )}

@@ -10,6 +10,7 @@ import { Id } from '../../../../../convex/_generated/dataModel'
 import { RestaurantPageGuide } from '../../components/restaurantPageGuide'
 import { usePermissions } from '../../../../../hooks/usePermissions'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 type StockType = 'receive' | 'usage' | 'adjustment' | 'waste'
 
@@ -179,6 +180,21 @@ export default function Page() {
         </form>
       )}
 
+      <div className="mb-3 flex justify-end">
+        <ExportBar
+          title="Restaurant stock movements"
+          filename="restaurant-stock-movements"
+          rows={movements?.data ?? []}
+          disabled={movements === undefined}
+          columns={[
+            { label: 'When', value: (row) => new Date(row.transactionDate).toLocaleString() },
+            { label: 'Ingredient', value: (row) => row.itemName },
+            { label: 'Type', value: (row) => row.transactionType },
+            { label: 'Quantity', value: (row) => `${row.quantity} ${row.unit}`.trim() },
+            { label: 'Reason', value: (row) => row.reason || '' },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">
           <thead>

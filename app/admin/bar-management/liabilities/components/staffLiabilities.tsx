@@ -9,6 +9,7 @@ import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-management/components/money'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'waived' | 'collected' | 'deducted'
 
@@ -245,6 +246,22 @@ export default function StaffLiabilities() {
         </Button>
       </form>
 
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Staff liabilities"
+          subtitle={filterDate ? `On ${filterDate}` : status === 'all' ? undefined : status}
+          rows={list?.data ?? []}
+          columns={[
+            { label: 'Date', value: (row) => row.liabilityDateKey ?? '' },
+            { label: 'Staff', value: (row) => row.staffName },
+            { label: 'Kind', value: (row) => row.kind },
+            { label: 'Reason', value: (row) => row.reason },
+            { label: 'Amount', value: (row) => money(row.amount) },
+            { label: 'Remaining', value: (row) => money(row.remainingAmount) },
+            { label: 'Status', value: (row) => row.status },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">
           <thead>

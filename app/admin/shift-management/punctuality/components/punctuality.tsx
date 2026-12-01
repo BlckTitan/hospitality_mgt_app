@@ -12,6 +12,7 @@ import {
   PunctualitySummaryCards,
   punctualityDateRange,
 } from './punctualityReport';
+import { ExportBar } from '../../../../../shared/exportBar';
 
 export default function Punctuality({ propertyId }: { propertyId: string }) {
   const [period, setPeriod] = useState<PunctualityPeriod>('month');
@@ -71,6 +72,28 @@ export default function Punctuality({ propertyId }: { propertyId: string }) {
       {response?.success === true && (
         <>
           <PunctualitySummaryCards summary={teamSummary} />
+          <div className="flex justify-end py-2">
+            <ExportBar
+              title="Punctuality"
+              subtitle={`${range.fromDate} to ${range.toDate}`}
+              rows={response.data}
+              columns={[
+                { label: 'Staff', value: (row) => row.staffName },
+                {
+                  label: 'Department',
+                  value: (row) =>
+                    row.department && row.department in DEPARTMENT_LABELS
+                      ? DEPARTMENT_LABELS[row.department as keyof typeof DEPARTMENT_LABELS]
+                      : row.department || '',
+                },
+                { label: 'Days', value: (row) => row.summary.daysWorked },
+                { label: 'On time', value: (row) => row.summary.daysOnTime },
+                { label: 'Late', value: (row) => row.summary.daysLate },
+                { label: 'On-time %', value: (row) => row.summary.onTimePercent == null ? '' : row.summary.onTimePercent },
+                { label: 'Avg min late', value: (row) => row.summary.averageMinutesLate ?? '' },
+              ]}
+            />
+          </div>
           <table className="w-full text-sm border">
             <thead>
               <tr className="bg-slate-50">

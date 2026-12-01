@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { Button } from '../../../../../shared/button';
+import { ExportBar } from '../../../../../shared/exportBar';
 
 export type PunctualityPeriod = 'week' | 'month';
 
@@ -46,6 +47,13 @@ export function punctualityDateRange(period: PunctualityPeriod, now = new Date()
   return { fromDate: isoDate(from), toDate: isoDate(to) };
 }
 
+export function punctualityPlain(status?: PunctualityStatus | null, minutesLate?: number | null) {
+  if (!status) return '—';
+  if (status === 'late') return `Late${minutesLate != null ? ` · ${minutesLate} min` : ''}`;
+  if (status === 'unscheduled') return 'Unscheduled';
+  return 'On time';
+}
+
 export function PunctualityStatusLabel({
   status,
   minutesLate,
@@ -53,16 +61,11 @@ export function PunctualityStatusLabel({
   status?: PunctualityStatus | null;
   minutesLate?: number | null;
 }) {
+  const text = punctualityPlain(status, minutesLate);
   if (!status) return <span>—</span>;
-  if (status === 'late') {
-    return (
-      <span className="text-amber-800">
-        Late{minutesLate != null ? ` · ${minutesLate} min` : ''}
-      </span>
-    );
-  }
-  if (status === 'unscheduled') return <span className="text-slate-600">Unscheduled</span>;
-  return <span className="text-green-700">On time</span>;
+  if (status === 'late') return <span className="text-amber-800">{text}</span>;
+  if (status === 'unscheduled') return <span className="text-slate-600">{text}</span>;
+  return <span className="text-green-700">{text}</span>;
 }
 
 export function PunctualityPeriodToggle({
@@ -102,8 +105,21 @@ export function PunctualitySummaryCards({ summary }: { summary: PunctualitySumma
   );
 }
 
-export function PunctualityDaysTable({ days }: { days: PunctualityDayRow[] }) {
+export function PunctualityDaysTable({ days, title = 'Punctuality' }: { days: PunctualityDayRow[]; title?: string }) {
   return (
+    <div>
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title={title}
+          rows={days}
+          columns={[
+            { label: 'Date', value: (row) => row.shiftDate },
+            { label: 'Expected', value: (row) => row.expectedStart || '' },
+            { label: 'Started', value: (row) => row.clockStartLocal },
+            { label: 'Punctuality', value: (row) => punctualityPlain(row.punctualityStatus, row.minutesLate) },
+          ]}
+        />
+      </div>
     <table className="w-full text-sm border">
       <thead>
         <tr className="bg-slate-50">
@@ -131,5 +147,6 @@ export function PunctualityDaysTable({ days }: { days: PunctualityDayRow[] }) {
         )}
       </tbody>
     </table>
+    </div>
   );
 }

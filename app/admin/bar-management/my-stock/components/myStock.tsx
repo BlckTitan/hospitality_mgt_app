@@ -17,6 +17,7 @@ import { usePermissions } from '../../../../../hooks/usePermissions'
 import { isWaiterView } from '../../../../../lib/staff-scope'
 import { DailySalesSummary } from './dailySalesSummary'
 import { GuideTopic } from '../../../../../shared/pageGuide'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 const selectClassName = 'w-full px-3 py-2 border border-gray-300 rounded-md';
 const qtyInputClassName = 'w-20! max-w-[1.75rem] border rounded p-1 text-right';
@@ -34,6 +35,31 @@ function StockColumn({ sectionId, children }: { sectionId: string; children: str
 
 function isAdminCorrection(log: { isFinalized: boolean; correctionOpen?: boolean }) {
   return log.correctionOpen === true && !log.isFinalized
+}
+
+function sheetSales(
+  log: {
+    _id: string
+    closingStock: number
+    wasteQuantity?: number
+    compQuantity?: number
+    salesQuantity: number
+    totalStock: number
+    posQuantity?: number
+  },
+  closingEdits: Record<string, string>,
+  wasteEdits: Record<string, string>,
+  compEdits: Record<string, string>,
+) {
+  const closingNumber = Number(closingEdits[log._id] ?? log.closingStock)
+  const wasteNumber = Number(wasteEdits[log._id] ?? log.wasteQuantity ?? 0)
+  const compNumber = Number(compEdits[log._id] ?? log.compQuantity ?? 0)
+  const disappeared = Number.isNaN(closingNumber)
+    ? log.salesQuantity + (log.wasteQuantity ?? 0) + (log.compQuantity ?? 0)
+    : log.totalStock - closingNumber
+  const sales =
+    disappeared - (Number.isNaN(wasteNumber) ? 0 : wasteNumber) - (Number.isNaN(compNumber) ? 0 : compNumber)
+  return { sales, variance: sales - (log.posQuantity ?? 0) }
 }
 
 function previousDateKey(dateKey: string) {
@@ -837,6 +863,34 @@ export default function MyStock() {
           currency={selectedProperty?.currency}
           showGrossProfit={showGrossProfit}
         />
+        <div className="flex justify-end py-2">
+          <ExportBar
+            title="Bar stock"
+            subtitle={selectedDate || undefined}
+            rows={visibleLogs}
+            columns={[
+              { label: 'Beverage', value: (log) => log.beverage?.name || 'Unknown' },
+              { label: 'Opening', value: (log) => log.openingStock },
+              { label: 'Received', value: (log) => log.newStockReceived },
+              { label: 'Total', value: (log) => log.totalStock },
+              { label: 'Closing', value: (log) => closingEdits[log._id] ?? log.closingStock },
+              { label: 'Waste', value: (log) => wasteEdits[log._id] ?? log.wasteQuantity ?? 0 },
+              { label: 'Comps', value: (log) => compEdits[log._id] ?? log.compQuantity ?? 0 },
+              { label: 'Sales', value: (log) => sheetSales(log, closingEdits, wasteEdits, compEdits).sales },
+              {
+                label: 'Amount',
+                value: (log) =>
+                  formatPropertyMoney(
+                    sheetSales(log, closingEdits, wasteEdits, compEdits).sales * (log.beverage?.unitPrice ?? 0),
+                    selectedProperty?.currency,
+                  ),
+              },
+              { label: 'POS', value: (log) => log.posQuantity ?? 0 },
+              { label: 'Variance', value: (log) => sheetSales(log, closingEdits, wasteEdits, compEdits).variance },
+              { label: 'Status', value: (log) => (log.isFinalized ? 'Finalized' : 'Open') },
+            ]}
+          />
+        </div>
         <TableSearch
           value={beverageQuery}
           placeholder="Search by beverage"

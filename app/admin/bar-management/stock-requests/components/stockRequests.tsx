@@ -8,6 +8,7 @@ import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
 import { usePermissions } from '../../../../../hooks/usePermissions'
 import { isFloorServiceOnly } from '../../../../../lib/staff-scope'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 export default function StockRequests({
   currentPropertyId,
@@ -104,6 +105,20 @@ export default function StockRequests({
     return <p className="p-4">Loading</p>
   }
 
+  const exportRows = rows.flatMap((request) =>
+    request.lines.map((line) => ({
+      waiter: request.requester?.name || 'Unknown',
+      bar: request.bar?.name || 'Unknown bar',
+      age: formatAge(request.requestedAt),
+      requestStatus: request.status,
+      note: request.note || '',
+      item: line.beverage?.name || 'Unknown',
+      requested: line.qtyRequested,
+      storeQty: line.qtyInStore,
+      lineStatus: line.qtyApproved != null ? `${line.status} (${line.qtyApproved})` : line.status,
+    })),
+  )
+
   return (
     <div className="w-full h-full">
       <div className="mb-4 flex flex-wrap gap-2 items-center">
@@ -121,6 +136,25 @@ export default function StockRequests({
         >
           All recent
         </Button>
+        <div className="ms-auto">
+          <ExportBar
+            title="Stock requests"
+            filename="stock-requests"
+            subtitle={statusFilter === 'pending' ? 'Pending lines' : 'Recent requests'}
+            rows={exportRows}
+            columns={[
+              { label: 'Waiter', value: (row) => row.waiter },
+              { label: 'Bar', value: (row) => row.bar },
+              { label: 'Age', value: (row) => row.age },
+              { label: 'Request status', value: (row) => row.requestStatus },
+              { label: 'Note', value: (row) => row.note },
+              { label: 'Item', value: (row) => row.item },
+              { label: 'Requested', value: (row) => row.requested },
+              { label: 'Store qty', value: (row) => row.storeQty },
+              { label: 'Line status', value: (row) => row.lineStatus },
+            ]}
+          />
+        </div>
       </div>
 
       {rows.length === 0 ? (

@@ -8,6 +8,7 @@ import { Id } from "../../../../../convex/_generated/dataModel";
 import { useState } from "react";
 import { toast } from "sonner";
 import { usePermissions } from "../../../../../hooks/usePermissions";
+import { ExportBar } from "../../../../../shared/exportBar";
 
 type Board = "" | "unassigned" | "mine" | "overdue";
 
@@ -55,6 +56,28 @@ export default function InventoryTasks({ currentPropertyId }: { currentPropertyI
         </label>
       </div>
 
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Inventory tasks"
+          subtitle={board ? `Board: ${board}` : undefined}
+          rows={rows}
+          columns={[
+            { label: "Type", value: (row) => row.taskType },
+            { label: "Item", value: (row) => row.item?.name ?? "" },
+            {
+              label: "Lead",
+              value: (row) =>
+                row.lead?.staff ? `${row.lead.staff.firstName} ${row.lead.staff.lastName}` : "Unassigned",
+            },
+            { label: "Status", value: (row) => row.status },
+            {
+              label: "Due",
+              value: (row) =>
+                `${new Date(row.dueAt).toLocaleString()}${row.overdue ? " (overdue)" : ""}`,
+            },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">
           <thead>

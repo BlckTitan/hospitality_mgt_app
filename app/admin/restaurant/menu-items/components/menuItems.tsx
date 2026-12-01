@@ -12,6 +12,7 @@ import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-man
 import { usePermissions } from '../../../../../hooks/usePermissions'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
 import { sortByLabel } from '../../../../../shared/alphaSort'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 type Station = 'kitchen' | 'grill' | 'other'
 
@@ -104,6 +105,24 @@ export default function MenuItems({
             <option value="other">Other</option>
           </select>
         </label>
+      </div>
+
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Menu items"
+          subtitle={station ? `Station: ${station}` : undefined}
+          rows={rows}
+          columns={[
+            { label: 'Name', value: (row) => row.name },
+            { label: 'Category', value: (row) => row.category },
+            { label: 'Station', value: (row) => row.station },
+            { label: 'Price', value: (row) => money(row.price) },
+            ...(canSeeCost
+              ? [{ label: 'Cost', value: (row: (typeof rows)[number]) => (row.cost !== undefined ? money(row.cost) : '') }]
+              : []),
+            { label: 'Status', value: (row) => (row.isAvailable ? 'Available' : 'Unavailable') },
+          ]}
+        />
       </div>
 
       <div className="overflow-x-auto">

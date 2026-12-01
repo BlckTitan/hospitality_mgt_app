@@ -6,6 +6,7 @@ import { Button } from '../../../../../shared/button'
 import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
+import { ExportBar } from '../../../../../shared/exportBar'
 
 export default function StoreCount({
   currentPropertyId,
@@ -171,6 +172,37 @@ export default function StoreCount({
             </div>
           </div>
 
+          <div className="mb-2 flex justify-end">
+            <ExportBar
+              title={`Store count ${count.countDateKey}`}
+              filename="store-count"
+              subtitle={count.status === 'draft' ? 'In progress' : 'Posted'}
+              rows={count.lines}
+              columns={[
+                { label: 'Beverage', value: (line) => line.beverage?.name || 'Unknown' },
+                { label: 'Book qty', value: (line) => line.bookQty },
+                {
+                  label: 'Counted',
+                  value: (line) => {
+                    const edit = edits[line._id]
+                    if (edit && edit.counted !== '') return edit.counted
+                    return line.countedQty ?? ''
+                  },
+                },
+                {
+                  label: 'Variance',
+                  value: (line) => {
+                    const raw = edits[line._id]?.counted
+                    const countedNumber = raw === undefined || raw === '' ? Number(line.countedQty) : Number(raw)
+                    if (!Number.isFinite(countedNumber)) return ''
+                    const variance = countedNumber - line.bookQty
+                    return variance > 0 ? `+${variance}` : variance
+                  },
+                },
+                { label: 'Notes', value: (line) => edits[line._id]?.notes ?? line.notes ?? '' },
+              ]}
+            />
+          </div>
           <div className="overflow-x-auto mb-6">
             <table className="min-w-full border text-sm">
               <thead className="bg-gray-50">

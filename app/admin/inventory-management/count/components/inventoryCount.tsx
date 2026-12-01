@@ -6,6 +6,7 @@ import { Button } from '../../../../../shared/button';
 import { toast } from 'sonner';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
+import { ExportBar } from '../../../../../shared/exportBar';
 
 export function InventoryCount({ propertyId }: { propertyId: Id<'properties'> }) {
   const locations = useQuery(api.stockLocations.getStockLocations, { propertyId });
@@ -151,7 +152,20 @@ export function InventoryCount({ propertyId }: { propertyId: Id<'properties'> })
 
       {count && (
         <section>
-          <h2 className="font-medium mb-2">Counting {count.locationName}</h2>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-medium mb-0">Counting {count.locationName}</h2>
+            <ExportBar
+              title={`Stock count ${count.locationName}`}
+              filename="stock-count"
+              rows={count.lines}
+              columns={[
+                { label: 'Item', value: (line) => line.itemName },
+                { label: 'SKU', value: (line) => line.sku ?? '' },
+                { label: 'Book', value: (line) => `${line.bookQty} ${line.unit}` },
+                { label: 'Counted', value: (line) => counted[line._id] ?? '' },
+              ]}
+            />
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm border">
               <thead>

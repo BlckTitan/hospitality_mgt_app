@@ -7,6 +7,8 @@ export interface TableColumn<T> {
   label: string
   key: keyof T
   render?: (value: any, row: T) => ReactNode
+  /** Plain cell for PDF, Excel, and print. False omits the column. */
+  exportValue?: false | ((value: any, row: T) => string | number | null | undefined)
   /** Keep this column at the left edge while the rest of the row scrolls. */
   pin?: 'left'
   /** Extra classes for this column's header and cells. */

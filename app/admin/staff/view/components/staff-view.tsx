@@ -15,6 +15,7 @@ import { usePermissions } from '../../../../../hooks/usePermissions'
 import { fieldWidthClass } from '../../../../../shared/field'
 import { OnboardingStepper } from '../../components/onboardingStepper'
 import { RoleBrief } from '../../components/roleBrief'
+import { ExportBar } from '../../../../../shared/exportBar'
 import {
   PunctualityDaysTable,
   PunctualityPeriod,
@@ -195,6 +196,19 @@ export default function StaffViewComponent() {
       )}
 
       {tab === 'Hours' && (
+        <div>
+        <div className='flex justify-end py-2'>
+          <ExportBar
+            title='Staff hours'
+            rows={staffData.hours}
+            columns={[
+              { label: 'Date', value: (item) => new Date(item.workDate).toISOString().slice(0, 10) },
+              { label: 'Regular', value: (item) => item.regularHours },
+              { label: 'OT', value: (item) => item.overtimeHours },
+              { label: 'Status', value: (item) => item.status },
+            ]}
+          />
+        </div>
         <table className='w-full text-sm border'>
           <thead><tr className='bg-slate-50'><th className='p-2'>Date</th><th className='p-2'>Regular</th><th className='p-2'>OT</th><th className='p-2'>Status</th></tr></thead>
           <tbody>
@@ -209,6 +223,7 @@ export default function StaffViewComponent() {
             {staffData.hours.length === 0 && <tr><td className='p-2' colSpan={4}>No hours yet.</td></tr>}
           </tbody>
         </table>
+        </div>
       )}
 
       {tab === 'Punctuality' && (
@@ -230,6 +245,22 @@ export default function StaffViewComponent() {
       )}
 
       {tab === 'Time off' && (
+        <div>
+        <div className='flex justify-end py-2'>
+          <ExportBar
+            title='Time off'
+            rows={staffData.timeOff}
+            columns={[
+              { label: 'Type', value: (item) => item.timeOffTypeName },
+              {
+                label: 'Dates',
+                value: (item) =>
+                  `${new Date(item.startDate).toISOString().slice(0, 10)} – ${new Date(item.endDate).toISOString().slice(0, 10)}`,
+              },
+              { label: 'Status', value: (item) => item.status },
+            ]}
+          />
+        </div>
         <table className='w-full text-sm border'>
           <thead><tr className='bg-slate-50'><th className='p-2'>Type</th><th className='p-2'>Dates</th><th className='p-2'>Status</th></tr></thead>
           <tbody>
@@ -243,6 +274,7 @@ export default function StaffViewComponent() {
             {staffData.timeOff.length === 0 && <tr><td className='p-2' colSpan={3}>No time off.</td></tr>}
           </tbody>
         </table>
+        </div>
       )}
 
       {tab === 'Pay' && (
@@ -250,7 +282,19 @@ export default function StaffViewComponent() {
           <div className='space-y-4'>
             <div className='flex flex-col lg:flex-row gap-4 items-start'>
               <div className='w-full lg:w-1/2 min-w-0'>
-                <h5>Pay history</h5>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <h5 className='mb-0'>Pay history</h5>
+                  <ExportBar
+                    title='Pay history'
+                    rows={staffData.payHistory}
+                    columns={[
+                      { label: 'From', value: (item) => new Date(item.effectiveFrom).toISOString().slice(0, 10) },
+                      { label: 'Type', value: (item) => item.payType },
+                      { label: 'Salary', value: (item) => item.baseSalary ?? '' },
+                      { label: 'Hourly', value: (item) => item.hourlyRate ?? '' },
+                    ]}
+                  />
+                </div>
                 <table className='w-full text-sm border'>
                   <thead><tr className='bg-slate-50'><th className='p-2 text-left'>From</th><th className='p-2 text-left'>Type</th><th className='p-2 text-left'>Salary</th><th className='p-2 text-left'>Hourly</th></tr></thead>
                   <tbody>
@@ -266,7 +310,23 @@ export default function StaffViewComponent() {
                 </table>
               </div>
               <div className='w-full lg:w-1/2 min-w-0'>
-                <h5>Recent staff pay</h5>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <h5 className='mb-0'>Recent staff pay</h5>
+                  <ExportBar<(typeof staffData.staffPay)[number]>
+                    title='Recent staff pay'
+                    rows={staffData.staffPay}
+                    columns={[
+                      {
+                        label: 'Gross',
+                        value: (item) => ('grossPay' in item && typeof item.grossPay === 'number' ? item.grossPay : ''),
+                      },
+                      {
+                        label: 'Net',
+                        value: (item) => ('netPay' in item && typeof item.netPay === 'number' ? item.netPay : ''),
+                      },
+                    ]}
+                  />
+                </div>
                 <table className='w-full text-sm border'>
                   <thead><tr className='bg-slate-50'><th className='p-2 text-left'>Gross</th><th className='p-2 text-left'>Net</th></tr></thead>
                   <tbody>

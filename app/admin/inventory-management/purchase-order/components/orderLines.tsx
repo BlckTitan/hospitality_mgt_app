@@ -8,6 +8,7 @@ import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
 import { usePermissions } from '../../../../../hooks/usePermissions';
 import { formatPropertyMoney, usePropertyCurrency } from '../../components/money';
+import { ExportBar } from '../../../../../shared/exportBar';
 
 export function OrderLines({
   purchaseOrderId,
@@ -90,7 +91,23 @@ export function OrderLines({
 
   return (
     <section className="mt-8">
-      <h5 className="mb-2">Order lines</h5>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h5 className="mb-0">Order lines</h5>
+        <ExportBar<(typeof lines)[number]>
+          title={`Purchase order ${order.data?.orderNumber ?? ''}`.trim()}
+          filename={`purchase-order-${order.data?.orderNumber ?? 'lines'}`}
+          subtitle={[order.data?.supplier?.name, order.data?.status].filter(Boolean).join(' · ')}
+          rows={lines}
+          columns={[
+            { label: 'Item', value: (line) => line.inventoryItem?.name || 'Item' },
+            { label: 'SKU', value: (line) => line.inventoryItem?.sku || '' },
+            { label: 'Ordered', value: (line) => `${line.quantity} ${line.inventoryItem?.unit || ''}`.trim() },
+            { label: 'Unit price', value: (line) => formatPropertyMoney(line.unitPrice, currency) },
+            { label: 'Line total', value: (line) => formatPropertyMoney(line.totalPrice, currency) },
+            { label: 'Received', value: (line) => receivedDraft[line._id] ?? String(line.receivedQuantity ?? 0) },
+          ]}
+        />
+      </div>
       <p className="text-sm text-slate-600 mb-3">
         Add items here. Receive goods to increase on-hand. Completing putaway later does not add stock again.
       </p>

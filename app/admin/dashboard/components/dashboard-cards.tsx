@@ -18,11 +18,13 @@ import {
 import { EXPENSE_CATEGORY_OPTIONS } from '../../expenses/components/categoryLabels';
 import { BillingCharts } from '../../billing/components/billingCharts';
 import { RevenueExpenditureChart } from './revenue-expenditure-chart';
+import { ExpenditureMixChart, RevenueMixChart } from './source-mix-charts';
 import { SalesByDayChart } from './sales-by-day-chart';
 import { usePermissions } from '../../../../hooks/usePermissions';
 import { isWaiterView } from '../../../../lib/staff-scope';
 import { intervalLabel, reminderPhrase } from '../../maintenance/components/maintenanceScheduleFields';
 import { GuideTopic } from '../../../../shared/pageGuide';
+import { ExportBar } from '../../../../shared/exportBar';
 import { DASHBOARD_GUIDE_ID } from './dashboardPageGuide';
 
 function formatWhen(value?: number) {
@@ -113,10 +115,41 @@ export function FinancialReportCard({
   }
 
   const money = (value: number) => formatPropertyMoney(value, currency);
+  const reportRows: { section: string; line: string; amount: string }[] = [
+    { section: 'Revenue', line: 'Rooms', amount: money(data.roomRevenue) },
+  ];
+  if ('shortStayRevenue' in data) {
+    reportRows.push({ section: 'Revenue', line: 'Short stays', amount: money(data.shortStayRevenue) });
+  }
+  reportRows.push({ section: 'Revenue', line: 'Beverages', amount: money(data.fnbRevenue) });
+  if ('restaurantRevenue' in data && data.restaurantRevenue !== undefined) {
+    reportRows.push({ section: 'Revenue', line: 'Restaurant', amount: money(data.restaurantRevenue) });
+  }
+  reportRows.push({ section: 'Revenue', line: 'Total revenue', amount: money(data.totalRevenue) });
+  for (const item of EXPENSE_CATEGORY_OPTIONS) {
+    reportRows.push({ section: 'Expenses', line: item.label, amount: money(data.expenses[item.value]) });
+  }
+  for (const item of data.customExpenses ?? []) {
+    reportRows.push({ section: 'Expenses', line: item.name, amount: money(item.amount) });
+  }
+  reportRows.push(
+    { section: 'Expenses', line: 'Total expenses', amount: money(data.totalExpenses) },
+    { section: 'Result', line: 'Gross operating profit', amount: money(data.gop) },
+    { section: 'Result', line: 'Occupancy', amount: formatPct(data.occupancyRate) },
+    { section: 'Result', line: 'ADR', amount: money(data.adr) },
+    { section: 'Result', line: 'RevPAR', amount: money(data.revpar) },
+    { section: 'Result', line: 'TRevPAR', amount: money(data.trevpar) },
+    { section: 'Result', line: 'GOPPAR', amount: money(data.goppar) },
+    { section: 'Result', line: 'GOP margin', amount: formatPct(data.gopMargin) },
+    { section: 'Result', line: 'Labor cost', amount: formatPct(data.laborCostPct) },
+    { section: 'Result', line: 'Room nights sold', amount: String(data.roomsSoldNights) },
+    { section: 'Result', line: 'Available room nights', amount: String(data.availableRoomNights) },
+  );
 
   return (
     <section className="border p-4">
-      <div className="flex flex-wrap items-center gap-2 mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="flex flex-wrap items-center gap-2">
         {CASH_PERIOD_KINDS.map((periodKind) => (
           <Button
             key={periodKind}
@@ -148,6 +181,42 @@ export function FinancialReportCard({
         <Button size="sm" variant="outline-secondary" onClick={() => setAnchor(Date.now())}>
           Today
         </Button>
+        </div>
+        <ExportBar
+          title={`Financial report ${label}`}
+          filename="financial-report"
+          subtitle={label}
+          rows={reportRows}
+          columns={[
+            { label: 'Section', value: (row) => row.section },
+            { label: 'Line', value: (row) => row.line },
+            { label: 'Amount', value: (row) => row.amount },
+          ]}
+        />
+      </div>
+
+      <div className="mb-6 flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-3">
+        <RevenueExpenditureChart
+          propertyId={propertyId}
+          currency={currency}
+          timeZone={zone}
+          kind={kind}
+          anchor={anchor}
+          periodStart={range.start}
+          periodEnd={range.end}
+        />
+        <RevenueMixChart
+          currency={currency}
+          roomRevenue={data.roomRevenue}
+          shortStayRevenue={data.shortStayRevenue}
+          fnbRevenue={data.fnbRevenue}
+          restaurantRevenue={data.restaurantRevenue}
+        />
+        <ExpenditureMixChart
+          currency={currency}
+          expenses={data.expenses}
+          customExpenses={data.customExpenses ?? []}
+        />
       </div>
 
       <KpiGrid className="mb-6 md:grid-cols-2 lg:grid-cols-3">
@@ -236,16 +305,6 @@ export function FinancialReportCard({
           </table>
         </div>
       </div>
-
-      <RevenueExpenditureChart
-        propertyId={propertyId}
-        currency={currency}
-        timeZone={zone}
-        kind={kind}
-        anchor={anchor}
-        periodStart={range.start}
-        periodEnd={range.end}
-      />
 
       <SalesByDayChart
         propertyId={propertyId}

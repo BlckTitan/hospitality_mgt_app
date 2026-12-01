@@ -9,6 +9,7 @@ import { Id } from "../../../../../convex/_generated/dataModel";
 import { usePermissions } from "../../../../../hooks/usePermissions";
 import { formatPropertyMoney, usePropertyCurrency } from "../../components/money";
 import ImageThumbnail from "../../../../../shared/imageThumbnail";
+import { ExportBar } from "../../../../../shared/exportBar";
 
 export default function InventoryItems({ currentPropertyId }: { currentPropertyId: Id<"properties"> }) {
   const inventoryItemsData = useQuery(api.inventoryItems.getAllInventoryItems, { propertyId: currentPropertyId });
@@ -41,6 +42,25 @@ export default function InventoryItems({ currentPropertyId }: { currentPropertyI
 
   return (
     <div className="w-full h-full">
+      <div className="flex justify-end py-2">
+        <ExportBar
+          title="Inventory items"
+          filename="inventory-items"
+          rows={rows}
+          columns={[
+            { label: 'SKU', value: (row) => row.sku },
+            { label: 'Name', value: (row) => row.name },
+            { label: 'Category', value: (row) => row.category },
+            { label: 'Supplier', value: (row) => row.supplier?.name || '' },
+            { label: 'Quantity', value: (row) => `${row.currentQuantity} ${row.unit}` },
+            { label: 'Reorder point', value: (row) => row.reorderPoint ?? '' },
+            { label: 'Low stock', value: (row) => row.reorderPoint !== undefined && row.currentQuantity <= row.reorderPoint ? 'Yes' : 'No' },
+            { label: 'Unit cost', value: (row) => formatPropertyMoney(row.unitCost, currency) },
+            { label: 'Location', value: (row) => row.location || '' },
+            { label: 'Status', value: (row) => row.isActive ? 'Active' : 'Inactive' },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">
           <thead>

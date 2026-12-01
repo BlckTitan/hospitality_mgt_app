@@ -9,6 +9,7 @@ import { useState } from "react";
 import { usePermissions } from "../../../../hooks/usePermissions";
 import ImageThumbnail from "../../../../shared/imageThumbnail";
 import { staffAvatarSrc } from "../../../../lib/staffAvatar";
+import { ExportBar } from "../../../../shared/exportBar";
 
 export default function Staff() {
   const [includeTerminated, setIncludeTerminated] = useState(false);
@@ -85,6 +86,24 @@ export default function Staff() {
             <option value="contractor">Contractor</option>
           </select>
         </label>
+        <div className="ms-auto">
+          <ExportBar
+            title="Staff"
+            filename="staff"
+            rows={rows}
+            columns={[
+              { label: 'Last name', value: (row) => row.lastName },
+              { label: 'First name', value: (row) => row.firstName },
+              { label: 'Employee number', value: (row) => row.employeeNumber || '' },
+              { label: 'Job title', value: (row) => row.role },
+              { label: 'Department', value: (row) => row.department || '' },
+              { label: 'Type', value: (row) => row.employmentType || '' },
+              { label: 'Status', value: (row) => row.employmentStatus },
+              { label: 'On leave', value: (row) => row.onLeave ? 'Yes' : 'No' },
+              { label: 'Login', value: (row) => row.linkedLogin ? row.linkedLogin.email : '' },
+            ]}
+          />
+        </div>
         <label className="flex items-center gap-2 text-sm pb-2">
           <input
             type="checkbox"

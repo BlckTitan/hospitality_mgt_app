@@ -6,6 +6,7 @@ import { api } from '../../../../../../convex/_generated/api'
 import { Id } from '../../../../../../convex/_generated/dataModel'
 import Spinner from '../../../../../../shared/spinner'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../../inventory-management/components/money'
+import { ExportBar } from '../../../../../../shared/exportBar'
 
 export default function RecipeViewComponent() {
   const { isAuthenticated } = useConvexAuth()
@@ -44,6 +45,24 @@ export default function RecipeViewComponent() {
         ) : null}
       </div>
 
+      <div className="flex justify-end py-2">
+        <ExportBar<(typeof recipe.lines)[number]>
+          title={recipe.menuItem?.name ?? recipe.name}
+          filename="recipe"
+          subtitle={`${recipe.name} · ${recipe.servings} serving(s)${recipe.totalCost !== undefined ? ` · ${money(recipe.totalCost)}` : ''}`}
+          rows={recipe.lines}
+          columns={[
+            {
+              label: 'Ingredient',
+              value: (line) =>
+                `${line.inventoryItem?.name ?? ''}${line.legacyHotelName ? ' (hotel stock)' : ''}`,
+            },
+            { label: 'Qty', value: (line) => line.quantity },
+            { label: 'Unit', value: (line) => line.unit },
+            { label: 'Waste %', value: (line) => line.wastePercent ?? 0 },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">
           <thead>

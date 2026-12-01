@@ -6,6 +6,7 @@ import { api } from '../../../../../../convex/_generated/api'
 import { Id } from '../../../../../../convex/_generated/dataModel'
 import Spinner from '../../../../../../shared/spinner'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../../inventory-management/components/money'
+import { ExportBar } from '../../../../../../shared/exportBar'
 
 const ORDER_TYPE_LABELS: Record<string, string> = {
   dine_in: 'Dine in',
@@ -49,6 +50,24 @@ export default function OrderViewComponent() {
         {order.roomLabel ? ` · Room ${order.roomLabel}` : ''}
       </p>
 
+      <div className="flex justify-end py-2">
+        <ExportBar<(typeof activeLines)[number]>
+          title={`Check ${order.checkSuffix || String(order._id).slice(-6)}`}
+          filename="restaurant-check"
+          subtitle={[
+            ORDER_TYPE_LABELS[order.orderType] ?? order.orderType,
+            order.status.replace('_', ' '),
+            order.waiterName || order.serverName,
+            order.table?.tableNumber ? `Table ${order.table.tableNumber}` : '',
+            order.roomLabel ? `Room ${order.roomLabel}` : '',
+          ].filter(Boolean).join(' · ')}
+          rows={activeLines}
+          columns={[
+            { label: 'Item', value: (line) => `${line.quantity}× ${line.nameSnapshot}` },
+            { label: 'Amount', value: (line) => money(line.lineTotal) },
+          ]}
+        />
+      </div>
       <div className="overflow-x-auto mb-4">
         <table className="w-full text-sm border">
           <thead>
@@ -94,7 +113,18 @@ export default function OrderViewComponent() {
 
       {(order.payments?.length ?? 0) > 0 && (
         <div className="overflow-x-auto">
-          <p className="font-medium mb-2 text-sm">Payments</p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="font-medium mb-0 text-sm">Payments</p>
+            <ExportBar<NonNullable<typeof order.payments>[number]>
+              title={`Check ${order.checkSuffix || String(order._id).slice(-6)} payments`}
+              filename="restaurant-check-payments"
+              rows={order.payments}
+              columns={[
+                { label: 'Method', value: (payment) => payment.paymentMethod },
+                { label: 'Amount', value: (payment) => money(payment.amount) },
+              ]}
+            />
+          </div>
           <table className="w-full text-sm border">
             <thead>
               <tr className="bg-slate-50 text-left">
