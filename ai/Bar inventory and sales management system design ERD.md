@@ -312,6 +312,50 @@ Auto-generated when a beverage's store quantity falls to or below its threshold.
 | `reorderLevel`  | `v.number()`                                                                   | Threshold that was breached       |
 | `alertedAt`     | `v.number()`                                                                   | Epoch ms when alert was generated |
 | `status`        | `v.union(v.literal("open"), v.literal("acknowledged"), v.literal("resolved"))` | Alert lifecycle state             |
+| `propertyId`    | `v.id("properties")`                                                           | Property that owns the alert      |
+| `barPurchaseOrderId` | `v.optional(v.id("barPurchaseOrders"))`                                   | Set while a draft or sent bar order includes this alert |
+
+Raising a bar purchase order sets `status` to `acknowledged` and stores `barPurchaseOrderId`. Cancel, or a receive that leaves stock at or below the reorder level, clears that link and sets `status` back to `open`. A receive above the reorder level sets `resolved`.
+
+### 8b. `barPurchaseOrders` / `barPurchaseOrderLines`
+
+Orders for bottles in the bar store. Separate from catalog `purchaseOrders`.
+
+`barPurchaseOrders`:
+
+| Field                  | Convex Type                                                                                         | Notes |
+|------------------------|-----------------------------------------------------------------------------------------------------|-------|
+| `propertyId`           | `v.id("properties")`                                                                                | |
+| `supplierId`           | `v.id("suppliers")`                                                                                 | Active supplier on this property |
+| `orderNumber`          | `v.string()`                                                                                        | `BPO-{epoch ms}` |
+| `orderDate`            | `v.number()`                                                                                        | Epoch ms when raised |
+| `expectedDeliveryDate` | `v.optional(v.number())`                                                                            | |
+| `status`               | `v.union(v.literal("draft"), v.literal("sent"), v.literal("received"), v.literal("cancelled"))`    | Raise saves `draft` |
+| `notes`                | `v.optional(v.string())`                                                                            | At most 500 characters |
+| `subtotal` / `taxAmount` / `totalAmount` | `v.number()`                                                                          | Tax is 0; total is the sum of line totals |
+| `createdBy`            | `v.id("staffs")`                                                                                    | Login must be linked to a staff record |
+| `createdAt` / `updatedAt` | `v.number()`                                                                                     | |
+| `receivedAt`           | `v.optional(v.number())`                                                                            | Set on Receive |
+
+Indexes: `by_propertyId`, `by_propertyId_and_status`, `by_propertyId_and_orderDate`, `by_propertyId_and_orderNumber`, `by_supplierId`.
+
+`barPurchaseOrderLines`:
+
+| Field             | Convex Type                              | Notes |
+|-------------------|------------------------------------------|-------|
+| `propertyId`      | `v.id("properties")`                     | |
+| `purchaseOrderId` | `v.id("barPurchaseOrders")`              | |
+| `beverageId`      | `v.id("beverages")`                      | One line per drink |
+| `reorderAlertId`  | `v.optional(v.id("reorderAlerts"))`      | Set when the line came from an alert |
+| `suggestedQty`    | `v.number()`                             | Gap to `reorderLevel`, or one full level when already there. `0` when added by hand |
+| `quantity`        | `v.number()`                             | Bottles ordered. A manager (`inventory.update`) may change this |
+| `unitPrice`       | `v.number()`                             | Price per bottle on this order |
+| `totalPrice`      | `v.number()`                             | `quantity × unitPrice` |
+| `createdAt` / `updatedAt` | `v.number()`                     | |
+
+Indexes: `by_propertyId`, `by_purchaseOrderId`, `by_beverageId`, `by_reorderAlertId`.
+
+Receive inserts a `storeTransactions` row with `txnType: "receive"`, `qty = quantity`, the line's unit price, and optional `barPurchaseOrderLineId`. It does not use crate fields. A short delivery is a lower `quantity` saved before Receive. The order then becomes `received` for that count.
 
 **Indexes:**
 
@@ -377,6 +421,13 @@ scheduled Convex cron mutations rather than computed at query time.
 | `storeTransactions` | `barId`      | `bars`        | M : 1       | Many transactions per bar (optional)                     |
 | `storeTransactions` | `userId`     | `users`       | M : 1       | Many transactions per user (optional)                    |
 | `reorderAlerts`     | `beverageId` | `beverages`   | M : 1       | Many alerts per beverage over time                       |
+| `reorderAlerts`     | `barPurchaseOrderId` | `barPurchaseOrders` | M : 1 | Optional. Set while the alert is on a draft or sent order |
+| `barPurchaseOrders` | `supplierId` | `suppliers`   | M : 1       | Many bar orders per supplier                             |
+| `barPurchaseOrders` | `createdBy`  | `staffs`      | M : 1       | Staff who raised the order                               |
+| `barPurchaseOrderLines` | `purchaseOrderId` | `barPurchaseOrders` | M : 1 | Lines of one order                              |
+| `barPurchaseOrderLines` | `beverageId` | `beverages` | M : 1       | One line per beverage on an order                        |
+| `barPurchaseOrderLines` | `reorderAlertId` | `reorderAlerts` | M : 1 | Optional. The alert that suggested the line        |
+| `storeTransactions` | `barPurchaseOrderLineId` | `barPurchaseOrderLines` | M : 1 | Optional. The receive posted from that line |
 | `salesSummaries`    | `barId`      | `bars`        | M : 1       | Many summaries per bar                                   |
 | `salesSummaries`    | `userId`     | `users`       | M : 1       | Many summaries per user (optional for rollups)           |
 | `salesSummaries`    | `beverageId` | `beverages`   | M : 1       | Many summaries per beverage                              |
@@ -491,6 +542,7 @@ export default defineSchema({
     txnDate:     v.number(),       // epoch ms — for ordering
     txnDateKey:  v.string(),       // ISO 8601 e.g. "2026-03-26" — for day-scoped lookups
     notes:       v.optional(v.string()),
+    barPurchaseOrderLineId: v.optional(v.id("barPurchaseOrderLines")),
   })
     .index("by_beverageId",           ["beverageId"])
     .index("by_barId",                ["barId"])
@@ -510,10 +562,55 @@ export default defineSchema({
       v.literal("acknowledged"),
       v.literal("resolved")
     ),
+    barPurchaseOrderId: v.optional(v.id("barPurchaseOrders")),
   })
     .index("by_beverageId", ["beverageId"])
     .index("by_status", ["status"])
     .index("by_beverageId_status", ["beverageId", "status"]),
+
+  barPurchaseOrders: defineTable({
+    propertyId: v.id("properties"),
+    supplierId: v.id("suppliers"),
+    orderNumber: v.string(),
+    orderDate: v.number(),
+    expectedDeliveryDate: v.optional(v.number()),
+    status: v.union(
+      v.literal("draft"),
+      v.literal("sent"),
+      v.literal("received"),
+      v.literal("cancelled"),
+    ),
+    notes: v.optional(v.string()),
+    subtotal: v.number(),
+    taxAmount: v.number(),
+    totalAmount: v.number(),
+    createdBy: v.id("staffs"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    receivedAt: v.optional(v.number()),
+  })
+    .index("by_propertyId", ["propertyId"])
+    .index("by_propertyId_and_status", ["propertyId", "status"])
+    .index("by_propertyId_and_orderDate", ["propertyId", "orderDate"])
+    .index("by_propertyId_and_orderNumber", ["propertyId", "orderNumber"])
+    .index("by_supplierId", ["supplierId"]),
+
+  barPurchaseOrderLines: defineTable({
+    propertyId: v.id("properties"),
+    purchaseOrderId: v.id("barPurchaseOrders"),
+    beverageId: v.id("beverages"),
+    reorderAlertId: v.optional(v.id("reorderAlerts")),
+    suggestedQty: v.number(),
+    quantity: v.number(),
+    unitPrice: v.number(),
+    totalPrice: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_propertyId", ["propertyId"])
+    .index("by_purchaseOrderId", ["purchaseOrderId"])
+    .index("by_beverageId", ["beverageId"])
+    .index("by_reorderAlertId", ["reorderAlertId"]),
 
   salesSummaries: defineTable({
     barId: v.id("bars"),

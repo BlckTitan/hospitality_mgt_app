@@ -1594,6 +1594,8 @@ export function getPostLoginPath(
 
 `getFinancialReport` (`convex/dashboard.ts`, `reports.read`): property P&L + RevPAR for `[start, end)`. Rooms + short-stay revenue (`shortStayRevenue`) + Beverages revenue + Restaurant revenue (`restaurantRevenue`), expenses by category, occupancy, ADR, RevPAR, TRevPAR, GOP, GOPPAR. Short stays are in total revenue and TRevPAR, and out of sold nights, ADR, and RevPAR. Available rooms = current sellable inventory × period nights.
 
+`getStaffTurnover` (`convex/staff.ts`, `staff.read`): employee turnover for `[start, end)`, or the current property-timezone year when the range is omitted. Pass `now` from the client. Headcount (employed now, including on leave), hired, left, turnover (leavers ÷ people employed at any point in the period), average tenure, department rows, and up to 8 leavers. Math is `summarizeStaffTurnover` in `lib/staffTurnover.ts`. Dashboard Staff tab and the top of `/admin/staff`. Spec: `ai/dashboard.md`.
+
 `getDeskReminders` (`convex/reservations.ts`, `reservations.read`): checked-in short stays ending within the next hour (including overdue), and checked-in overnight guests in the property retainer window. `extendOvernightStay` and `recordRetainerFollowUp` require an open front-office shift.
 
 `getRestaurantTodaySnapshot` (`convex/dashboard.ts`, `restaurant.read`): property-local today restaurant revenue, food cost %, open checks, occupied tables. Drill-through: `/admin/restaurant`. Separate from Beverages today / `getFnBTodaySnapshot`.

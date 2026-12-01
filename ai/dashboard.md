@@ -2,7 +2,7 @@
 
 Canonical spec for `/admin/dashboard`. This is a **permission-gated property health view**: financial P&L / RevPAR plus operational snapshots. It is not signed-in-person work (no “my shift”, “my tasks”). Personal work stays on My profile / My tasks. The broader metrics catalog is `ai/report_analytcs.md`.
 
-Implementation lives in `app/admin/dashboard/` and `convex/dashboard.ts`. Route gate: `lib/proxy-permissions.ts`.
+P&L and the other operational snapshots live in `app/admin/dashboard/` and `convex/dashboard.ts`. Staff turnover is `getStaffTurnover` in `convex/staff.ts`, calculated in `lib/staffTurnover.ts`, and drawn by `StaffTurnoverPanel` in `app/admin/staff/components/staffTurnover.tsx`. Route gate: `lib/proxy-permissions.ts`.
 
 ---
 
@@ -72,6 +72,7 @@ Summaries are tabs (inventory-hub button style). Default tab is **P&L / RevPAR**
 | Beverages today | `fnb.read` (target `beverages.read`) | Today’s POS qty + guest revenue (settled checks + paid open-tab amounts); waste/comps and open stock logs from float; open reorder count if `inventory.read` | POS (`/admin/pos`); stock hub (`/admin/bar-management`) |
 | Restaurant today | `restaurant.read` | Today’s restaurant revenue, food cost %, open checks, occupied tables | `/admin/restaurant` |
 | Billing | `billing.period.read` | Account count, overdue, due this week | Billing hub |
+| Staff | `staff.read` | Employee turnover for the selected month or year | `/admin/staff` |
 
 Do **not** put My shift or My tasks on this page.
 
@@ -110,6 +111,30 @@ Money: format with the selected property’s `currency` (same pattern as invento
 - TRevPAR = total revenue / available room nights.
 - GOPPAR = GOP / available room nights.
 - GOP margin and labor cost % vs total revenue.
+
+---
+
+## Staff turnover
+
+`getStaffTurnover` in `convex/staff.ts`. `staff.read` via `tryRequirePermission`. A missing permission returns `{ success: false, message }` and does not throw. Args: optional `propertyId`, `now` (client clock — the query does not read `Date.now()`), optional `start` and `end` (`end` exclusive, same cash-period bounds as P&L).
+
+When `propertyId` is omitted, use the first property where the caller has `staff.read` (the same property as `listStaff`). When `start` and `end` are omitted, use the current calendar year in the property timezone (`cashPeriodBounds`). An incomplete or reversed range returns `{ success: false }`.
+
+The dashboard Staff tab passes the selected property and month or year bounds (default **year**; Previous / Next / This year). The strip at the top of `/admin/staff` omits the range, so it is always that property’s current year. Both surfaces use `StaffTurnoverPanel`.
+
+The page guide section is `turnover` (`dashboardPageGuide.tsx`).
+
+**Counts** (roster is `staffs` by `by_propertyId`; hire is `dateRecruited`, else `_creationTime`; a termination with no `dateTerminated` is treated as already gone and is not placed in a real period)
+
+- Headcount: employed now (`employed`, `active`, or `on-leave`).
+- On leave: `on-leave`, included in headcount.
+- Hired: hire instant in `[start, end)`.
+- Left: `employmentStatus` is `terminated` and `dateTerminated` is in `[start, end)`.
+- Worked: hire is before `end`, and the person had not left before `start`.
+- Turnover: leavers ÷ worked, as a percent. A dash means nobody was employed in the period.
+- Average tenure: mean time on staff for people employed at `now`.
+
+Department is the stored `department`, otherwise the role map in `convex/lib/shiftHelpers.ts`. The table lists a department only when it has current staff, a hire, or a leaver, in shift-department order. Up to 8 leavers, most recent first, link to `/admin/staff/view?staff_id=`. The query does not return pay.
 
 ---
 
@@ -154,6 +179,10 @@ See **P&L / RevPAR** above.
 ### `getRestaurantTodaySnapshot` (live)
 
 `restaurant.read`. Guest restaurant revenue + food cost % for property-local today; open checks; occupied tables. Drill-through: `/admin/restaurant`. Do not merge with Beverages today / `getFnBTodaySnapshot`.
+
+### `getStaffTurnover`
+
+See **Staff turnover** above. Lives in `convex/staff.ts`, not `convex/dashboard.ts`.
 
 ---
 

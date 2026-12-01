@@ -12,6 +12,7 @@ import type * as assets from "../assets.js";
 import type * as attendance from "../attendance.js";
 import type * as authContext from "../authContext.js";
 import type * as barHealth from "../barHealth.js";
+import type * as barPurchaseOrders from "../barPurchaseOrders.js";
 import type * as barSales from "../barSales.js";
 import type * as bars from "../bars.js";
 import type * as beverageCategories from "../beverageCategories.js";
@@ -127,6 +128,7 @@ declare const fullApi: ApiFromModules<{
   attendance: typeof attendance;
   authContext: typeof authContext;
   barHealth: typeof barHealth;
+  barPurchaseOrders: typeof barPurchaseOrders;
   barSales: typeof barSales;
   bars: typeof bars;
   beverageCategories: typeof beverageCategories;

@@ -169,7 +169,7 @@ export default function CashUp() {
             onChange={(e) => setDateKey(e.target.value)}
           />
         </label>
-        <Link href="/admin/bar-management/liabilities" className="text-sm underline ms-auto">
+        <Link href="/admin/staff/liabilities" className="text-sm underline ms-auto">
           Staff liabilities
         </Link>
       </div>

@@ -205,13 +205,13 @@ Route access (`lib/proxy-permissions.ts`; `granular` may be a string or string[]
 
 ### Reports & Analytics / Operational dashboard
 
-Permission keys stay technical. The metrics catalog is `ai/report_analytcs.md`. The dashboard (`/admin/dashboard`) is the property P&L / RevPAR + operations view. Bar period charts and health KPIs are `/admin/bar-management`, not the dashboard.
+Permission keys stay technical. The metrics catalog is `ai/report_analytcs.md`. The dashboard (`/admin/dashboard`) is the property P&L / RevPAR + operations view, including staff turnover when the user has `staff.read`. Bar period charts and health KPIs are `/admin/bar-management`, not the dashboard.
 
 - reports.read — page access for `/admin/dashboard`, the lodging overview at `/admin/room-management` (and `/admin/room-management/summary`), and `getFinancialReport`. Reservation or room access does not open that overview.
 - reports.create
 - reports.export
 
-Operational tabs still check their own module keys (`rooms.read`, `inventory.read`, `fnb.read` / target `beverages.read`, `restaurant.read`, `billing.period.read`, `housekeeping.task.read`, etc.). Missing a tab key hides that tab; it does not open the page.
+Operational tabs still check their own module keys (`rooms.read`, `inventory.read`, `fnb.read` / target `beverages.read`, `restaurant.read`, `billing.period.read`, `housekeeping.task.read`, `staff.read`, etc.). Missing a tab key hides that tab; it does not open the page. `staff.read` also shows the year turnover strip at the top of `/admin/staff`.
 
 | Screen | Path | Permission |
 |---|---|---|

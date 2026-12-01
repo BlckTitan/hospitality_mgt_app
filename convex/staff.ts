@@ -1,13 +1,16 @@
 import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
-import { hasGranularPermission, requireAuthenticated, requirePermission, scopeAuthContextToProperty } from './lib/rbac';
+import { hasGranularPermission, requireAuthenticated, requirePermission, scopeAuthContextToProperty, tryRequirePermission } from './lib/rbac';
 import { unassignStaffFromOpenWork } from './lib/taskAssignment';
 import {
   assignDefaultShiftTemplate,
   departmentFromRole,
   normalizeDepartment,
 } from './lib/shiftHelpers';
+import { propertyTimeZone } from './lib/billingPeriods';
+import { cashPeriodBounds, cashPeriodLabel, type CashPeriodKind } from '../lib/cashPeriod';
+import { summarizeStaffTurnover, type TurnoverDepartment } from '../lib/staffTurnover';
 import { peopleSearchName } from './lib/searchNames';
 import { startOfUtcDay, workingDaysInclusive } from './lib/payrollHelpers';
 import {
@@ -1364,5 +1367,184 @@ export const requestOwnTimeOff = mutation({
       updatedAt: now,
     });
     return { success: true, message: 'Time off requested', id };
+  },
+});
+
+const turnoverDepartmentValidator = v.union(
+  v.literal('front-office'),
+  v.literal('housekeeping'),
+  v.literal('fnb'),
+  v.literal('restaurant'),
+  v.literal('maintenance'),
+  v.literal('finance'),
+  v.literal('admin'),
+  v.literal('other'),
+);
+
+function parseStaffInstant(value: string | undefined): number | null {
+  if (!value) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function dateKeyInZone(instant: number, timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(instant));
+    const pick = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((part) => part.type === type)?.value ?? '';
+    const key = `${pick('year')}-${pick('month')}-${pick('day')}`;
+    if (key.length === 10) return key;
+  } catch {
+    // Invalid timezone falls through to the UTC date.
+  }
+  return new Date(instant).toISOString().slice(0, 10);
+}
+
+function turnoverPeriodLabel(start: number, end: number, timeZone: string): string {
+  const anchor = start + 12 * 60 * 60 * 1000;
+  const kinds: CashPeriodKind[] = ['year', 'month', 'week', 'day'];
+  for (const kind of kinds) {
+    const bounds = cashPeriodBounds(anchor, kind, timeZone);
+    if (bounds.start === start && bounds.end === end) {
+      return cashPeriodLabel(anchor, kind, timeZone);
+    }
+  }
+  const options: Intl.DateTimeFormatOptions = {
+    timeZone,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  };
+  const startLabel = new Date(start).toLocaleDateString('en-US', options);
+  const endLabel = new Date(end - 1).toLocaleDateString('en-US', options);
+  return `${startLabel} – ${endLabel}`;
+}
+
+export const getStaffTurnover = query({
+  args: {
+    propertyId: v.optional(v.id('properties')),
+    now: v.number(),
+    start: v.optional(v.number()),
+    end: v.optional(v.number()),
+  },
+  returns: v.union(
+    v.object({
+      success: v.literal(false),
+      message: v.string(),
+    }),
+    v.object({
+      success: v.literal(true),
+      data: v.object({
+        periodLabel: v.string(),
+        headcount: v.number(),
+        onLeave: v.number(),
+        hired: v.number(),
+        left: v.number(),
+        worked: v.number(),
+        turnoverRate: v.union(v.number(), v.null()),
+        averageTenureMonths: v.union(v.number(), v.null()),
+        departments: v.array(
+          v.object({
+            department: turnoverDepartmentValidator,
+            label: v.string(),
+            headcount: v.number(),
+            hired: v.number(),
+            left: v.number(),
+            turnoverRate: v.union(v.number(), v.null()),
+          }),
+        ),
+        leavers: v.array(
+          v.object({
+            staffId: v.id('staffs'),
+            name: v.string(),
+            role: v.string(),
+            departmentLabel: v.string(),
+            leftOn: v.string(),
+          }),
+        ),
+        leaverCount: v.number(),
+      }),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const auth = await tryRequirePermission(ctx, 'staff.read', args.propertyId);
+    if (!auth) {
+      return { success: false as const, message: 'You do not have access to staff for this property.' };
+    }
+    const propertyId =
+      args.propertyId ??
+      auth.propertyIds.find((id) =>
+        hasGranularPermission(scopeAuthContextToProperty(auth, id), 'staff.read'),
+      );
+    if (!propertyId) {
+      return { success: false as const, message: 'No property is available.' };
+    }
+    const property = await ctx.db.get(propertyId);
+    if (!property) {
+      return { success: false as const, message: 'Property was not found.' };
+    }
+
+    const timeZone = propertyTimeZone(property);
+    const bounds =
+      args.start !== undefined && args.end !== undefined && args.end > args.start
+        ? { start: args.start, end: args.end }
+        : args.start === undefined && args.end === undefined
+          ? cashPeriodBounds(args.now, 'year', timeZone)
+          : null;
+    if (!bounds) {
+      return { success: false as const, message: 'Choose a valid period.' };
+    }
+    const { start, end } = bounds;
+
+    const rows = await ctx.db
+      .query('staffs')
+      .withIndex('by_propertyId', (q) => q.eq('propertyId', propertyId))
+      .collect();
+
+    const people = rows.map((row) => {
+      const terminated = row.employmentStatus === 'terminated';
+      const department: TurnoverDepartment = row.department
+        ? normalizeDepartment(row.department)
+        : departmentFromRole(row.role);
+      return {
+        id: row._id,
+        name: `${row.firstName} ${row.lastName}`.trim(),
+        role: row.role,
+        department,
+        hire: parseStaffInstant(row.dateRecruited) ?? row._creationTime,
+        left: terminated ? (parseStaffInstant(row.dateTerminated) ?? 0) : null,
+        current: isActiveStatus(row.employmentStatus),
+        onLeave: row.employmentStatus === 'on-leave',
+      };
+    });
+
+    const summary = summarizeStaffTurnover(people, start, end, args.now);
+    return {
+      success: true as const,
+      data: {
+        periodLabel: turnoverPeriodLabel(start, end, timeZone),
+        headcount: summary.headcount,
+        onLeave: summary.onLeave,
+        hired: summary.hired,
+        left: summary.left,
+        worked: summary.worked,
+        turnoverRate: summary.turnoverRate,
+        averageTenureMonths: summary.averageTenureMonths,
+        departments: summary.departments,
+        leaverCount: summary.leaverCount,
+        leavers: summary.leavers.map((row) => ({
+          staffId: row.id,
+          name: row.name,
+          role: row.role,
+          departmentLabel: row.departmentLabel,
+          leftOn: dateKeyInZone(row.leftAt, timeZone),
+        })),
+      },
+    };
   },
 });

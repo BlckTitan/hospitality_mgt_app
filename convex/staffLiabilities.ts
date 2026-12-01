@@ -1,6 +1,16 @@
-import { mutation, query } from './_generated/server';
+import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
-import { requirePermission } from './lib/rbac';
+import { Id } from './_generated/dataModel';
+import {
+  AuthContext,
+  hasGranularPermission,
+  requireAuthContext,
+  requirePermission,
+  scopeAuthContextToProperty,
+} from './lib/rbac';
+import { isActiveStatus, staffForUserAtProperty } from './lib/staffAccess';
+import { departmentFromRole, SHIFT_DEPARTMENTS, type ShiftDepartment } from './lib/shiftHelpers';
+import { canViewTeamRecords, rolesForProperty } from './lib/staffScope';
 
 const kindValidator = v.union(v.literal('cash_shortage'), v.literal('stock_shortage'));
 const statusValidator = v.union(
@@ -30,58 +40,153 @@ export function liabilityDateKey(value: string): string | null {
   return trimmed;
 }
 
+const departmentValidator = v.union(
+  v.literal('front-office'),
+  v.literal('housekeeping'),
+  v.literal('fnb'),
+  v.literal('restaurant'),
+  v.literal('maintenance'),
+  v.literal('finance'),
+  v.literal('admin'),
+  v.literal('other'),
+);
+
+/** Waiters and bartenders see only their own rows. Any other role sees the team. */
+function seesAllLiabilities(auth: AuthContext, propertyId: Id<'properties'>): boolean {
+  return canViewTeamRecords(rolesForProperty(auth, propertyId));
+}
+
+function departmentOf(staff: { department?: string; role?: string } | null): ShiftDepartment {
+  if (staff?.department && (SHIFT_DEPARTMENTS as readonly string[]).includes(staff.department)) {
+    return staff.department as ShiftDepartment;
+  }
+  return departmentFromRole(staff?.role);
+}
+
+type DbCtx = QueryCtx | MutationCtx;
+
+/** Staff managers see every department. Everyone else sees only their own record. */
+async function readLiabilityAccess(ctx: DbCtx, propertyId: Id<'properties'>) {
+  const auth = await requireAuthContext(ctx);
+  if (!auth.propertyIds.includes(propertyId)) {
+    throw new Error('Unauthorized: no access to this property');
+  }
+  const scoped = scopeAuthContextToProperty(auth, propertyId);
+  const team =
+    hasGranularPermission(scoped, 'staff.read') && seesAllLiabilities(auth, propertyId);
+  const self = hasGranularPermission(scoped, 'staff.self.read');
+  if (!team && !self) {
+    throw new Error('Unauthorized');
+  }
+  return { auth, ownOnly: !team };
+}
+
 export const listStaffLiabilities = query({
   args: {
     propertyId: v.id('properties'),
     status: v.optional(statusValidator),
     employeeId: v.optional(v.id('staffs')),
     liabilityDateKey: v.optional(v.string()),
+    department: v.optional(departmentValidator),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'fnb.read', args.propertyId);
+    const { auth, ownOnly } = await readLiabilityAccess(ctx, args.propertyId);
     const dateKey = args.liabilityDateKey ? liabilityDateKey(args.liabilityDateKey) : undefined;
     if (args.liabilityDateKey && !dateKey) {
-      return { success: false, message: 'Choose a valid date', data: [] };
+      return { success: false, message: 'Choose a valid date', data: [], ownOnly };
     }
-    let rows = dateKey
+    const me = ownOnly
+      ? await staffForUserAtProperty(ctx, auth.user._id, args.propertyId)
+      : null;
+    if (ownOnly && !me) {
+      return { success: true, data: [], ownOnly: true };
+    }
+    let rows = ownOnly
       ? await ctx.db
           .query('staffLiabilities')
-          .withIndex('by_propertyId_liabilityDateKey', (q) =>
-            q.eq('propertyId', args.propertyId).eq('liabilityDateKey', dateKey),
+          .withIndex('by_propertyId_employeeId', (q) =>
+            q.eq('propertyId', args.propertyId).eq('employeeId', me!._id),
           )
           .collect()
-      : args.status
+      : dateKey
         ? await ctx.db
             .query('staffLiabilities')
-            .withIndex('by_propertyId_status', (q) =>
-              q.eq('propertyId', args.propertyId).eq('status', args.status!),
+            .withIndex('by_propertyId_liabilityDateKey', (q) =>
+              q.eq('propertyId', args.propertyId).eq('liabilityDateKey', dateKey),
             )
             .collect()
-        : await ctx.db
-            .query('staffLiabilities')
-            .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
-            .collect();
-    if (args.status && dateKey) {
-      rows = rows.filter((r) => r.status === args.status);
+        : args.status
+          ? await ctx.db
+              .query('staffLiabilities')
+              .withIndex('by_propertyId_status', (q) =>
+                q.eq('propertyId', args.propertyId).eq('status', args.status!),
+              )
+              .collect()
+          : await ctx.db
+              .query('staffLiabilities')
+              .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
+              .collect();
+    if (ownOnly) {
+      if (dateKey) rows = rows.filter((r) => r.liabilityDateKey === dateKey);
+      if (args.status) rows = rows.filter((r) => r.status === args.status);
+    } else {
+      if (args.status && dateKey) {
+        rows = rows.filter((r) => r.status === args.status);
+      }
+      if (args.employeeId) {
+        rows = rows.filter((r) => r.employeeId === args.employeeId);
+      }
     }
-    if (args.employeeId) {
-      rows = rows.filter((r) => r.employeeId === args.employeeId);
-    }
-    rows.sort((a, b) => {
-      const byDate = (b.liabilityDateKey ?? '').localeCompare(a.liabilityDateKey ?? '');
-      if (byDate !== 0) return byDate;
-      return b.createdAt - a.createdAt;
-    });
-    const data = await Promise.all(
-      rows.slice(0, 200).map(async (row) => {
+    const enriched = await Promise.all(
+      rows.map(async (row) => {
         const staff = await ctx.db.get(row.employeeId);
         return {
           ...row,
           staffName: staff ? `${staff.firstName} ${staff.lastName}` : 'Staff',
+          department: departmentOf(staff),
         };
       }),
     );
-    return { success: true, data };
+    const departmentOrder = SHIFT_DEPARTMENTS as readonly string[];
+    enriched.sort((a, b) => {
+      const byDept = departmentOrder.indexOf(a.department) - departmentOrder.indexOf(b.department);
+      if (byDept !== 0) return byDept;
+      const byDate = (b.liabilityDateKey ?? '').localeCompare(a.liabilityDateKey ?? '');
+      if (byDate !== 0) return byDate;
+      return b.createdAt - a.createdAt;
+    });
+    const data = (args.department
+      ? enriched.filter((row) => row.department === args.department)
+      : enriched
+    ).slice(0, 200);
+    return { success: true, data, ownOnly };
+  },
+});
+
+export const listLiabilityStaff = query({
+  args: {
+    propertyId: v.id('properties'),
+    department: v.optional(departmentValidator),
+  },
+  handler: async (ctx, args) => {
+    const { ownOnly } = await readLiabilityAccess(ctx, args.propertyId);
+    if (ownOnly) {
+      return { success: true as const, data: [] };
+    }
+    const staffs = await ctx.db
+      .query('staffs')
+      .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
+      .collect();
+    const data = staffs
+      .filter((staff) => isActiveStatus(staff.employmentStatus))
+      .map((staff) => ({
+        employeeId: staff._id,
+        name: `${staff.firstName} ${staff.lastName}`.trim(),
+        department: departmentOf(staff),
+      }))
+      .filter((staff) => !args.department || staff.department === args.department)
+      .sort((a, b) => a.department.localeCompare(b.department) || a.name.localeCompare(b.name));
+    return { success: true as const, data };
   },
 });
 
@@ -100,7 +205,10 @@ export const createStaffLiability = mutation({
     data: v.optional(v.object({ id: v.id('staffLiabilities') })),
   }),
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.update', args.propertyId);
+    const auth = await requirePermission(ctx, 'staff.update', args.propertyId);
+    if (!seesAllLiabilities(auth, args.propertyId)) {
+      return { success: false, message: 'You can only view your own liabilities' };
+    }
     if (!Number.isFinite(args.amount) || args.amount <= 0) {
       return { success: false, message: 'Amount must be greater than 0' };
     }
@@ -148,7 +256,10 @@ export const setStaffLiabilityDate = mutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.liabilityId);
     if (!row) return { success: false, message: 'Liability not found' };
-    await requirePermission(ctx, 'fnb.update', row.propertyId);
+    const auth = await requirePermission(ctx, 'staff.update', row.propertyId);
+    if (!seesAllLiabilities(auth, row.propertyId)) {
+      return { success: false, message: 'You can only view your own liabilities' };
+    }
     const dateKey = liabilityDateKey(args.liabilityDateKey);
     if (!dateKey) {
       return { success: false, message: 'Choose a valid date' };
@@ -169,7 +280,10 @@ export const approveStaffLiability = mutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.liabilityId);
     if (!row) return { success: false, message: 'Liability not found' };
-    const auth = await requirePermission(ctx, 'fnb.update', row.propertyId);
+    const auth = await requirePermission(ctx, 'staff.update', row.propertyId);
+    if (!seesAllLiabilities(auth, row.propertyId)) {
+      return { success: false, message: 'You can only view your own liabilities' };
+    }
     if (row.status !== 'pending') {
       return { success: false, message: 'Only pending liabilities can be approved' };
     }
@@ -192,7 +306,10 @@ export const waiveStaffLiability = mutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.liabilityId);
     if (!row) return { success: false, message: 'Liability not found' };
-    const auth = await requirePermission(ctx, 'fnb.update', row.propertyId);
+    const auth = await requirePermission(ctx, 'staff.update', row.propertyId);
+    if (!seesAllLiabilities(auth, row.propertyId)) {
+      return { success: false, message: 'You can only view your own liabilities' };
+    }
     if (row.status !== 'pending' && row.status !== 'approved') {
       return { success: false, message: 'Only pending or approved liabilities can be waived' };
     }
@@ -222,7 +339,10 @@ export const collectStaffLiability = mutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.liabilityId);
     if (!row) return { success: false, message: 'Liability not found' };
-    const auth = await requirePermission(ctx, 'fnb.update', row.propertyId);
+    const auth = await requirePermission(ctx, 'staff.update', row.propertyId);
+    if (!seesAllLiabilities(auth, row.propertyId)) {
+      return { success: false, message: 'You can only view your own liabilities' };
+    }
     if (row.status !== 'pending' && row.status !== 'approved') {
       return { success: false, message: 'Only pending or approved liabilities can be collected' };
     }

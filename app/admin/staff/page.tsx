@@ -6,6 +6,7 @@ import { Button } from '../../../shared/button'
 import { FcPlus} from "react-icons/fc";
 import BootstrapModal from '../../../shared/modal'
 import Staff from './components/staffs'
+import { StaffTurnoverPanel } from './components/staffTurnover';
 import 'react-datepicker/dist/react-datepicker.css';
 import { FormComponent } from './components/createEmployeeForm';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -39,6 +40,7 @@ import { usePermissions } from '../../../hooks/usePermissions';
         </div>
       </header>
       
+      <StaffTurnoverPanel variant="strip" />
       <Staff/> 
       
       <ModalComponent modalShow={modalShow} setModalShow={setModalShow}/>

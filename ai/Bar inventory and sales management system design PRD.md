@@ -349,8 +349,28 @@ the store manager.
 
 **FR-INV-006** — Convex mutations shall allow the store manager to transition
 a `reorderAlerts` document through its lifecycle: `"open"` → `"acknowledged"`
-→ `"resolved"`. No backward transitions shall be permitted; the mutation shall
-throw if a reverse transition is attempted.
+→ `"resolved"`. Raising a bar purchase order acknowledges each alert on that
+order. Cancelling the order, or receiving it while the store is still at or
+below the reorder level, sets that alert back to `"open"`. Receiving above
+the reorder level resolves it. A manual resolve does not reopen the alert.
+
+**FR-INV-009** — **Bar purchase orders** (`/admin/bar-management/purchase-orders`):
+`barPurchaseOrders` + `barPurchaseOrderLines` buy bottles for the bar store.
+This is separate from catalog `purchaseOrders` (storeroom items). Open and
+acknowledged `reorderAlerts` that are not already on a draft or sent bar
+order are listed with a suggested count: bottles needed to reach
+`reorderLevel`, or one full reorder level when stock is already at that
+level. The ordered `quantity` may differ. `inventory.update` may change that
+count or remove an alert line. `inventory.create` without update must keep
+every waiting alert at its suggested count. Extra drinks that are not on
+alert may be added. Raise saves status `draft` and does not change
+`qtyInStore`. Mark sent sets `sent`. Receive posts each line's `quantity` as
+a `storeTransactions` `receive` (unit price × quantity, notes naming the
+order number, `barPurchaseOrderLineId` set) and sets the order `received`.
+A short delivery is recorded by lowering Order qty to the bottles that
+arrived before Receive. There is no partial-receive status. If the store is
+still at or below the reorder threshold after receipt, the alert opens
+again. Cancel from `draft` or `sent` releases linked alerts to `open`.
 
 **FR-INV-007** — **Stock requests:** `stockRequests` + `stockRequestLines`.
 Approve line = atomic store issue to `requestedByUserId` at `barId` (same rules
@@ -526,6 +546,8 @@ that requires a new index shall be introduced via a schema update and a
 | `storeInventory`    | Live central store balance per beverage (1:1 with beverages)            |
 | `storeTransactions` | Audit log of all stock movements; drives `userStockLogs` updates        |
 | `reorderAlerts`     | System-generated low-stock notifications                                |
+| `barPurchaseOrders` | Draft / sent / received / cancelled orders for bar-store bottles        |
+| `barPurchaseOrderLines` | One beverage line: suggested count, ordered count, unit price      |
 | `salesSummaries`    | Pre-aggregated sales data for reporting                                 |
 
 ### 6.2 System Fields
@@ -631,11 +653,20 @@ change a finalized day or a day reopened for correction.
 moves that catalog item from the main storeroom to the Bar store location.
 The bar shelf quantity (`qtyInStore`) follows the Bar store balance. Issuing
 or counting the shelf updates that same catalog balance. Buy the product once,
-on a purchase order into the storeroom, then receive it into the bar.
+on a catalog purchase order into the storeroom, then receive it into the bar.
+Beverages with no catalog item are bought on a bar purchase order
+(`barPurchaseOrders`) and received straight into `storeInventories`.
+
+**BR-003b** — Raising a bar purchase order does not change store quantity.
+Receive posts the ordered bottle count. Before Receive, set Order qty to the
+bottles that arrived when the delivery is short. The order then becomes
+`received` for that count. Stock still at or below the reorder threshold
+opens the reorder alert again.
 
 **BR-004** — A `reorderAlerts` document of status `"open"` shall be created at
 most once per beverage. The mutation shall check `by_beverageId_status` before
-inserting a new alert.
+inserting a new alert. An alert linked to a draft or sent bar purchase order
+is not offered on a second order.
 
 **BR-005** — `salesQuantity` shall never be negative. A negative computed value
 shall cause the mutation to throw a `ConvexError`, preventing the document write.
@@ -673,6 +704,7 @@ without validating it against that server date.
 | Inventory status             | `storeInventories`                                             | Store Manager  | Real-time                             |
 | Stock movement log           | `storeTransactions`                                            | Store Manager  | Date range                            |
 | Open reorder alerts          | `reorderAlerts` `by_propertyId_status`                         | Store Manager  | Real-time                             |
+| Bar purchase orders          | `barPurchaseOrders` `by_propertyId_and_orderDate`              | Store Manager  | Real-time                             |
 | Open stock requests          | `stockRequests` pending                                        | Store Manager  | Real-time                             |
 | Store count variance         | Latest posted `storeCounts.netVarianceQty`                     | Store Manager  | Per count                             |
 | Hub commercial KPIs          | `getSalesByBarPeriod` / `getSalesByUserPeriod`                 | Beverages + reports  | Daily / Weekly / Monthly / Yearly / YoY |
@@ -700,6 +732,9 @@ The following Convex functions shall be implemented. All files reside in the
 | `getYearOnYearOverview`          | `convex/salesSummaries.ts`   | Monthly this year vs last year through current month              |
 | `getSalesSummaries`              | `convex/salesSummaries.ts`   | Filtered summary rows (category mix)                              |
 | `getOpenReorderAlerts`           | `convex/reorderAlerts.ts`    | Open alerts with beverage + qty in store                          |
+| `listBarPurchaseOrders` / `getBarPurchaseOrder` | `convex/barPurchaseOrders.ts` | Bar supply orders and lines                    |
+| `suggestSupplyLines`         | `convex/barPurchaseOrders.ts` | Waiting alerts with suggested bottle counts                       |
+| `listOrderableBeverages`     | `convex/barPurchaseOrders.ts` | Active drinks that can be added to a bar order                    |
 | `getMyTodayStock`                | `convex/userStockLogs.ts`    | Bar sheet for the property-local day                              |
 | `listOnShiftSellers`             | `convex/barSales.ts`         | Waiters on shift; administrator must choose when there are several |
 | `listStockRequests`              | `convex/stockRequests.ts`    | Pending / filtered stock requests with lines                      |
@@ -708,7 +743,8 @@ The following Convex functions shall be implemented. All files reside in the
 Legacy names `convex/analytics.ts`, `convex/stockLogs.ts`, and `convex/alerts.ts`
 are not used. CRUD lives in `convex/bars.ts`, `convex/beverages.ts`,
 `convex/userStockLogs.ts`, `convex/storeInventories.ts`,
-`convex/storeTransactions.ts`, `convex/stockRequests.ts`, `convex/storeCounts.ts`.
+`convex/storeTransactions.ts`, `convex/stockRequests.ts`, `convex/storeCounts.ts`,
+`convex/barPurchaseOrders.ts`.
 
 ### Mutations (`mutation`)
 
@@ -722,6 +758,10 @@ are not used. CRUD lives in `convex/bars.ts`, `convex/beverages.ts`,
 | `update` / `delete` transaction  | `convex/storeTransactions.ts` | Reverse prior issue/receive effects on inventory and logs          |
 | `acknowledgeReorderAlert`        | `convex/reorderAlerts.ts`     | Transitions alert to `"acknowledged"`                              |
 | `resolveReorderAlert`            | `convex/reorderAlerts.ts`     | Transitions alert to `"resolved"`                                  |
+| `createBarPurchaseOrder`         | `convex/barPurchaseOrders.ts` | Draft order; acknowledges alerts on its lines                      |
+| `updateBarPurchaseOrder`         | `convex/barPurchaseOrders.ts` | Edit supplier, notes, and counts while draft or sent (`inventory.update`) |
+| `setBarPurchaseOrderStatus`      | `convex/barPurchaseOrders.ts` | `sent` or `cancelled` (cancel reopens linked alerts)               |
+| `receiveBarPurchaseOrder`        | `convex/barPurchaseOrders.ts` | Posts each line into the bar store and closes the order            |
 | `saveMyClosingStock`             | `convex/userStockLogs.ts`     | Waiter closing count for today                                     |
 | `finalizeMyToday`                | `convex/userStockLogs.ts`     | Finalizes the waiter's today logs                                  |
 | `createStockRequest` / `cancel`  | `convex/stockRequests.ts`     | Waiter replenishment request                                       |
@@ -801,6 +841,7 @@ The following are explicitly excluded from v1 of the **stock-control** module:
 | Total cost            | Crates × price per crate, plus supply costs, for that receipt.                                       |
 | Bottle cost           | Landed cost of one bottle. Store inventory keeps the weighted average of crate purchases. A manual unit cost on the beverage replaces it for profit. |
 | Reorder Alert         | A `reorderAlerts` document created when a beverage's `qtyInStore` falls to or below `reorderThreshold`.       |
+| Bar purchase order    | An order for bar-store bottles (`barPurchaseOrders`). Raising it saves a draft. Receive is what adds stock. A short delivery is a lower Order qty before Receive. |
 | Sales Quantity        | `totalStock − closingStock`; units that left stock that day (sold, spilled, or uncounted). Persisted in `userStockLogs`. |
 | YoY                   | Hub period: this year YTD through the current property month vs the same months last year. |
 | Sales Summary         | A pre-aggregated `salesSummaries` document covering a bar, user, beverage, and time period.                   |

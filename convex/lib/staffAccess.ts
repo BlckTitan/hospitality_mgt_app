@@ -251,6 +251,23 @@ export async function currentUsersStaff(ctx: DbCtx, userId: Id<"users">) {
     .first();
 }
 
+/** Staff row for this login at one property. Prefers the property-linked record. */
+export async function staffForUserAtProperty(
+  ctx: DbCtx,
+  userId: Id<"users">,
+  propertyId: Id<"properties">,
+) {
+  const rows = await ctx.db
+    .query("staffs")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .collect();
+  return (
+    rows.find((row) => row.propertyId === propertyId) ??
+    rows.find((row) => !row.propertyId) ??
+    null
+  );
+}
+
 export async function restrictToDirectReports<T extends { employeeId: Id<"staffs"> }>(
   ctx: DbCtx,
   auth: AuthContext,

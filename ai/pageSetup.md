@@ -423,7 +423,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 - `getOpenReorderAlerts`
 - Sales qty/value = `totalStock − closingStock − waste − comps` × `unitPrice` (stock disappearance after waste/comps)
 
-**Child routes:** `/admin/bar-management/bar`, `/beverages`, `/my-stock`, `/stock-requests`, `/user-stock-logs`, `/store-inventory`, `/store-transactions`, `/store-count` (and edit pages). Also nav links to `/admin/pos` and `/admin/pos/orders`. Store inventory/transactions/count use `inventory.read` / `inventory.update`. Stock request approve uses `inventory.update`. Direct store quantity correction uses `inventory.quantity.correct` (Inventory FULL). Reopening a finalized stock day uses `fnb.stock.reopen` (F&B FULL). Setting new stock received on a log uses `fnb.stock.received` (F&B FULL).
+**Child routes:** `/admin/bar-management/bar`, `/beverages`, `/my-stock`, `/stock-requests`, `/user-stock-logs`, `/store-inventory`, `/store-transactions`, `/store-count`, `/purchase-orders` (and edit pages). Also nav links to `/admin/pos` and `/admin/pos/orders`. Store inventory/transactions/count and bar purchase orders use `inventory.read` / `inventory.update`. Stock request approve uses `inventory.update`. Direct store quantity correction uses `inventory.quantity.correct` (Inventory FULL). Reopening a finalized stock day uses `fnb.stock.reopen` (F&B FULL). Setting new stock received on a log uses `fnb.stock.received` (F&B FULL).
 
 **Rendering Strategy: SSR** — live Convex subscriptions for the selected property.
 
@@ -545,6 +545,19 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 - Mutations: `createStoreTransaction`, `updateStoreTransaction`, `deleteStoreTransaction`
 
 **Rendering Strategy: SSR**
+
+---
+
+### 17d-v. Bar purchase orders (`/admin/bar-management/purchase-orders`)
+**Purpose**: Raise an order for bar-store bottles. Open reorder alerts are added with a suggested count (bottles needed to reach the reorder level, or one full reorder level when stock is already there). A manager (`inventory.update`) can change Order qty, remove an alert line, or add a drink that is not on alert. Raise saves a draft and does not change on-hand stock. Mark sent when the order goes to the supplier. Receive posts each line's Order qty into the bar store as a receive and updates bottle cost. A short delivery is recorded by lowering Order qty to the bottles that arrived, then Receive. If the store is still at or below the reorder level, the alert opens again. Cancel reopens alerts that were on the order. Notes and the add-a-supply list are short fields, not the full dialog width. Requires an active supplier (Inventory → Suppliers).
+
+**Permission:** `inventory.read` to list; `inventory.create` to raise, mark sent, receive, or cancel; `inventory.update` to change a suggested count or edit a draft or sent order. Create without update must keep every waiting alert at its suggested count.
+
+**Data Fetching:**
+- `listBarPurchaseOrders`, `getBarPurchaseOrder`, `suggestSupplyLines`, `listOrderableBeverages`, `suppliers.getAllSuppliers`
+- Mutations: `createBarPurchaseOrder`, `updateBarPurchaseOrder`, `setBarPurchaseOrderStatus`, `receiveBarPurchaseOrder`
+
+**Rendering Strategy: SSR** — live Convex subscriptions. The reorder-alerts panel links here with `?raise=1`.
 
 ---
 
@@ -937,6 +950,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Manage staff records (Convex table `staffs`; no `employees` table)
 
 **Data Fetching:**
+- Turnover strip at the top, above the filters: `getStaffTurnover` with `now` and no period (current calendar year in the property timezone). Same property as the list. Headcount, hired, left, turnover, on leave, average tenure. Spec: `ai/dashboard.md` (Staff turnover).
 - Fetch `staffs` for current property (pagination). Default `employmentStatus = active`; toggle to include terminated.
 - Include joined `User` (if linked), department, employment type, employee number, manager name, assigned Department shift, pending change-request count
 - Filter by: `employmentStatus`, `department`, `employmentType`, name
@@ -1700,6 +1714,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
   - Beverages today: stock-implied today snapshot (`beverages.read`) from today’s `userStockLogs`; open reorder count if `inventory.read`. Drill-through: `/admin/bar-management`. (Live query may still be named `getFnBTodaySnapshot` until rename.)
   - Restaurant today: `getRestaurantTodaySnapshot` (`restaurant.read`) — revenue, food cost %, open checks, occupied tables. Drill-through: `/admin/restaurant`.
   - Billing: `listDashboard` (`billing.period.read`)
+  - Staff: `getStaffTurnover` (`staff.read`, `convex/staff.ts`) — month or year (default year) employee turnover, department breakdown, and up to 8 leavers linking to `/admin/staff/view?staff_id=`. The same panel is the year strip at the top of `/admin/staff`.
 - Do not call `getAllRooms` or `getAllReservations`. Do not chart raw `salesSummaries` SKU rows on this page (period charts live on the Bar Management hub).
 
 **Related Entities to Include:**
@@ -1713,6 +1728,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 - `reorderAlerts` (open count)
 - `billPeriods` / `billAccounts` (overdue, due this week)
 - `maintenanceOrders` (reminder strip only, when the user has `maintenance.order.read`: open scheduled visits inside `reminderDays`)
+- `staffs` (Staff tab and the `/admin/staff` year strip: headcount, hires, leavers, turnover)
 
 **Rendering Strategy: SSR**
 - **Reason**: Operational counts change through the day; each card is a live Convex subscription scoped to the selected property.

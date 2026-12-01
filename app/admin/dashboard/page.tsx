@@ -18,6 +18,7 @@ import {
   RoomsCard,
 } from './components/dashboard-cards';
 import { DashboardPageGuide } from './components/dashboardPageGuide';
+import { StaffTurnoverPanel } from '../staff/components/staffTurnover';
 
 const TAB_LABELS = {
   pnl: 'P&L / RevPAR',
@@ -27,6 +28,7 @@ const TAB_LABELS = {
   fnb: 'Beverages today',
   restaurant: 'Restaurant today',
   billing: 'Billing',
+  staff: 'Staff',
 } as const;
 
 type TabId = keyof typeof TAB_LABELS;
@@ -47,6 +49,7 @@ export default function Dashboard() {
   const canRestaurant = hasGranularPermission('restaurant.read');
   const canBilling = hasGranularPermission('billing.period.read');
   const canMaintenance = hasGranularPermission('maintenance.order.read');
+  const canStaff = hasGranularPermission('staff.read');
 
   const tabs = useMemo(() => {
     const items: TabId[] = [];
@@ -57,6 +60,7 @@ export default function Dashboard() {
     if (currentPropertyId && canFnB) items.push('fnb');
     if (currentPropertyId && canRestaurant) items.push('restaurant');
     if (currentPropertyId && canBilling) items.push('billing');
+    if (currentPropertyId && canStaff) items.push('staff');
     return items;
   }, [
     canBilling,
@@ -66,6 +70,7 @@ export default function Dashboard() {
     canInventory,
     canRestaurant,
     canRooms,
+    canStaff,
     currentPropertyId,
   ]);
 
@@ -170,6 +175,13 @@ export default function Dashboard() {
       )}
       {tab === 'billing' && currentPropertyId && (
         <BillingCard propertyId={currentPropertyId} currency={selected.currency} />
+      )}
+      {tab === 'staff' && currentPropertyId && (
+        <StaffTurnoverPanel
+          variant="dashboard"
+          propertyId={currentPropertyId}
+          timeZone={selected.timezone}
+        />
       )}
     </div>
   );

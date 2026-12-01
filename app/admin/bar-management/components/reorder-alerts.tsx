@@ -1,8 +1,10 @@
 'use client'
 
 import React from 'react';
+import Link from 'next/link';
 import { Button } from '../../../../shared/button';
 import { useMutation, useQuery } from 'convex/react';
+import { usePermissions } from '../../../../hooks/usePermissions';
 import { toast } from 'sonner';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { api } from '../../../../convex/_generated/api';
@@ -30,6 +32,8 @@ interface ReorderAlertsProps {
 }
 
 const ReorderAlertsTable: React.FC<ReorderAlertsProps> = ({ currentPropertyId }) => {
+  const { hasGranularPermission } = usePermissions();
+  const canRaise = hasGranularPermission('inventory.create');
   const alertsData = useQuery(api.reorderAlerts.getOpenReorderAlerts, { propertyId: currentPropertyId });
   const acknowledgeAlert = useMutation(api.reorderAlerts.acknowledgeReorderAlert);
   const resolveAlert = useMutation(api.reorderAlerts.resolveReorderAlert);
@@ -99,6 +103,11 @@ const ReorderAlertsTable: React.FC<ReorderAlertsProps> = ({ currentPropertyId })
         <div className="bg-green-50 border border-green-200 rounded-lg p-6">
           <h3 className="text-lg font-semibold text-green-800 mb-2">No Reorder Alerts</h3>
           <p className="text-green-600">All beverage stock levels are within acceptable limits.</p>
+          {canRaise && (
+            <Link href="/admin/bar-management/purchase-orders?raise=1" className="mt-3 inline-block text-sm text-blue-700">
+              Raise a purchase order for other supplies
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -113,7 +122,16 @@ const ReorderAlertsTable: React.FC<ReorderAlertsProps> = ({ currentPropertyId })
           <h3 className="text-lg font-semibold text-gray-800">Reorder Alerts Overview</h3>
           <p className="text-sm text-gray-600">Beverages that need restocking based on current inventory levels</p>
         </div>
-        <ExportBar
+        <div className="flex flex-wrap items-center gap-2">
+          {canRaise && (
+            <Link
+              href="/admin/bar-management/purchase-orders?raise=1"
+              className="inline-flex items-center rounded-md border border-blue-600 bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Raise purchase order
+            </Link>
+          )}
+          <ExportBar
           title="Reorder alerts"
           rows={alerts}
           columns={[
@@ -129,7 +147,8 @@ const ReorderAlertsTable: React.FC<ReorderAlertsProps> = ({ currentPropertyId })
             { label: 'Status', value: (row) => row.status },
             { label: 'Alert date', value: (row) => formatDate(row.alertedAt) },
           ]}
-        />
+          />
+        </div>
       </div>
 
       <div className="overflow-x-auto">

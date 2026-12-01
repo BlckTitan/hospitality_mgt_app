@@ -946,6 +946,31 @@ export async function maybeOpenReorderAlert(
   });
 }
 
+/** Closes open and acknowledged alerts once the store is back above the reorder level. */
+export async function maybeResolveReorderAlert(
+  ctx: MutationCtx,
+  args: {
+    propertyId: Id<"properties">;
+    beverageId: Id<"beverages">;
+    qtyInStore: number;
+    reorderThreshold: number;
+  },
+) {
+  if (args.qtyInStore <= args.reorderThreshold) return;
+  for (const status of ["open", "acknowledged"] as const) {
+    const alerts = await ctx.db
+      .query("reorderAlerts")
+      .withIndex("by_beverageId_status", (q) =>
+        q.eq("beverageId", args.beverageId).eq("status", status),
+      )
+      .take(20);
+    for (const alert of alerts) {
+      if (alert.propertyId !== args.propertyId) continue;
+      await ctx.db.patch(alert._id, { status: "resolved" });
+    }
+  }
+}
+
 export async function ensureStoreInventoryForReceive(
   ctx: MutationCtx,
   args: {

@@ -12,7 +12,8 @@ type GuidePage =
   | 'user-stock-logs'
   | 'store-inventory'
   | 'store-transactions'
-  | 'store-count';
+  | 'store-count'
+  | 'purchase-orders';
 
 export const BAR_HUB_GUIDE_ID = 'bar-hub';
 
@@ -61,7 +62,7 @@ const GUIDES: Record<GuidePage, GuideSection[] | string> = {
     {
       id: 'open-reorders',
       title: 'Open reorders',
-      body: 'Store alerts still open because bottles on hand are at or below the reorder level. This needs inventory access. The line under the count is the age of the oldest open alert.',
+      body: 'Store alerts still open because bottles on hand are at or below the reorder level. Raise a purchase order from Purchase orders to restock them. A manager can change the suggested count before the order is received. This needs inventory access. The line under the count is the age of the oldest open alert.',
     },
     {
       id: 'stale-reorders',
@@ -302,6 +303,8 @@ const GUIDES: Record<GuidePage, GuideSection[] | string> = {
   ],
   'store-count':
     'Physical count of the central bar store. Start a draft to snapshot book quantity, enter counted amounts, Save, then Post. Posting sets on-hand to the counted quantity and records the difference as count adjustments. It does not change stock already at a bar.',
+  'purchase-orders':
+    'Raise an order for bar supplies. Open reorder alerts are added with a suggested count: the bottles needed to reach the reorder level, or one full reorder level when stock is already there. A manager can change that count, remove an alert line, or add a drink that is not on alert. Mark sent when the order goes to the supplier. Receive posts the bottles into the bar store and updates bottle cost. If the store is still at or below the reorder level after receipt, the alert opens again.',
 };
 
 export function BarManagementPageGuide({ page }: { page: GuidePage }) {

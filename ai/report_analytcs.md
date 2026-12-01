@@ -2,7 +2,7 @@
 
 This document is the **financial metrics** catalog (RevPAR, GOPPAR, cost %, liquidity ratios, and so on).
 
-- Property dashboard after login: `/admin/dashboard` (`reports.read`) — P&L / RevPAR for the selected property, plus rooms, housekeeping, inventory, today’s Beverages, Restaurant today, billing. Spec: `ai/dashboard.md`.
+- Property dashboard after login: `/admin/dashboard` (`reports.read`) — P&L / RevPAR for the selected property, plus rooms, housekeeping, inventory, today’s Beverages, Restaurant today, billing, and staff turnover (`staff.read`). The same year summary is at the top of `/admin/staff`. Spec: `ai/dashboard.md`.
 - Users without `reports.read` land on `/admin/staff/myProfile`, not the dashboard.
 - **Bar hub (implemented):** `/admin/bar-management` (`beverages.read`; live may still check `fnb.read`). Periods Daily / Weekly / Monthly / Yearly / YoY. Commercial KPIs (revenue, gross profit, pour cost %, waste/comps, store variance) and tabbed charts from `salesSummaries` are **stock-implied control** metrics. Health KPIs from `getBarHealthMetrics`. Spec: `ai/Bar inventory and sales management system design PRD.md`.
 - **Beverage POS v1 (implemented):** `/admin/pos` terminal + `/admin/pos/orders` + `/admin/pos/cash-up`. Guest Beverages on the property dashboard / P&L is settled beverage POS order totals (`orders` / `orderLines` + `payments`), not stock disappearance. Bar hub stock-implied revenue must not be dual-counted into TRevPAR. Cash shortages from cash-up feed `staffLiabilities` → payroll deduction or collect/waive (`/admin/bar-management/liabilities`).
@@ -70,3 +70,14 @@ Revenue per waiter-shift,Live `salesValue` / distinct `shiftId` (or user+date),K
 Bar / waiter performance,Grouped `totalRevenue` (waiters also show per-shift),tabs
 Revenue trend,Last N `periodKey`s; YoY two monthly series,tab
 Sales by category / SKU,Revenue by `beverage.category`; top 5 and slowest 5 SKUs,tabs
+
+6. Employee turnover (live on the dashboard Staff tab and the top of `/admin/staff`)
+
+This is people turnover, not inventory turnover. Query: `getStaffTurnover` (`staff.read`). Calculation: `lib/staffTurnover.ts`.
+
+Metric,Calculation,Where
+Headcount,People employed now, including on leave,Staff tab and staff page strip
+Hired,`dateRecruited` (else creation time) inside the period,Staff tab and staff page strip
+Left,Terminated with `dateTerminated` inside the period,Staff tab and staff page strip
+Turnover,(People who left / people employed at any point in the period) × 100,Staff tab (month or year, default year) and staff page (current year)
+Average tenure,Mean time employed for people still on staff,Staff tab and staff page strip

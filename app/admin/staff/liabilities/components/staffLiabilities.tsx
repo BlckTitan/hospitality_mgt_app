@@ -2,14 +2,17 @@
 
 import { useMutation, useQuery } from 'convex/react'
 import Link from 'next/link'
-import { FormEvent, useState } from 'react'
+import { FormEvent, Fragment, useState } from 'react'
 import { Button } from '../../../../../shared/button'
 import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-management/components/money'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
+import { usePermissions } from '../../../../../hooks/usePermissions'
+import { isFloorServiceOnly } from '../../../../../lib/staff-scope'
 import { ExportBar } from '../../../../../shared/exportBar'
+import { DEPARTMENT_LABELS, SHIFT_DEPARTMENTS } from '../../../shift-management/shift/components/validation'
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'waived' | 'collected' | 'deducted'
 
@@ -26,11 +29,14 @@ export default function StaffLiabilities() {
   const propertiesResponse = useQuery(api.property.listAccessibleProperties, {})
   const properties = propertiesResponse?.data ?? []
   const canSelectProperty = useCanSelectProperty()
+  const { roles } = usePermissions()
+  const floorStaff = isFloorServiceOnly(roles)
   const [propertyId, setPropertyId] = useState('')
   const currentPropertyId = (propertyId || properties[0]?._id || '') as Id<'properties'> | ''
   const currency = usePropertyCurrency(currentPropertyId || undefined)
 
   const [status, setStatus] = useState<StatusFilter>('pending')
+  const [department, setDepartment] = useState('')
   const [filterDate, setFilterDate] = useState('')
   const [employeeId, setEmployeeId] = useState('')
   const [kind, setKind] = useState<'cash_shortage' | 'stock_shortage'>('stock_shortage')
@@ -39,9 +45,18 @@ export default function StaffLiabilities() {
   const [liabilityDateKey, setLiabilityDateKey] = useState(todayDateKey)
   const [busy, setBusy] = useState(false)
 
+  const departmentArg =
+    department && (SHIFT_DEPARTMENTS as readonly string[]).includes(department)
+      ? (department as (typeof SHIFT_DEPARTMENTS)[number])
+      : undefined
   const servers = useQuery(
-    api.cashSettlements.listServersForCashUp,
-    currentPropertyId ? { propertyId: currentPropertyId, allStaff: true } : 'skip',
+    api.staffLiabilities.listLiabilityStaff,
+    currentPropertyId && !floorStaff
+      ? {
+          propertyId: currentPropertyId,
+          ...(departmentArg ? { department: departmentArg } : {}),
+        }
+      : 'skip',
   )
   const list = useQuery(
     api.staffLiabilities.listStaffLiabilities,
@@ -50,6 +65,7 @@ export default function StaffLiabilities() {
           propertyId: currentPropertyId,
           ...(status === 'all' ? {} : { status }),
           ...(filterDate ? { liabilityDateKey: filterDate } : {}),
+          ...(departmentArg ? { department: departmentArg } : {}),
         }
       : 'skip',
   )
@@ -64,6 +80,7 @@ export default function StaffLiabilities() {
   if (properties.length === 0) return <p className="text-xl">No properties yet!</p>
 
   const money = (n: number) => formatPropertyMoney(n, currency)
+  const ownOnly = floorStaff || list?.ownOnly === true
   const staffOptions = servers?.data ?? []
 
   const handleCreate = async (event: FormEvent) => {
@@ -138,6 +155,24 @@ export default function StaffLiabilities() {
         </label>
         )}
         <label className="text-sm">
+          Department
+          <select
+            className={selectClassName + ' mt-1 min-w-[12rem]'}
+            value={department}
+            onChange={(e) => {
+              setDepartment(e.target.value)
+              setEmployeeId('')
+            }}
+          >
+            <option value="">All departments</option>
+            {SHIFT_DEPARTMENTS.map((item) => (
+              <option key={item} value={item}>
+                {DEPARTMENT_LABELS[item]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
           Status
           <select
             className={selectClassName + ' mt-1 min-w-[10rem]'}
@@ -175,11 +210,11 @@ export default function StaffLiabilities() {
         </Link>
       </div>
 
+      {!ownOnly && (
       <form onSubmit={handleCreate} className="border rounded-md p-3 max-w-xl space-y-2">
         <h4 className="text-base font-semibold m-0">Manual shortage liability</h4>
         <p className="text-xs text-gray-500 m-0">
-          Use for stock float shortages (or other agreed recoveries). Cash shortages normally come
-          from cash-up.
+          Record a shortage against any employee. Cash shortages from the bar still arrive from cash-up.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <label className="text-sm">
@@ -191,11 +226,19 @@ export default function StaffLiabilities() {
               required
             >
               <option value="">Select</option>
-              {staffOptions.map((s) => (
-                <option key={s.employeeId} value={s.employeeId}>
-                  {s.name}
-                </option>
-              ))}
+              {SHIFT_DEPARTMENTS.map((item) => {
+                const people = staffOptions.filter((s) => s.department === item)
+                if (people.length === 0) return null
+                return (
+                  <optgroup key={item} label={DEPARTMENT_LABELS[item]}>
+                    {people.map((s) => (
+                      <option key={s.employeeId} value={s.employeeId}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )
+              })}
             </select>
           </label>
           <label className="text-sm">
@@ -245,14 +288,24 @@ export default function StaffLiabilities() {
           Create pending liability
         </Button>
       </form>
+      )}
 
       <div className="flex justify-end py-2">
         <ExportBar
           title="Staff liabilities"
-          subtitle={filterDate ? `On ${filterDate}` : status === 'all' ? undefined : status}
+          subtitle={
+            [
+              departmentArg ? DEPARTMENT_LABELS[departmentArg] : undefined,
+              filterDate ? `On ${filterDate}` : undefined,
+              status === 'all' ? undefined : status,
+            ]
+              .filter(Boolean)
+              .join(' · ') || undefined
+          }
           rows={list?.data ?? []}
           columns={[
             { label: 'Date', value: (row) => row.liabilityDateKey ?? '' },
+            { label: 'Department', value: (row) => DEPARTMENT_LABELS[row.department] },
             { label: 'Staff', value: (row) => row.staffName },
             { label: 'Kind', value: (row) => row.kind },
             { label: 'Reason', value: (row) => row.reason },
@@ -267,6 +320,7 @@ export default function StaffLiabilities() {
           <thead>
             <tr className="border-b text-left">
               <th className="py-2 pr-2">Date</th>
+              <th className="py-2 pr-2">Department</th>
               <th className="py-2 pr-2">Staff</th>
               <th className="py-2 pr-2">Kind</th>
               <th className="py-2 pr-2">Reason</th>
@@ -277,24 +331,37 @@ export default function StaffLiabilities() {
             </tr>
           </thead>
           <tbody>
-            {(list?.data ?? []).map((row) => (
-              <tr key={row._id} className="border-b align-top">
+            {(list?.data ?? []).map((row, index, rows) => (
+              <Fragment key={row._id}>
+              {row.department !== rows[index - 1]?.department && (
+                <tr className="bg-gray-50">
+                  <td colSpan={9} className="py-2 pr-2 font-semibold text-gray-700">
+                    {DEPARTMENT_LABELS[row.department]}
+                  </td>
+                </tr>
+              )}
+              <tr className="border-b align-top">
                 <td className="py-2 pr-2">
-                  <input
-                    className="px-2 py-1 border border-gray-300 rounded-md text-sm"
-                    type="date"
-                    aria-label={`Date for ${row.staffName}`}
-                    value={row.liabilityDateKey ?? ''}
-                    disabled={busy}
-                    onChange={(e) => {
-                      const next = e.target.value
-                      if (!next || next === row.liabilityDateKey) return
-                      void run(() =>
-                        setLiabilityDate({ liabilityId: row._id, liabilityDateKey: next }),
-                      )
-                    }}
-                  />
+                  {ownOnly ? (
+                    row.liabilityDateKey || '—'
+                  ) : (
+                    <input
+                      className="px-2 py-1 border border-gray-300 rounded-md text-sm"
+                      type="date"
+                      aria-label={`Date for ${row.staffName}`}
+                      value={row.liabilityDateKey ?? ''}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const next = e.target.value
+                        if (!next || next === row.liabilityDateKey) return
+                        void run(() =>
+                          setLiabilityDate({ liabilityId: row._id, liabilityDateKey: next }),
+                        )
+                      }}
+                    />
+                  )}
                 </td>
+                <td className="py-2 pr-2">{DEPARTMENT_LABELS[row.department]}</td>
                 <td className="py-2 pr-2">{row.staffName}</td>
                 <td className="py-2 pr-2">{row.kind}</td>
                 <td className="py-2 pr-2 max-w-[16rem]">{row.reason}</td>
@@ -302,6 +369,7 @@ export default function StaffLiabilities() {
                 <td className="py-2 pr-2 text-right">{money(row.remainingAmount)}</td>
                 <td className="py-2 pr-2">{row.status}</td>
                 <td className="py-2 pr-2">
+                  {ownOnly ? null : (
                   <div className="flex flex-wrap gap-1">
                     {row.status === 'pending' && (
                       <Button
@@ -340,12 +408,14 @@ export default function StaffLiabilities() {
                       </>
                     )}
                   </div>
+                  )}
                 </td>
               </tr>
+              </Fragment>
             ))}
             {(list?.data?.length ?? 0) === 0 && (
               <tr>
-                <td colSpan={8} className="py-4 text-gray-500">
+                <td colSpan={9} className="py-4 text-gray-500">
                   No liabilities for this filter.
                 </td>
               </tr>

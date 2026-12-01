@@ -4,7 +4,8 @@ import { Id } from './_generated/dataModel';
 import { AuthContext, isAdministratorAtProperty, requirePermission } from './lib/rbac';
 import { propertyDateKey } from './lib/barStock';
 import { liabilityDateKey } from './staffLiabilities';
-import { currentUsersStaff, isActiveStatus } from './lib/staffAccess';
+import { currentUsersStaff, isActiveStatus, staffForUserAtProperty } from './lib/staffAccess';
+import { canViewTeamRecords, rolesForProperty } from './lib/staffScope';
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -180,6 +181,23 @@ export const listServersForCashUp = query({
   handler: async (ctx, args) => {
     const auth = await requirePermission(ctx, 'fnb.read', args.propertyId);
     if (args.allStaff) {
+      if (!canViewTeamRecords(rolesForProperty(auth, args.propertyId))) {
+        const me = await staffForUserAtProperty(ctx, auth.user._id, args.propertyId);
+        return {
+          success: true as const,
+          canSelectServer: false,
+          data: me?.userId
+            ? [
+                {
+                  employeeId: me._id,
+                  userId: me.userId,
+                  name: `${me.firstName} ${me.lastName}`.trim(),
+                  barNames: [] as string[],
+                },
+              ]
+            : [],
+        };
+      }
       const staffs = await ctx.db
         .query('staffs')
         .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))

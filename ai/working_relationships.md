@@ -361,9 +361,9 @@ Completing a maintenance job deducts catalog parts the same way. Completing a ho
 
 ### Bar stock that is linked to the catalog
 
-A beverage can point at a catalog item. Receiving that beverage into the bar moves the item from the main storeroom into the Bar store location. The bar shelf then shows that balance. Issuing bottles to a bartender, or posting a bar count, updates the same balance. If the storeroom does not have the bottles, the receipt is refused until a purchase order is received there.
+A beverage can point at a catalog item. Receiving that beverage into the bar moves the item from the main storeroom into the Bar store location. The bar shelf then shows that balance. Issuing bottles to a bartender, or posting a bar count, updates the same balance. If the storeroom does not have the bottles, the receipt is refused until a catalog purchase order is received there.
 
-Beverages with no catalog item stay on the bar book only.
+Beverages with no catalog item stay on the bar book. Those are bought on a bar purchase order. Open reorder alerts fill the draft with a suggested bottle count. A manager can change that count. Raising the order does not add stock. Receive does. If fewer bottles arrive than were ordered, the Order qty is lowered to what arrived before Receive. Stock still at or below the reorder level raises the alert again.
 
 ---
 

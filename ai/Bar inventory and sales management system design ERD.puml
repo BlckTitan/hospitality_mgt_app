@@ -180,6 +180,7 @@ entity storeTransactions {
     txnDate                 : v.number()
     NEW(txnDateKey)         : v.string()
     OPT(notes)              : v.optional(v.string())
+    OPT(barPurchaseOrderLineId) : v.optional(v.id("barPurchaseOrderLines"))
     ==Indexes==
     by_beverageId              [beverageId]
     by_barId                   [barId]
@@ -208,10 +209,58 @@ entity reorderAlerts {
     reorderLevel      : v.number()
     alertedAt         : v.number()
     status            : v.literal("open"|"acknowledged"|"resolved")
+    OPT(barPurchaseOrderId) : v.optional(v.id("barPurchaseOrders"))
     ==Indexes==
     by_beverageId          [beverageId]
     by_status              [status]
     by_beverageId_status   [beverageId, status]
+}
+
+entity barPurchaseOrders {
+    SYSTEM_FIELD(_id)            : Id<"barPurchaseOrders">
+    SYSTEM_FIELD(_creationTime)  : number
+    --
+    REF(propertyId)     : v.id("properties")
+    REF(supplierId)     : v.id("suppliers")
+    orderNumber         : v.string()
+    orderDate           : v.number()
+    OPT(expectedDeliveryDate) : v.optional(v.number())
+    status              : v.literal("draft"|"sent"|"received"|"cancelled")
+    OPT(notes)          : v.optional(v.string())
+    subtotal            : v.number()
+    taxAmount           : v.number()
+    totalAmount         : v.number()
+    REF(createdBy)      : v.id("staffs")
+    createdAt           : v.number()
+    updatedAt           : v.number()
+    OPT(receivedAt)     : v.optional(v.number())
+    ==Indexes==
+    by_propertyId                    [propertyId]
+    by_propertyId_and_status         [propertyId, status]
+    by_propertyId_and_orderDate      [propertyId, orderDate]
+    by_propertyId_and_orderNumber    [propertyId, orderNumber]
+    by_supplierId                    [supplierId]
+}
+
+entity barPurchaseOrderLines {
+    SYSTEM_FIELD(_id)            : Id<"barPurchaseOrderLines">
+    SYSTEM_FIELD(_creationTime)  : number
+    --
+    REF(propertyId)       : v.id("properties")
+    REF(purchaseOrderId)  : v.id("barPurchaseOrders")
+    REF(beverageId)       : v.id("beverages")
+    OPT(reorderAlertId)   : v.optional(v.id("reorderAlerts"))
+    suggestedQty          : v.number()
+    quantity              : v.number()
+    unitPrice             : v.number()
+    totalPrice            : v.number()
+    createdAt             : v.number()
+    updatedAt             : v.number()
+    ==Indexes==
+    by_propertyId         [propertyId]
+    by_purchaseOrderId    [purchaseOrderId]
+    by_beverageId         [beverageId]
+    by_reorderAlertId     [reorderAlertId]
 }
 
 entity salesSummaries {
@@ -257,6 +306,12 @@ beverages        ||--||   storeInventory      : "stored as (beverageId)"
 beverages        ||--o{   userStockLogs       : "logged in (beverageId)"
 beverages        ||--o{   storeTransactions   : "transacted (beverageId)"
 beverages        ||--o{   reorderAlerts       : "triggers (beverageId)"
+beverages        ||--o{   barPurchaseOrderLines : "ordered (beverageId)"
+suppliers        ||--o{   barPurchaseOrders   : "supplies"
+barPurchaseOrders ||--o{  barPurchaseOrderLines : "contains"
+barPurchaseOrders ||--o{  reorderAlerts       : "acknowledges (barPurchaseOrderId)"
+reorderAlerts    ||--o{   barPurchaseOrderLines : "suggests (reorderAlertId)"
+barPurchaseOrderLines ||--o{ storeTransactions : "received as (barPurchaseOrderLineId)"
 beverages        ||--o{   salesSummaries      : "summarised in (beverageId)"
 
 storeInventory   ||--o{   reorderAlerts       : "generates when low"

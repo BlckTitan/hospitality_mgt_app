@@ -18,6 +18,7 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   // Staff Management
   '/admin/staff': { granular: 'staff.read' },
   '/admin/staff/myProfile': { granular: 'staff.self.read' },
+  '/admin/staff/liabilities': { granular: ['staff.read', 'staff.self.read'] },
 
   // Bar Management (Beverages)
   '/admin/bar-management': { granular: 'fnb.read' },
@@ -30,10 +31,11 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   '/admin/bar-management/pos': { granular: 'fnb.read' },
   '/admin/bar-management/pos/orders': { granular: 'fnb.read' },
   '/admin/bar-management/pos/cash-up': { granular: 'fnb.read' },
-  '/admin/bar-management/liabilities': { granular: 'fnb.read' },
+  '/admin/bar-management/liabilities': { granular: ['staff.read', 'staff.self.read'] },
   '/admin/bar-management/store-inventory': { granular: 'inventory.read' },
   '/admin/bar-management/store-transactions': { granular: 'inventory.read' },
   '/admin/bar-management/store-count': { granular: 'inventory.read' },
+  '/admin/bar-management/purchase-orders': { granular: 'inventory.read' },
 
   // Restaurant (independent of Beverages)
   '/admin/restaurant': { granular: 'restaurant.read' },

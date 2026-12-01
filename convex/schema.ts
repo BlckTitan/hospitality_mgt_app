@@ -1325,6 +1325,7 @@ export default defineSchema({
     stockRequestLineId: v.optional(v.id("stockRequestLines")),
     storeCountLineId: v.optional(v.id("storeCountLines")),
     inventoryTransactionId: v.optional(v.id("inventoryTransactions")),
+    barPurchaseOrderLineId: v.optional(v.id("barPurchaseOrderLines")),
   })
     .index("by_propertyId", ["propertyId"])
     .index("by_beverageId", ["beverageId"])
@@ -1408,6 +1409,52 @@ export default defineSchema({
     .index("by_propertyId", ["propertyId"])
     .index("by_beverageId", ["beverageId"]),
 
+  // Purchase orders for bar store supplies. Lines are bottles, often seeded from reorder alerts.
+  barPurchaseOrders: defineTable({
+    propertyId: v.id("properties"),
+    supplierId: v.id("suppliers"),
+    orderNumber: v.string(),
+    orderDate: v.number(),
+    expectedDeliveryDate: v.optional(v.number()),
+    status: v.union(
+      v.literal("draft"),
+      v.literal("sent"),
+      v.literal("received"),
+      v.literal("cancelled"),
+    ),
+    notes: v.optional(v.string()),
+    subtotal: v.number(),
+    taxAmount: v.number(),
+    totalAmount: v.number(),
+    createdBy: v.id("staffs"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    receivedAt: v.optional(v.number()),
+  })
+    .index("by_propertyId", ["propertyId"])
+    .index("by_propertyId_and_status", ["propertyId", "status"])
+    .index("by_propertyId_and_orderDate", ["propertyId", "orderDate"])
+    .index("by_propertyId_and_orderNumber", ["propertyId", "orderNumber"])
+    .index("by_supplierId", ["supplierId"]),
+
+  barPurchaseOrderLines: defineTable({
+    propertyId: v.id("properties"),
+    purchaseOrderId: v.id("barPurchaseOrders"),
+    beverageId: v.id("beverages"),
+    reorderAlertId: v.optional(v.id("reorderAlerts")),
+    // Count the alert suggested when the line was saved. 0 when the line was added by hand.
+    suggestedQty: v.number(),
+    quantity: v.number(),
+    unitPrice: v.number(),
+    totalPrice: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_propertyId", ["propertyId"])
+    .index("by_purchaseOrderId", ["purchaseOrderId"])
+    .index("by_beverageId", ["beverageId"])
+    .index("by_reorderAlertId", ["reorderAlertId"]),
+
   // Reorder Alerts table for low stock notifications
   reorderAlerts: defineTable({
     propertyId: v.id("properties"),
@@ -1420,6 +1467,8 @@ export default defineSchema({
       v.literal("acknowledged"),
       v.literal("resolved")
     ),
+    // Set while a draft or sent bar purchase order includes this alert.
+    barPurchaseOrderId: v.optional(v.id("barPurchaseOrders")),
   })
     .index("by_propertyId", ["propertyId"])
     .index("by_beverageId", ["beverageId"])
@@ -1797,6 +1846,7 @@ export default defineSchema({
     .index("by_propertyId", ["propertyId"])
     .index("by_propertyId_status", ["propertyId", "status"])
     .index("by_propertyId_liabilityDateKey", ["propertyId", "liabilityDateKey"])
+    .index("by_propertyId_employeeId", ["propertyId", "employeeId"])
     .index("by_employeeId", ["employeeId"])
     .index("by_employeeId_status", ["employeeId", "status"])
     .index("by_includedInPayrollId", ["includedInPayrollId"]),

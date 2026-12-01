@@ -76,6 +76,11 @@ const SECTIONS: GuideSection[] = [
     body: 'Quota is each bill’s share of annual cost: the latest captured amount, or the expected amount, with weekly bills counted 52 times and monthly bills 12 times. Price over time is the captured amount of each bill by period.',
   },
   {
+    id: 'turnover',
+    title: 'Staff turnover',
+    body: 'Turnover is the people who left in the month or year you select, as a share of everyone who was employed at any point in that period. Hired uses each person’s start date. Headcount is who is employed now, including people on leave. A dash means nobody was employed in the period.',
+  },
+  {
     id: 'watch',
     title: 'What to act on',
     body: 'Red means act now: overdue housekeeping, low stock, beverage reorder alerts, and overdue bills. Also watch waste and comps, bar stock sheets still open, and a high restaurant food-cost share. The amber list is maintenance coming due.',

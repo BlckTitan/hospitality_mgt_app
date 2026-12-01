@@ -628,7 +628,7 @@ Assignable restock or putaway work. Schema table: `inventoryTasks`. Not a cycle 
 
 **Uniqueness**: at most one **open restock** per `inventoryItemId`; at most one **open putaway** per received PO.
 
-**Purpose**: Operational restock/putaway. Completing restock does not create a PO. Completing putaway does not change PO status beyond `received`. Bar `reorderAlerts` are out of scope.
+**Purpose**: Operational restock/putaway. Completing restock does not create a PO. Completing putaway does not change PO status beyond `received`. Bar `reorderAlerts` are not inventory tasks. They feed `barPurchaseOrders` (see `ai/Bar inventory and sales management system design ERD.md`). Catalog `purchaseOrders` remain the storeroom path.
 
 ---
 

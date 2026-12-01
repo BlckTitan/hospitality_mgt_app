@@ -26,13 +26,13 @@ const navItems = [
       { id: 409, href: '/admin/bar-management/pos', label: 'POS'},
       { id: 410, href: '/admin/bar-management/pos/orders', label: 'POS orders'},
       { id: 411, href: '/admin/bar-management/pos/cash-up', label: 'POS cash-up'},
-      { id: 412, href: '/admin/bar-management/liabilities', label: 'Staff liabilities'},
       { id: 406, href: '/admin/bar-management/my-stock', label: 'My Stock Today'},
       { id: 407, href: '/admin/bar-management/stock-requests', label: 'Stock Requests'},
       { id: 403, href: '/admin/bar-management/user-stock-logs', label: 'User Stock Logs'},
       { id: 404, href: '/admin/bar-management/store-inventory', label: 'Store Inventory'},
       { id: 405, href: '/admin/bar-management/store-transactions', label: 'Store Transactions'},
       { id: 408, href: '/admin/bar-management/store-count', label: 'Store Count'},
+      { id: 414, href: '/admin/bar-management/purchase-orders', label: 'Purchase Orders'},
     ]
   },
   {id: 14, href: "/admin/restaurant", label: "Restaurant", icon: <IoRestaurantOutline className="!text-orange-700"/>,
@@ -53,6 +53,7 @@ const navItems = [
   // {id: 6, href: "/admin/dashboard", label: "Report and Analytics", icon: <FcSalesPerformance /> },
   {id: 7, href: "/admin/staff", label: "Staff", icon: <FcConferenceCall />, subLink: [
     {id: 701, href: '/admin/staff/myProfile', label: 'My profile'},
+    {id: 702, href: '/admin/staff/liabilities', label: 'Staff liabilities'},
   ]},
   {id: 8, href: "/admin/inventory-management", label: "Inventory Management", icon: <FcList /> ,  subLink: [
     {id: 801, href: '/admin/inventory-management/inventory-item', label: 'Inventory Items'},

@@ -98,7 +98,7 @@ export default function BarManagement() {
                   Reorder Alerts
                 </h3>
                 <p className="text-sm text-yellow-700">
-                  Automatic notifications when beverage stock falls below reorder levels
+                  Automatic notifications when beverage stock falls below reorder levels. Raise a purchase order to restock them. A manager can change the suggested counts.
                 </p>
               </div>
             </div>
