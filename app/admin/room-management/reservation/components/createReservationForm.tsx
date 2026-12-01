@@ -1,6 +1,6 @@
 import { goToList } from '../../../../../shared/goToList';
 import { useMutation, useQuery } from "convex/react";
-import { SubmitHandler, useForm } from "react-hook-form";
+import { FieldErrors, SubmitHandler, UseFormRegister, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { toast } from "sonner";
@@ -9,7 +9,7 @@ import { Modal } from '../../../../../shared/modal';
 import InputComponent from "../../../../../shared/input";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { api } from "../../../../../convex/_generated/api";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { formatPropertyMoney, usePropertyCurrency } from "../../../inventory-management/components/money";
 import { DeskOperatorBar, useDeskOperator } from "../../components/deskOperator";
 import { nightsBetweenDateInputs } from "../../stayDates";
@@ -51,6 +51,58 @@ function guestLabel(guest: GuestHit) {
   return contact
     ? `${guest.firstName} ${guest.lastName} (${contact})`
     : `${guest.firstName} ${guest.lastName}`;
+}
+
+function GuestContactFields({
+  register,
+  errors,
+}: {
+  register: UseFormRegister<FormData>;
+  errors: FieldErrors<FormData>;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex w-full flex-col gap-1 lg:flex-row lg:justify-between lg:gap-2 [&_div]:mb-0 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start">
+        <InputComponent
+          id="newGuestFirstName"
+          label="First Name *"
+          type="string"
+          inputWidth="w-1/2"
+          placeholder="First name"
+          register={register("newGuestFirstName")}
+          error={errors.newGuestFirstName}
+        />
+        <InputComponent
+          id="newGuestLastName"
+          label="Last Name *"
+          type="string"
+          inputWidth="w-1/2"
+          placeholder="Last name"
+          register={register("newGuestLastName")}
+          error={errors.newGuestLastName}
+        />
+      </div>
+      <div className="flex w-full flex-col gap-1 lg:flex-row lg:justify-between lg:gap-2 [&_div]:mb-0 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start">
+        <InputComponent
+          id="newGuestEmail"
+          label="Email (optional)"
+          type="email"
+          inputWidth="w-1/2"
+          placeholder="Leave blank if the guest has no email"
+          register={register("newGuestEmail")}
+          error={errors.newGuestEmail}
+        />
+        <InputComponent
+          id="newGuestPhone"
+          label="Phone"
+          type="tel"
+          inputWidth="w-1/2"
+          register={register("newGuestPhone")}
+          error={errors.newGuestPhone}
+        />
+      </div>
+    </div>
+  );
 }
 
 export function FormComponent({
@@ -171,14 +223,23 @@ export function FormComponent({
     (rate) => rate.roomTypeId === selectedRoom?.roomTypeId && rate.hours === Number(watchDuration),
   );
 
+  const applyGuest = useCallback((guest: GuestHit) => {
+    setSelectedGuest(guest);
+    setValue("guestMode", "existing");
+    setValue("guestId", guest._id, { shouldValidate: true });
+    setValue("newGuestFirstName", guest.firstName ?? "", { shouldValidate: true, shouldDirty: true });
+    setValue("newGuestLastName", guest.lastName ?? "", { shouldValidate: true, shouldDirty: true });
+    setValue("newGuestEmail", guest.email ?? "", { shouldValidate: true, shouldDirty: true });
+    setValue("newGuestPhone", guest.phone ?? "", { shouldValidate: true, shouldDirty: true });
+    clearErrors(["guestId", "newGuestFirstName", "newGuestLastName", "newGuestEmail", "newGuestPhone"]);
+    setGuestSearch("");
+    setShowResults(false);
+  }, [clearErrors, setValue]);
+
   useEffect(() => {
     if (!prefillGuest?.data || selectedGuest) return;
-    const g = prefillGuest.data as GuestHit;
-    setSelectedGuest(g);
-    setValue("guestMode", "existing");
-    setValue("guestId", g._id, { shouldValidate: true });
-    setGuestSearch("");
-  }, [prefillGuest, selectedGuest, setValue]);
+    applyGuest(prefillGuest.data as GuestHit);
+  }, [prefillGuest, selectedGuest, applyGuest]);
 
   useEffect(() => {
     if (desk.mode !== "admin" || !watchCheckIn) return;
@@ -229,26 +290,30 @@ export function FormComponent({
   }, []);
 
   const selectExistingGuest = (guest: GuestHit) => {
-    setSelectedGuest(guest);
-    setValue("guestMode", "existing");
-    setValue("guestId", guest._id, { shouldValidate: true });
-    clearErrors("guestId");
-    setGuestSearch("");
-    setShowResults(false);
+    applyGuest(guest);
   };
 
   const clearSelectedGuest = () => {
     setSelectedGuest(null);
     setValue("guestId", "", { shouldValidate: true });
+    setValue("newGuestFirstName", "");
+    setValue("newGuestLastName", "");
+    setValue("newGuestEmail", "");
+    setValue("newGuestPhone", "");
+    clearErrors(["newGuestFirstName", "newGuestLastName", "newGuestEmail", "newGuestPhone"]);
   };
 
   const switchToNewGuest = () => {
     setSelectedGuest(null);
     setValue("guestMode", "new");
     setValue("guestId", "");
+    setValue("newGuestFirstName", "");
+    setValue("newGuestLastName", "");
+    setValue("newGuestEmail", "");
+    setValue("newGuestPhone", "");
     setGuestSearch("");
     setShowResults(false);
-    clearErrors(["guestId"]);
+    clearErrors(["guestId", "newGuestFirstName", "newGuestLastName", "newGuestEmail", "newGuestPhone"]);
   };
 
   const switchToExistingGuest = () => {
@@ -267,17 +332,16 @@ export function FormComponent({
         ? undefined
         : new Date(data.checkOutDate).getTime();
 
+      const contact = {
+        firstName: data.newGuestFirstName!.trim(),
+        lastName: data.newGuestLastName!.trim(),
+        email: data.newGuestEmail?.trim() || undefined,
+        phone: data.newGuestPhone?.trim() || undefined,
+      };
       const guestPayload =
         data.guestMode === "new"
-          ? {
-              newGuest: {
-                firstName: data.newGuestFirstName!.trim(),
-                lastName: data.newGuestLastName!.trim(),
-                email: data.newGuestEmail?.trim() || undefined,
-                phone: data.newGuestPhone?.trim() || undefined,
-              },
-            }
-          : { guestId: data.guestId as Id<"guests"> };
+          ? { newGuest: contact }
+          : { guestId: data.guestId as Id<"guests">, guestProfile: contact };
 
       const response = await createReservation({
         propertyId: propertyId as Id<"properties">,
@@ -367,19 +431,16 @@ goToList("/admin/room-management/reservation");
         {guestMode === "existing" ? (
           <>
             {selectedGuest ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">
-                    {selectedGuest.firstName} {selectedGuest.lastName}
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="text-xs text-gray-500">
+                    These details come from the guest profile. Change anything that is out of date before you save.
                   </p>
-                  <p className="text-xs text-gray-600">
-                    {[selectedGuest.email, selectedGuest.phone].filter(Boolean).join(" · ") ||
-                      "No contact on file"}
-                  </p>
+                  <Button type="button" variant="outline-secondary" size="sm" onClick={clearSelectedGuest}>
+                    Change guest
+                  </Button>
                 </div>
-                <Button type="button" variant="outline-secondary" size="sm" onClick={clearSelectedGuest}>
-                  Change
-                </Button>
+                <GuestContactFields register={register} errors={errors} />
               </div>
             ) : (
               <div ref={searchWrapRef} className="relative">
@@ -439,45 +500,7 @@ goToList("/admin/room-management/reservation");
             <p className="text-xs text-gray-500">
               Creates a guest profile with this booking. Add photo and loyalty details later on Guests.
             </p>
-            <div className="flex w-full flex-col gap-1 lg:flex-row lg:justify-between lg:gap-2 [&_div]:mb-0 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start">
-              <InputComponent
-                id="newGuestFirstName"
-                label="First Name *"
-                type="string"
-                inputWidth="w-1/2"
-                placeholder="First name"
-                register={register("newGuestFirstName")}
-                error={errors.newGuestFirstName}
-              />
-              <InputComponent
-                id="newGuestLastName"
-                label="Last Name *"
-                type="string"
-                inputWidth="w-1/2"
-                placeholder="Last name"
-                register={register("newGuestLastName")}
-                error={errors.newGuestLastName}
-              />
-            </div>
-            <div className="flex w-full flex-col gap-1 lg:flex-row lg:justify-between lg:gap-2 [&_div]:mb-0 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start">
-              <InputComponent
-                id="newGuestEmail"
-                label="Email (optional)"
-                type="email"
-                inputWidth="w-1/2"
-                placeholder="Leave blank if the guest has no email"
-                register={register("newGuestEmail")}
-                error={errors.newGuestEmail}
-              />
-              <InputComponent
-                id="newGuestPhone"
-                label="Phone"
-                type="tel"
-                inputWidth="w-1/2"
-                register={register("newGuestPhone")}
-                error={errors.newGuestPhone}
-              />
-            </div>
+            <GuestContactFields register={register} errors={errors} />
           </div>
         )}
         <input type="hidden" {...register("guestMode")} />

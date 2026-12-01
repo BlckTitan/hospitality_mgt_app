@@ -1,33 +1,30 @@
 import { Doc } from "../_generated/dataModel";
 import { MutationCtx, QueryCtx } from "../_generated/server";
+import { isPersonName, pickPersonName, type PersonNameReject } from "../../lib/personName";
 import { fulfillPendingInviteForUser } from "./pendingInvites";
 import { loginSearchName } from "./searchNames";
 
-const PLACEHOLDER_NAME = "User";
-
-export function isUsableUserName(value: string | null | undefined): value is string {
-  const trimmed = value?.trim();
-  return Boolean(trimmed) && !trimmed!.includes("@") && trimmed !== PLACEHOLDER_NAME;
+export function isUsableUserName(
+  value: string | null | undefined,
+  reject?: PersonNameReject,
+): value is string {
+  return isPersonName(value, reject);
 }
 
-/** First candidate that is a real name. Emails and the old "User" placeholder never qualify. */
-export function cleanUserName(...candidates: (string | null | undefined)[]): string {
-  for (const candidate of candidates) {
-    if (isUsableUserName(candidate)) {
-      return candidate.trim().replace(/\s+/g, " ");
-    }
-  }
-  return "";
-}
+export { pickPersonName };
 
 function identityName(identity: {
   name?: string;
+  email?: string;
   nickname?: string;
   givenName?: string;
   familyName?: string;
 }): string {
   const fullName = [identity.givenName, identity.familyName].filter(Boolean).join(" ");
-  return cleanUserName(identity.name, fullName, identity.nickname);
+  return pickPersonName([fullName, identity.name], {
+    emails: [identity.email],
+    usernames: [identity.nickname],
+  });
 }
 
 function pickCanonicalUser(users: Doc<"users">[]): Doc<"users"> {
@@ -105,8 +102,9 @@ export async function createUserIfAbsent(
       email: fields.email || user.email,
       userId: user._id,
     });
-    const name = cleanUserName(fields.name, user.name);
-    const searchName = loginSearchName(name, fields.email || user.email);
+    const email = fields.email || user.email;
+    const name = pickPersonName([fields.name, user.name], { emails: [email] });
+    const searchName = loginSearchName(name, email);
     if (user.searchName !== searchName || user.name !== name) {
       await ctx.db.patch(user._id, { name, searchName });
       const refreshed = await ctx.db.get(user._id);
@@ -117,7 +115,7 @@ export async function createUserIfAbsent(
     return user;
   }
 
-  const name = cleanUserName(fields.name);
+  const name = pickPersonName([fields.name], { emails: [fields.email] });
   const insertedUserId = await ctx.db.insert("users", {
     ...fields,
     name,
@@ -158,8 +156,11 @@ export async function ensureUserFromIdentity(
   const existingUser = await userByExternalId(ctx, identity.subject);
   
   if (existingUser) {
-    const name = cleanUserName(identityName(identity), existingUser.name);
     const email = identity.email || existingUser.email;
+    const name = pickPersonName([identityName(identity), existingUser.name], {
+      emails: [email],
+      usernames: [identity.nickname],
+    });
     await ctx.db.patch(existingUser._id, {
       updatedAt: timestamp,
       email,

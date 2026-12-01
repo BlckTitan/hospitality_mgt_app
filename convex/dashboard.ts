@@ -826,3 +826,200 @@ export const getSalesByDayOfWeek = query({
     };
   },
 });
+
+const trendGrainValidator = v.union(v.literal('day'), v.literal('month'));
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function listTrendBucketKeys(startKey: string, endKey: string, grain: 'day' | 'month'): string[] {
+  if (startKey >= endKey) return [];
+  if (grain === 'day') {
+    const keys: string[] = [];
+    let dayKey = startKey;
+    let guard = 0;
+    while (dayKey < endKey && guard < 400) {
+      keys.push(dayKey);
+      dayKey = shiftDateKey(dayKey, 1);
+      guard += 1;
+    }
+    return keys;
+  }
+
+  const lastMonth = shiftDateKey(endKey, -1).slice(0, 7);
+  const keys: string[] = [];
+  let year = Number(startKey.slice(0, 4));
+  let month = Number(startKey.slice(5, 7));
+  let guard = 0;
+  while (guard < 36 && Number.isFinite(year) && Number.isFinite(month)) {
+    const key = `${year}-${pad2(month)}`;
+    keys.push(key);
+    if (key >= lastMonth) break;
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+    guard += 1;
+  }
+  return keys;
+}
+
+function clampTrendDateKey(dateKey: string, startKey: string, endKey: string): string {
+  if (dateKey < startKey) return startKey;
+  if (dateKey >= endKey) return shiftDateKey(endKey, -1);
+  return dateKey;
+}
+
+/** Revenue and expenditure over the selected window. Totals match getFinancialReport for the same bounds. */
+export const getRevenueExpenditureTrend = query({
+  args: {
+    propertyId: v.id('properties'),
+    start: v.number(),
+    end: v.number(),
+    grain: trendGrainValidator,
+  },
+  returns: v.object({
+    success: v.literal(true),
+    data: v.object({
+      grain: trendGrainValidator,
+      points: v.array(
+        v.object({
+          key: v.string(),
+          revenue: v.number(),
+          expenditure: v.number(),
+        }),
+      ),
+    }),
+  }),
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, 'reports.read', args.propertyId);
+    const property = await ctx.db.get(args.propertyId);
+    const timeZone = propertyTimeZone(property);
+    const startKey = localDayBounds(args.start, timeZone).dateKey;
+    const endKey = localDayBounds(args.end, timeZone).dateKey;
+    const bucketKeys = listTrendBucketKeys(startKey, endKey, args.grain);
+    const points = bucketKeys.map((key) => ({ key, revenue: 0, expenditure: 0 }));
+    const byKey = new Map(points.map((point) => [point.key, point]));
+
+    const add = (dateKey: string, field: 'revenue' | 'expenditure', amount: number) => {
+      if (!amount) return;
+      const clamped = clampTrendDateKey(dateKey, startKey, endKey);
+      const id = args.grain === 'month' ? clamped.slice(0, 7) : clamped;
+      const point = byKey.get(id);
+      if (point) point[field] += amount;
+    };
+
+    if (points.length === 0) {
+      return { success: true as const, data: { grain: args.grain, points } };
+    }
+
+    const lookbackStart = args.start - 90 * DAY_MS;
+    const arrivingInWindow = await ctx.db
+      .query('reservations')
+      .withIndex('by_propertyId_checkInDate', (q) =>
+        q
+          .eq('propertyId', args.propertyId)
+          .gte('checkInDate', lookbackStart)
+          .lt('checkInDate', args.end),
+      )
+      .collect();
+    const departingInWindow = await ctx.db
+      .query('reservations')
+      .withIndex('by_propertyId_checkOutDate', (q) =>
+        q
+          .eq('propertyId', args.propertyId)
+          .gte('checkOutDate', args.start)
+          .lt('checkOutDate', args.end),
+      )
+      .collect();
+    const currentlyInHouse = await ctx.db
+      .query('reservations')
+      .withIndex('by_propertyId_status', (q) =>
+        q.eq('propertyId', args.propertyId).eq('status', 'checked-in'),
+      )
+      .collect();
+    const reservationById = new Map(
+      [...arrivingInWindow, ...departingInWindow, ...currentlyInHouse].map((row) => [row._id, row]),
+    );
+
+    for (const reservation of reservationById.values()) {
+      if (!COUNTED_RESERVATION_STATUSES.has(reservation.status)) continue;
+      if (isShortStay(reservation)) {
+        if (reservation.checkOutDate > args.start && reservation.checkInDate < args.end) {
+          const checkInKey = localDayBounds(reservation.checkInDate, timeZone).dateKey;
+          const key = checkInKey >= startKey && checkInKey < endKey ? checkInKey : startKey;
+          add(key, 'revenue', reservation.totalAmount);
+        }
+        continue;
+      }
+      const stayNights = Math.max(
+        1,
+        overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone),
+      );
+      const nightly = reservation.rate > 0 ? reservation.rate : reservation.totalAmount / stayNights;
+      for (const key of eachOvernightNightKey(reservation.checkInDate, reservation.checkOutDate, timeZone)) {
+        if (key < startKey || key >= endKey) continue;
+        add(key, 'revenue', nightly);
+      }
+    }
+
+    const stockLogs = await ctx.db
+      .query('userStockLogs')
+      .withIndex('by_propertyId_logDate', (q) =>
+        q.eq('propertyId', args.propertyId).gte('logDate', startKey).lt('logDate', endKey),
+      )
+      .collect();
+    const countedDates = new Set<string>();
+    for (const log of stockLogs) {
+      if (log.logDate < startKey || log.logDate >= endKey) continue;
+      countedDates.add(log.logDate);
+      add(log.logDate, 'revenue', log.salesValue);
+    }
+
+    const orders = await ctx.db
+      .query('orders')
+      .withIndex('by_propertyId_openedAtDateKey', (q) =>
+        q
+          .eq('propertyId', args.propertyId)
+          .gte('openedAtDateKey', startKey)
+          .lt('openedAtDateKey', endKey),
+      )
+      .collect();
+    for (const order of orders) {
+      let amount = 0;
+      if (order.status === 'settled') amount = order.totalAmount;
+      else if (order.status === 'open_tab') amount = order.amountPaid;
+      else continue;
+      if (order.orderType === 'bar' && countedDates.has(order.openedAtDateKey)) continue;
+      add(order.openedAtDateKey, 'revenue', amount);
+    }
+
+    const restaurantOrders = await ctx.db
+      .query('restaurantOrders')
+      .withIndex('by_propertyId_openedAtDateKey', (q) =>
+        q
+          .eq('propertyId', args.propertyId)
+          .gte('openedAtDateKey', startKey)
+          .lt('openedAtDateKey', endKey),
+      )
+      .collect();
+    for (const order of restaurantOrders) {
+      if (order.status === 'settled') add(order.openedAtDateKey, 'revenue', order.totalAmount);
+      else if (order.status === 'open_tab') add(order.openedAtDateKey, 'revenue', order.amountPaid);
+    }
+
+    const expenses = await ctx.db
+      .query('expenses')
+      .withIndex('by_propertyId_expenseDate', (q) =>
+        q.eq('propertyId', args.propertyId).gte('expenseDate', args.start).lt('expenseDate', args.end),
+      )
+      .collect();
+    for (const row of expenses) {
+      add(localDayBounds(row.expenseDate, timeZone).dateKey, 'expenditure', row.amount);
+    }
+
+    return { success: true as const, data: { grain: args.grain, points } };
+  },
+});

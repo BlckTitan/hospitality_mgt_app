@@ -9,6 +9,7 @@ import { RxCaretDown, RxDashboard } from "react-icons/rx";
 import Link from 'next/link';
 import { Show, SignOutButton, useUser } from '@clerk/nextjs';
 import { usePermissions } from '../hooks/usePermissions';
+import { useSignedInName } from '../hooks/useSignedInName';
 import { filterNavByAccess, isPathInSection } from '../lib/route-access';
 
 const navLinks = [
@@ -97,6 +98,7 @@ const navLinks = [
 export default function Sidebar() {
   const path = usePathname()
   const { user, isLoaded } = useUser();
+  const signedInName = useSignedInName();
   const { canAccessRoute, isLoading } = usePermissions();
   const [openHref, setOpenHref] = useState<string | null>(null);
 
@@ -142,8 +144,7 @@ export default function Sidebar() {
             />
 
             <div className='w-full h-fit flex flex-col items-start gap-1'>
-              <span className='text-black text-sm lg:!text-white'>{user?.fullName?.toLocaleUpperCase()}</span>
-              <span className='text-black text-sm lg:!text-white'>{user?.primaryEmailAddress?.emailAddress}</span>
+              <span className='text-black text-sm lg:!text-white'>{signedInName.toLocaleUpperCase()}</span>
             </div>
           </div>
         </Show>

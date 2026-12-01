@@ -314,6 +314,8 @@ export const createReservation = mutation({
     guestId: v.optional(v.id('guests')),
     /** Inline guest profile for find-or-create booking. */
     newGuest: v.optional(newGuestValidator),
+    /** Contact details shown after an existing guest is chosen. Saved onto that guest. */
+    guestProfile: v.optional(newGuestValidator),
     checkInDate: v.number(),
     checkOutDate: v.optional(v.number()),
     numberOfGuests: v.number(),
@@ -424,6 +426,23 @@ export const createReservation = mutation({
           return { success: false, message: 'Guest does not belong to this property' };
         }
         guestId = args.guestId!;
+        if (args.guestProfile) {
+          const firstName = args.guestProfile.firstName.trim();
+          const lastName = args.guestProfile.lastName.trim();
+          if (firstName.length < 2 || lastName.length < 2) {
+            return { success: false, message: 'Guest first and last name are required' };
+          }
+          const email = args.guestProfile.email?.trim() || undefined;
+          const phone = args.guestProfile.phone?.trim() || undefined;
+          await ctx.db.patch(guestId, {
+            firstName,
+            lastName,
+            email,
+            phone,
+            searchName: peopleSearchName(firstName, lastName),
+            updatedAt: now,
+          });
+        }
       }
 
       if (isBlockingStatus(args.status)) {

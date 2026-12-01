@@ -10,12 +10,12 @@ import {
   normalizeInviteEmail,
 } from "./lib/pendingInvites";
 import {
-  cleanUserName,
   createUserIfAbsent,
   ensureUserFromIdentity,
   isUsableUserName,
   newUserFieldsFromIdentity,
   patchLastLoginAtIfActive,
+  pickPersonName,
   userByExternalId,
 } from "./lib/userIdentity";
 import { loginSearchName } from "./lib/searchNames";
@@ -296,14 +296,17 @@ export const upsertFromClerk = internalMutation({
   args: { data: v.any() as Validator<UserJSON> },
   async handler(ctx, { data }) {
     const user = await userByExternalId(ctx, data.id);
+    const email = primaryClerkEmail(data) || user?.email || "";
     const syncedFields = {
-      name: cleanUserName(
-        `${data.first_name ?? ""} ${data.last_name ?? ""}`,
-        data.username,
-        user?.name,
+      name: pickPersonName(
+        [`${data.first_name ?? ""} ${data.last_name ?? ""}`, user?.name],
+        {
+          emails: [email, ...(data.email_addresses ?? []).map((item) => item.email_address)],
+          usernames: [data.username],
+        },
       ),
       externalId: data.id,
-      email: primaryClerkEmail(data) || user?.email || "",
+      email,
       isActive: true,
     };
 
@@ -354,7 +357,7 @@ export const needsProfileSync = internalQuery({
   handler: async (ctx, { externalId }): Promise<boolean> => {
     const user = await userByExternalId(ctx, externalId);
     if (!user) return true;
-    return !user.email || (Boolean(user.name.trim()) && !isUsableUserName(user.name));
+    return !user.email || !isUsableUserName(user.name, { emails: [user.email] });
   },
 });
 
@@ -363,6 +366,7 @@ export const syncProfileFromClerk = internalMutation({
     externalId: v.string(),
     email: v.string(),
     name: v.string(),
+    username: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<null> => {
     const now = Date.now();
@@ -381,7 +385,10 @@ export const syncProfileFromClerk = internalMutation({
     }
 
     const email = args.email || existing.email;
-    const name = cleanUserName(args.name, existing.name);
+    const name = pickPersonName([args.name, existing.name], {
+      emails: [email],
+      usernames: [args.username],
+    });
     await ctx.db.patch(existing._id, {
       email,
       name,
@@ -433,14 +440,16 @@ export const syncCurrentUserFromClerk = action({
       last_name?: string | null;
       username?: string | null;
     };
+    const email = primaryClerkEmail(clerkUser);
 
     await ctx.runMutation(internal.users.syncProfileFromClerk, {
       externalId: identity.subject,
-      email: primaryClerkEmail(clerkUser),
-      name: cleanUserName(
-        `${clerkUser.first_name ?? ""} ${clerkUser.last_name ?? ""}`,
-        clerkUser.username,
-      ),
+      email,
+      name: pickPersonName([`${clerkUser.first_name ?? ""} ${clerkUser.last_name ?? ""}`], {
+        emails: [email],
+        usernames: [clerkUser.username],
+      }),
+      username: clerkUser.username || undefined,
     });
     return { synced: true };
   },
@@ -503,6 +512,29 @@ export async function getCurrentUser(ctx: QueryCtx) {
   }
   return await userByExternalId(ctx, identity.subject);
 }
+
+/** Name shown in the profile header. Staff first and last name win. Usernames and emails never qualify. */
+export const getMyDisplayName = query({
+  args: {},
+  returns: v.union(v.null(), v.object({ name: v.string() })),
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    const user = await getCurrentUser(ctx);
+    if (!user) return null;
+
+    const staff = await ctx.db
+      .query("staffs")
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .first();
+    const staffName = staff ? `${staff.firstName} ${staff.lastName}` : "";
+    return {
+      name: pickPersonName([staffName, user.name], {
+        emails: [user.email, identity?.email],
+        usernames: [identity?.nickname],
+      }),
+    };
+  },
+});
 
 export const getUserByExternalId = query({
   args: { externalId: v.string() },

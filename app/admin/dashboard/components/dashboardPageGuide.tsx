@@ -51,6 +51,11 @@ const SECTIONS: GuideSection[] = [
     body: 'Payroll dated in the period as a share of revenue. Watch it when it rises and sales do not.',
   },
   {
+    id: 'trend',
+    title: 'Revenue and expenditure',
+    body: 'The two lines follow the period you select. A day shows the 14 days through that day. A week or month shows each day. A year shows each month. Revenue is rooms, short stays, beverages, and the restaurant. Expenditure is the expense ledger. Net is revenue minus expenditure.',
+  },
+  {
     id: 'weekdays',
     title: 'Weekday charts',
     body: 'These name the strongest day for rooms, bar, and food. A weekday that stays weak is where to look at price, staffing, or promotion.',

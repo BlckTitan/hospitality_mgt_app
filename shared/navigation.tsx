@@ -8,6 +8,7 @@ import { IoFastFoodOutline, IoRestaurantOutline } from "react-icons/io5";
 import { MdLogout, MdOutlineBedroomChild, MdMenu, MdClose } from 'react-icons/md';
 import { RxDashboard, RxCaretDown } from "react-icons/rx";
 import { usePermissions } from '../hooks/usePermissions';
+import { useSignedInName } from '../hooks/useSignedInName';
 import { filterNavByAccess, isPathInSection } from '../lib/route-access';
 
 const navItems = [
@@ -114,6 +115,7 @@ function NavSkeleton() {
 export default function Navigation() {
   const path = usePathname()
   const { user, isLoaded } = useUser();
+  const signedInName = useSignedInName();
   const { canAccessRoute, isLoading } = usePermissions();
   const [menuOpen, setMenuOpen] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>(null);
@@ -195,8 +197,7 @@ export default function Navigation() {
                       className="rounded-full object-cover"
                     />
                     <div className="w-full h-fit flex flex-col items-start gap-1">
-                      <span className="text-black text-sm lg:!text-white">{user?.fullName?.toLocaleUpperCase()}</span>
-                      <span className="text-black text-sm lg:!text-white">{user?.primaryEmailAddress?.emailAddress}</span>
+                      <span className="text-black text-sm lg:!text-white">{signedInName.toLocaleUpperCase()}</span>
                     </div>
                   </div>
                 </Show>
@@ -213,8 +214,7 @@ export default function Navigation() {
                     onClick={() => setProfileOpen((open) => !open)}
                   >
                     <span className="flex min-w-0 flex-col items-start text-left leading-tight">
-                      <span className="max-w-[220px] truncate text-sm text-neutral-900">{user?.fullName?.toLocaleUpperCase()}</span>
-                      <span className="max-w-[220px] truncate text-xs text-neutral-600">{user?.primaryEmailAddress?.emailAddress}</span>
+                      <span className="max-w-[220px] truncate text-sm text-neutral-900">{signedInName.toLocaleUpperCase()}</span>
                     </span>
                     <img
                       src={user?.imageUrl}

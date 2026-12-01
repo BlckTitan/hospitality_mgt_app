@@ -158,21 +158,19 @@ export const formSchema = yup.object().shape({
       otherwise: (schema) => schema.notRequired(),
     }),
 
-  newGuestFirstName: yup
-    .string()
-    .when("guestMode", {
-      is: "new",
-      then: (schema) => nameRules.firstName.required("First name is required"),
-      otherwise: (schema) => schema.notRequired(),
-    }),
+  newGuestFirstName: yup.string().when(["guestMode", "guestId"], ([guestMode, guestId], schema) => {
+    if (guestMode === "new" || (guestMode === "existing" && guestId)) {
+      return nameRules.firstName.required("First name is required");
+    }
+    return schema.notRequired();
+  }),
 
-  newGuestLastName: yup
-    .string()
-    .when("guestMode", {
-      is: "new",
-      then: (schema) => nameRules.lastName.required("Last name is required"),
-      otherwise: (schema) => schema.notRequired(),
-    }),
+  newGuestLastName: yup.string().when(["guestMode", "guestId"], ([guestMode, guestId], schema) => {
+    if (guestMode === "new" || (guestMode === "existing" && guestId)) {
+      return nameRules.lastName.required("Last name is required");
+    }
+    return schema.notRequired();
+  }),
 
   newGuestEmail: yup
     .string()

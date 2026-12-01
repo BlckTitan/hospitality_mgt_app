@@ -17,6 +17,7 @@ import {
 } from '../../../../lib/cashPeriod';
 import { EXPENSE_CATEGORY_OPTIONS } from '../../expenses/components/categoryLabels';
 import { BillingCharts } from '../../billing/components/billingCharts';
+import { RevenueExpenditureChart } from './revenue-expenditure-chart';
 import { SalesByDayChart } from './sales-by-day-chart';
 import { usePermissions } from '../../../../hooks/usePermissions';
 import { isWaiterView } from '../../../../lib/staff-scope';
@@ -235,6 +236,16 @@ export function FinancialReportCard({
           </table>
         </div>
       </div>
+
+      <RevenueExpenditureChart
+        propertyId={propertyId}
+        currency={currency}
+        timeZone={zone}
+        kind={kind}
+        anchor={anchor}
+        periodStart={range.start}
+        periodEnd={range.end}
+      />
 
       <SalesByDayChart
         propertyId={propertyId}
