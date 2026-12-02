@@ -283,6 +283,8 @@ export default function PaginationComponent({
             columns={exportColumns}
             resolveRows={resolveExportRows}
             subtitle={exportSubtitle}
+            propertyId={propertyId}
+            context={exportSubtitle ? 'Filtered list' : 'Full list'}
             disabled={loading || isEmpty}
           />
         </div>

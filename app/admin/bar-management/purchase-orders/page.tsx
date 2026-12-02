@@ -91,7 +91,7 @@ export default function Page() {
       <BootstrapModal
         show={modalShow}
         onHide={() => setModalShow(false)}
-        className="max-w-6xl"
+        className="max-w-2xl"
         heading="Raise purchase order"
         body={currentPropertyId && (
           <OrderForm

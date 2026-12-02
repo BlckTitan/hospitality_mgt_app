@@ -10,7 +10,8 @@ import { api } from '../../../../convex/_generated/api';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { usePermissions } from '../../../../hooks/usePermissions';
 import { formatPropertyMoney, usePropertyCurrency } from './money';
-import { ExportBar } from '../../../../shared/exportBar';
+import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../shared/exportBar';
+import type { ReportMetric } from '../../../../lib/tableExport';
 
 const TABS = ['Low stock', 'Open purchase orders', 'Incoming goods', 'Overdue tasks', 'Shortages'] as const;
 
@@ -20,6 +21,7 @@ function formatDate(value?: number) {
 }
 
 export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'> }) {
+  const propertyName = usePropertyLabel(propertyId);
   const dashboard = useQuery(api.inventoryItems.getInventoryDashboard, { propertyId });
   const draftOrder = useMutation(api.purchaseOrders.createDraftPurchaseOrderForItem);
   const currency = usePropertyCurrency(propertyId);
@@ -35,6 +37,12 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
   }
 
   const data = dashboard.data;
+  const positionMetrics: ReportMetric[] = [
+    { label: 'Active items', value: String(data.activeItemCount), amount: data.activeItemCount, tone: 'slate' },
+    { label: 'Low stock', value: String(data.lowStockCount), amount: data.lowStockCount, tone: 'red' },
+    { label: 'Open purchase orders', value: String(data.openPoCount), amount: data.openPoCount, tone: 'amber' },
+    { label: 'On-hand value', value: formatPropertyMoney(data.stockValue, currency), tone: 'green' },
+  ];
 
   return (
     <div className="w-full">
@@ -83,6 +91,12 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
         </div>
       </div>
 
+      <ReportMasthead
+        propertyName={propertyName}
+        title="Inventory report"
+        period="Current position"
+        context={tab}
+      />
       <div className="flex flex-wrap gap-2 mb-4">
         {TABS.map((item) => (
           <Button
@@ -101,6 +115,10 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
         <div className="flex justify-end py-2">
           <ExportBar
             title="Low stock"
+            propertyName={propertyName}
+            period="Current position"
+            context="Low stock"
+            metrics={positionMetrics}
             rows={data.lowStock}
             columns={[
               { label: 'Item', value: (row) => row.name },
@@ -168,6 +186,10 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
         <div className="flex justify-end py-2">
           <ExportBar
             title="Open purchase orders"
+            propertyName={propertyName}
+            period="Current position"
+            context="Open purchase orders"
+            metrics={positionMetrics}
             rows={data.openOrders}
             columns={[
               { label: 'Order', value: (row) => row.orderNumber },
@@ -213,6 +235,10 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
         <div className="flex justify-end py-2">
           <ExportBar
             title="Incoming goods"
+            propertyName={propertyName}
+            period="Current position"
+            context="Incoming goods"
+            metrics={positionMetrics}
             rows={data.incoming}
             columns={[
               { label: 'Order', value: (row) => row.orderNumber },
@@ -261,6 +287,10 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
         <div className="flex justify-end py-2">
           <ExportBar
             title="Overdue inventory tasks"
+            propertyName={propertyName}
+            period="Current position"
+            context="Overdue tasks"
+            metrics={positionMetrics}
             rows={data.overdueTasks}
             columns={[
               { label: 'Task', value: (row) => row.taskType },
@@ -306,6 +336,10 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
         <div className="flex justify-end py-2">
           <ExportBar
             title="Inventory shortages"
+            propertyName={propertyName}
+            period="Current position"
+            context="Shortages"
+            metrics={positionMetrics}
             rows={data.shortages}
             columns={[
               { label: 'Item', value: (row) => row.itemName },

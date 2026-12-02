@@ -24,7 +24,8 @@ import { usePermissions } from '../../../../hooks/usePermissions';
 import { isWaiterView } from '../../../../lib/staff-scope';
 import { intervalLabel, reminderPhrase } from '../../maintenance/components/maintenanceScheduleFields';
 import { GuideTopic } from '../../../../shared/pageGuide';
-import { ExportBar } from '../../../../shared/exportBar';
+import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../shared/exportBar';
+import type { ReportMetric } from '../../../../lib/tableExport';
 import { DASHBOARD_GUIDE_ID } from './dashboardPageGuide';
 
 function formatWhen(value?: number) {
@@ -95,6 +96,7 @@ export function FinancialReportCard({
   currency?: string;
   timeZone?: string;
 }) {
+  const propertyName = usePropertyLabel(propertyId);
   const zone = timeZone?.trim() || 'UTC';
   const [kind, setKind] = useState<CashPeriodKind>('month');
   const [anchor, setAnchor] = useState(() => Date.now());
@@ -145,9 +147,33 @@ export function FinancialReportCard({
     { section: 'Result', line: 'Room nights sold', amount: String(data.roomsSoldNights) },
     { section: 'Result', line: 'Available room nights', amount: String(data.availableRoomNights) },
   );
+  const metrics: ReportMetric[] = [
+    { label: 'Rooms', value: money(data.roomRevenue), amount: data.roomRevenue, tone: 'green' },
+  ];
+  if ('shortStayRevenue' in data) {
+    metrics.push({ label: 'Short stays', value: money(data.shortStayRevenue), amount: data.shortStayRevenue, tone: 'teal' });
+  }
+  metrics.push({ label: 'Beverages', value: money(data.fnbRevenue), amount: data.fnbRevenue, tone: 'blue' });
+  if ('restaurantRevenue' in data && data.restaurantRevenue !== undefined) {
+    metrics.push({ label: 'Restaurant', value: money(data.restaurantRevenue), amount: data.restaurantRevenue, tone: 'amber' });
+  }
+  metrics.push(
+    { label: 'Total revenue', value: money(data.totalRevenue), tone: 'green' },
+    { label: 'Total expenses', value: money(data.totalExpenses), amount: data.totalExpenses, tone: 'red' },
+    { label: 'Gross operating profit', value: money(data.gop), amount: data.gop, tone: data.gop < 0 ? 'red' : 'navy' },
+    { label: 'Occupancy', value: formatPct(data.occupancyRate), tone: 'blue' },
+    { label: 'ADR', value: money(data.adr), tone: 'slate' },
+    { label: 'RevPAR', value: money(data.revpar), tone: 'teal' },
+  );
 
   return (
     <section className="border p-4">
+      <ReportMasthead
+        propertyName={propertyName}
+        title="Financial report"
+        period={label}
+        context="Profit and loss, occupancy, and rate"
+      />
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex flex-wrap items-center gap-2">
         {CASH_PERIOD_KINDS.map((periodKind) => (
@@ -183,9 +209,12 @@ export function FinancialReportCard({
         </Button>
         </div>
         <ExportBar
-          title={`Financial report ${label}`}
+          title="Financial report"
           filename="financial-report"
-          subtitle={label}
+          propertyName={propertyName}
+          period={label}
+          context="Profit and loss, occupancy, and rate"
+          metrics={metrics}
           rows={reportRows}
           columns={[
             { label: 'Section', value: (row) => row.section },
@@ -247,7 +276,7 @@ export function FinancialReportCard({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-sm">
         <div>
-          <h4 className="font-semibold mb-2">Revenue</h4>
+          <h4 className="mb-2 rounded bg-green-800 px-2 py-1 font-semibold text-white">Revenue</h4>
           <table className="w-full border">
             <tbody>
               <tr className="border-t">
@@ -278,7 +307,7 @@ export function FinancialReportCard({
           </table>
         </div>
         <div>
-          <h4 className="font-semibold mb-2">Expenses</h4>
+          <h4 className="mb-2 rounded bg-red-800 px-2 py-1 font-semibold text-white">Expenses</h4>
           <table className="w-full border">
             <tbody>
               {EXPENSE_CATEGORY_OPTIONS.map((item) => (

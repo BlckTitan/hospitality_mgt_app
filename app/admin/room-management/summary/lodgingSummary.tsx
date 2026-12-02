@@ -16,7 +16,8 @@ import { Bar, Line } from 'react-chartjs-2';
 import { api } from '../../../../convex/_generated/api';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { formatPropertyMoney } from '../../inventory-management/components/money';
-import { ExportBar } from '../../../../shared/exportBar';
+import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../shared/exportBar';
+import type { ReportMetric } from '../../../../lib/tableExport';
 import type { ExportColumn } from '../../../../lib/tableExport';
 import { usePermissions } from '../../../../hooks/usePermissions';
 
@@ -193,6 +194,7 @@ function lodgingReport(
 }
 
 export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> }) {
+  const propertyName = usePropertyLabel(propertyId);
   const { hasGranularPermission, isLoading } = usePermissions();
   const canReports = !isLoading && hasGranularPermission('reports.read');
   const [date, setDate] = useState('');
@@ -238,20 +240,26 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
   const money = (amount: number) => formatPropertyMoney(amount, data.currency);
   const report = lodgingReport(tab, data, money);
 
+  const lodgingMetrics: ReportMetric[] = [
+    { label: 'Lodging revenue', value: money(data.totals.lodgingRevenue), amount: data.totals.lodgingRevenue, tone: 'green' },
+    { label: 'Collected', value: money(data.totals.collected), amount: data.totals.collected, tone: 'blue' },
+    { label: 'Room revenue', value: money(data.totals.roomRevenue), amount: data.totals.roomRevenue, tone: 'teal' },
+    { label: 'Short stays', value: money(data.totals.shortStayRevenue), amount: data.totals.shortStayRevenue, tone: 'amber' },
+    { label: 'Occupancy', value: formatPct(data.totals.occupancyRate), tone: 'navy' },
+    { label: 'ADR', value: money(data.totals.adr), tone: 'slate' },
+  ];
+
   return (
     <section className="mb-8 rounded border">
-      <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-slate-900">Lodging</h2>
-          <p className="text-sm text-slate-600">
-            {data.periodLabel}
-            {data.capped ? ' · through today' : ''}
-            {' · compared with '}
-            {data.priorPeriodLabel}
-            {' · '}
-            {data.timeZone}
-          </p>
-        </div>
+      <div className="p-3 pb-0">
+        <ReportMasthead
+          propertyName={propertyName}
+          title="Lodging report"
+          period={data.capped ? `${data.periodLabel} · through today` : data.periodLabel}
+          context={`Compared with ${data.priorPeriodLabel} · ${data.timeZone}`}
+        />
+      </div>
+      <div className="flex flex-col gap-3 border-b px-3 pb-3 sm:flex-row sm:items-center sm:justify-end">
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-sm text-slate-700">
             <span className="sr-only">Date</span>
@@ -290,17 +298,19 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
         )}
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Lodging revenue" value={money(data.totals.lodgingRevenue)} note={formatYoy(data.totals.revenueYoy)} />
-          <Stat label="Collected" value={money(data.totals.collected)} note={formatYoy(data.totals.collectedYoy)} />
+          <Stat label="Lodging revenue" value={money(data.totals.lodgingRevenue)} note={formatYoy(data.totals.revenueYoy)} tone="border-l-green-700" />
+          <Stat label="Collected" value={money(data.totals.collected)} note={formatYoy(data.totals.collectedYoy)} tone="border-l-blue-700" />
           <Stat
             label="Occupancy"
             value={formatPct(data.totals.occupancyRate)}
             note={formatPoints(data.totals.occupancyYoyPoints)}
+            tone="border-l-[#0f2744]"
           />
           <Stat
             label="ADR"
             value={money(data.totals.adr)}
             note={`${data.totals.soldNights} sold nights · RevPAR ${money(data.totals.revpar)}`}
+            tone="border-l-teal-700"
           />
         </div>
         <p className="text-xs text-slate-500">
@@ -332,7 +342,10 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
           className="my-2 shrink-0"
           title={`Lodging · ${TABS.find((item) => item.id === tab)?.label ?? 'Report'}`}
           filename={`lodging-${tab}`}
-          subtitle={data.periodLabel}
+          propertyName={propertyName}
+          period={data.periodLabel}
+          context={`${TABS.find((item) => item.id === tab)?.label ?? 'Lodging'} · compared with ${data.priorPeriodLabel}`}
+          metrics={lodgingMetrics}
           columns={report.columns}
           rows={report.rows}
         />
@@ -353,9 +366,9 @@ type SummaryData = Extract<
   { success: true }
 >['data'];
 
-function Stat({ label, value, note }: { label: string; value: string; note: string }) {
+function Stat({ label, value, note, tone }: { label: string; value: string; note: string; tone: string }) {
   return (
-    <div className="border rounded p-3">
+    <div className={`rounded border border-l-4 p-3 ${tone}`}>
       <p className="text-xs text-slate-500">{label}</p>
       <p className="text-lg font-semibold text-slate-900">{value}</p>
       <p className="text-xs text-slate-600 mt-1">{note}</p>

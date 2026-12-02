@@ -23,7 +23,7 @@ import { usePermissions } from '../../../../hooks/usePermissions';
 import { isWaiterView } from '../../../../lib/staff-scope';
 import { GuideTopic, openPageGuide } from '../../../../shared/pageGuide';
 import { BAR_HUB_GUIDE_ID } from './barManagementPageGuide';
-import { ExportBar } from '../../../../shared/exportBar';
+import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../shared/exportBar';
 import type { ExportColumn } from '../../../../lib/tableExport';
 
 // Register Chart.js components
@@ -110,6 +110,7 @@ function periodCaption(period: PeriodView, dateKey: string, periodKey: string) {
 }
 
 const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentPropertyId, currency }) => {
+  const propertyName = usePropertyLabel(currentPropertyId);
   const { roles, isLoading: rolesLoading } = usePermissions();
   const showGrossProfit = !rolesLoading && !isWaiterView(roles);
   const [periodType, setPeriodType] = useState<PeriodView>('daily');
@@ -431,6 +432,17 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
     salesByUserData === undefined ||
     (periodType === 'yoy' ? yoyOverview === undefined : salesData === undefined);
 
+  const salesPeriod = viewDate
+    ? periodCaption(periodType, viewDate, salesReady ? salesByBarData.periodKey : '')
+    : 'Loading period';
+  const reportHeading = (
+    <ReportMasthead
+      propertyName={propertyName}
+      title="Sales report"
+      period={salesPeriod}
+      context={tab}
+    />
+  );
   const dateControl = (
     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
@@ -487,6 +499,7 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
   if (salesLoading) {
     return (
       <div className="w-full">
+        {reportHeading}
         {dateControl}
         <div className="w-full p-4 text-center">
           <p>Loading sales summary data...</p>
@@ -497,6 +510,7 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
 
   return (
     <div className="w-full">
+      {reportHeading}
       {dateControl}
       <div className="mb-6">
         <div className="flex gap-1 overflow-x-auto border-b" role="tablist" aria-label="Performance metrics">
@@ -846,7 +860,9 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
         <ExportBar
           title={chartExport.title}
           filename={chartExport.filename}
-          subtitle={viewDate ? periodCaption(periodType, viewDate, salesReady ? salesByBarData.periodKey : '') : undefined}
+          propertyName={propertyName}
+          period={salesPeriod}
+          context={tab}
           columns={chartExport.columns}
           rows={chartExport.rows}
         />
@@ -1148,7 +1164,7 @@ function salesChartExport(input: {
       title: 'SKU performance',
       filename: 'sku-performance',
       columns: [
-        { label: 'List', value: (row) => row.list },
+        { label: 'Section', value: (row) => row.list },
         { label: 'SKU', value: (row) => row.sku },
         { label: 'Quantity', value: (row) => row.quantity },
         { label: 'Revenue', value: (row) => row.revenue },

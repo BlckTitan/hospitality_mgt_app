@@ -7,12 +7,26 @@ export type ExportColumn<T> = {
   value: (row: T) => ExportCell;
 };
 
+export type ReportTone = 'navy' | 'green' | 'red' | 'amber' | 'blue' | 'teal' | 'slate';
+
+export type ReportMetric = {
+  label: string;
+  value: string;
+  /** Bar length. Leave unset for a figure that should stay a card only. */
+  amount?: number;
+  tone?: ReportTone;
+};
+
 export type ExportDocument<T> = {
   title: string;
   filename: string;
   columns: ExportColumn<T>[];
   rows: T[];
   subtitle?: string;
+  propertyName?: string;
+  period?: string;
+  context?: string;
+  metrics?: ReportMetric[];
 };
 
 const PAGE_CAP = 100;
@@ -73,6 +87,175 @@ export function documentMatrix<T>(document: ExportDocument<T>) {
     }),
   );
   return { headers, body };
+}
+
+const REPORT_COLOR: Record<ReportTone, { hex: string; soft: string; pdf: [number, number, number]; softPdf: [number, number, number] }> = {
+  navy: { hex: '#0f2744', soft: '#e8eef5', pdf: [15, 39, 68], softPdf: [232, 238, 245] },
+  green: { hex: '#166534', soft: '#dcfce7', pdf: [22, 101, 52], softPdf: [220, 252, 231] },
+  red: { hex: '#991b1b', soft: '#fee2e2', pdf: [153, 27, 27], softPdf: [254, 226, 226] },
+  amber: { hex: '#92400e', soft: '#fef3c7', pdf: [146, 64, 14], softPdf: [254, 243, 199] },
+  blue: { hex: '#1e40af', soft: '#dbeafe', pdf: [30, 64, 175], softPdf: [219, 234, 254] },
+  teal: { hex: '#0f766e', soft: '#ccfbf1', pdf: [15, 118, 110], softPdf: [204, 251, 241] },
+  slate: { hex: '#334155', soft: '#f1f5f9', pdf: [51, 65, 85], softPdf: [241, 245, 249] },
+};
+
+const EXCEL_TONE: Record<ReportTone, number> = {
+  green: 3,
+  red: 4,
+  amber: 5,
+  blue: 6,
+  teal: 7,
+  navy: 8,
+  slate: 9,
+};
+
+type BuiltSection = {
+  title: string;
+  tone: ReportTone;
+  headers: string[];
+  body: ExportCell[][];
+};
+
+type BuiltChartBar = {
+  label: string;
+  value: string;
+  amount: number;
+  tone: ReportTone;
+};
+
+type BuiltReport = {
+  propertyName: string;
+  title: string;
+  period: string;
+  context: string;
+  prepared: string;
+  metrics: ReportMetric[];
+  chart: BuiltChartBar[];
+  sections: BuiltSection[];
+};
+
+function pdfRgb(rgb: [number, number, number]) {
+  return rgb.map((channel) => (channel / 255).toFixed(3)).join(' ');
+}
+
+function parseAmount(value: ExportCell) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string') return null;
+  const cleaned = value.replace(/[^0-9.-]/g, '');
+  if (!cleaned || cleaned === '-' || cleaned === '.' || cleaned === '-.') return null;
+  const amount = Number(cleaned);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+function sectionTone(title: string, index: number): ReportTone {
+  const key = title.toLowerCase();
+  if (/(revenue|income|collected|top)/.test(key)) return 'green';
+  if (/(expense|cost|shortage|late|slow)/.test(key)) return 'red';
+  if (/(profit|result|gop)/.test(key)) return 'navy';
+  if (/(open|pending|warn)/.test(key)) return 'amber';
+  const cycle: ReportTone[] = ['blue', 'teal', 'green', 'amber', 'navy', 'slate'];
+  return cycle[index % cycle.length];
+}
+
+function uniqueText(values: Array<string | undefined>) {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const value of values) {
+    const text = value?.trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    lines.push(text);
+  }
+  return lines;
+}
+
+function buildReport<T>(document: ExportDocument<T>): BuiltReport {
+  const matrix = documentMatrix(document);
+  const sectionIndex = matrix.headers.findIndex((header) => /^sections?$/i.test(header.trim()));
+  const groups = new Map<string, ExportCell[][]>();
+  if (sectionIndex >= 0) {
+    for (const row of matrix.body) {
+      const title = cellString(row[sectionIndex]).trim() || 'Other';
+      const cells = row.filter((_, index) => index !== sectionIndex);
+      const existing = groups.get(title);
+      if (existing) existing.push(cells);
+      else groups.set(title, [cells]);
+    }
+  }
+  const detailHeaders = sectionIndex >= 0
+    ? matrix.headers.filter((_, index) => index !== sectionIndex)
+    : matrix.headers;
+  const sections: BuiltSection[] = sectionIndex >= 0
+    ? [...groups.entries()].map(([title, body], index) => ({
+        title,
+        tone: sectionTone(title, index),
+        headers: detailHeaders,
+        body,
+      }))
+    : [{
+        title: document.title,
+        tone: 'navy' as ReportTone,
+        headers: matrix.headers,
+        body: matrix.body,
+      }];
+
+  const metrics = document.metrics ?? [];
+  const chart = chartBars(metrics, matrix);
+  return {
+    propertyName: document.propertyName?.trim() || '',
+    title: document.title.trim() || 'Report',
+    period: document.period?.trim() || 'All current records',
+    context: uniqueText([document.context, document.subtitle]).join(' · '),
+    prepared: new Date().toLocaleString(),
+    metrics,
+    chart,
+    sections,
+  };
+}
+
+function chartBars(
+  metrics: ReportMetric[],
+  matrix: { headers: string[]; body: ExportCell[][] },
+): BuiltChartBar[] {
+  const fromMetrics = metrics
+    .filter((metric) => typeof metric.amount === 'number' && Number.isFinite(metric.amount) && metric.amount !== 0)
+    .slice(0, 8)
+    .map((metric, index) => ({
+      label: metric.label,
+      value: metric.value,
+      amount: metric.amount as number,
+      tone: metric.tone ?? (metric.amount! < 0 ? 'red' : sectionTone(metric.label, index)),
+    }));
+  if (fromMetrics.length > 0) return fromMetrics;
+  if (matrix.body.length < 2 || matrix.body.length > 40) return [];
+
+  const preferred = matrix.headers.findIndex((header) =>
+    /revenue|amount|total|collected|profit|net|gross|sales/i.test(header),
+  );
+  const numericIndex = preferred >= 0
+    ? preferred
+    : matrix.headers.findIndex((_, index) => matrix.body.some((row) => parseAmount(row[index]) !== null));
+  const labelIndex = matrix.headers.findIndex((_, index) => index !== numericIndex);
+  if (numericIndex < 0 || labelIndex < 0) return [];
+
+  return matrix.body
+    .map((row) => ({
+      label: cellString(row[labelIndex]) || matrix.headers[labelIndex],
+      value: cellString(row[numericIndex]),
+      amount: parseAmount(row[numericIndex]) ?? 0,
+    }))
+    .filter((bar) => bar.amount !== 0)
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+    .slice(0, 8)
+    .map((bar, index) => ({
+      ...bar,
+      tone: bar.amount < 0 ? 'red' as ReportTone : sectionTone(bar.label, index),
+    }));
+}
+
+function barShare(amount: number, max: number) {
+  if (max <= 0) return 0;
+  return Math.max(0.04, Math.min(1, Math.abs(amount) / max));
 }
 
 export async function collectQueryPages<T>(
@@ -204,25 +387,132 @@ function saveBlob(filename: string, blob: Blob) {
   URL.revokeObjectURL(url);
 }
 
-function sheetCell(value: ExportCell, ref: string) {
+function sheetCell(value: ExportCell, ref: string, style?: number) {
+  const styleAttr = style ? ` s="${style}"` : '';
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return `<c r="${ref}"><v>${value}</v></c>`;
+    return `<c r="${ref}"${styleAttr}><v>${value}</v></c>`;
   }
   const text = xmlEscape(cellString(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''));
-  return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${text}</t></is></c>`;
+  return `<c r="${ref}"${styleAttr} t="inlineStr"><is><t xml:space="preserve">${text}</t></is></c>`;
 }
 
+const EXCEL_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="3">
+<font><sz val="11"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+<font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+</fonts>
+<fills count="9">
+<fill><patternFill patternType="none"/></fill>
+<fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF0F2744"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF166534"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF991B1B"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF92400E"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF1E40AF"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF0F766E"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF334155"/></patternFill></fill>
+</fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="10">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="1" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="1" fillId="5" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="1" fillId="6" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="1" fillId="7" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="1" fillId="8" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+</cellXfs>
+</styleSheet>`;
+
 export async function downloadExcel<T>(document: ExportDocument<T>) {
-  const { headers, body } = documentMatrix(document);
-  const rows = [headers, ...body];
-  const sheetData = rows
-    .map((row, rowIndex) => {
-      const cells = row.map((cell, columnIndex) => sheetCell(cell, `${columnName(columnIndex)}${rowIndex + 1}`)).join('');
-      return `<row r="${rowIndex + 1}">${cells}</row>`;
-    })
-    .join('');
+  const report = buildReport(document);
+  const width = Math.max(
+    4,
+    ...report.sections.map((section) => section.headers.length),
+    report.chart.length > 0 ? 3 : 0,
+  );
+  const lines: { cells: { value: ExportCell; style?: number }[]; merge: boolean }[] = [
+    { merge: true, cells: [{ value: report.propertyName || 'Property report', style: 1 }] },
+    { merge: true, cells: [{ value: report.title, style: 1 }] },
+    {
+      merge: true,
+      cells: [{
+        value: [report.period, report.context, `Prepared ${report.prepared}`].filter(Boolean).join('   ·   '),
+        style: 2,
+      }],
+    },
+  ];
+  const pad = (line: { cells: { value: ExportCell; style?: number }[]; merge: boolean }) => {
+    const style = line.cells[0]?.style;
+    while (line.merge && line.cells.length < width) line.cells.push({ value: '', style });
+    return line;
+  };
+  if (report.metrics.length > 0) {
+    lines.push({ merge: false, cells: [] });
+    lines.push({ merge: true, cells: [{ value: 'Key figures', style: 8 }] });
+    lines.push({
+      merge: false,
+      cells: [
+        { value: 'Figure', style: 9 },
+        { value: 'Value', style: 9 },
+        { value: 'Comparison', style: 9 },
+      ],
+    });
+    const max = Math.max(...report.chart.map((bar) => Math.abs(bar.amount)), 0);
+    for (const metric of report.metrics) {
+      const bar = report.chart.find((item) => item.label === metric.label && item.value === metric.value);
+      const blocks = bar && max > 0 ? '█'.repeat(Math.max(1, Math.round(barShare(bar.amount, max) * 16))) : '';
+      lines.push({
+        merge: false,
+        cells: [{ value: metric.label }, { value: metric.value }, { value: blocks }],
+      });
+    }
+  } else if (report.chart.length > 0) {
+    lines.push({ merge: false, cells: [] });
+    lines.push({ merge: true, cells: [{ value: 'Key figures', style: 8 }] });
+    const max = Math.max(...report.chart.map((bar) => Math.abs(bar.amount)));
+    for (const bar of report.chart) {
+      lines.push({
+        merge: false,
+        cells: [
+          { value: bar.label },
+          { value: bar.value },
+          { value: '█'.repeat(Math.max(1, Math.round(barShare(bar.amount, max) * 16))) },
+        ],
+      });
+    }
+  }
+  for (const section of report.sections) {
+    lines.push({ merge: false, cells: [] });
+    lines.push({ merge: true, cells: [{ value: section.title, style: EXCEL_TONE[section.tone] }] });
+    lines.push({
+      merge: false,
+      cells: section.headers.map((header) => ({ value: header, style: EXCEL_TONE[section.tone] })),
+    });
+    for (const row of section.body) {
+      lines.push({ merge: false, cells: row.map((value) => ({ value })) });
+    }
+  }
+  const merges: string[] = [];
+  const sheetData = lines.map(pad).map((line, rowIndex) => {
+    const rowNumber = rowIndex + 1;
+    if (line.merge) merges.push(`A${rowNumber}:${columnName(width - 1)}${rowNumber}`);
+    const cells = line.cells
+      .map((cell, columnIndex) => sheetCell(cell.value, `${columnName(columnIndex)}${rowNumber}`, cell.style))
+      .join('');
+    return `<row r="${rowNumber}">${cells}</row>`;
+  }).join('');
+  const mergeXml = merges.length
+    ? `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`
+    : '';
   const encoder = new TextEncoder();
-  const name = xmlEscape(sheetName(document.title));
+  const name = xmlEscape(sheetName(report.title));
   const files = [
     {
       name: '[Content_Types].xml',
@@ -232,6 +522,7 @@ export async function downloadExcel<T>(document: ExportDocument<T>) {
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
 <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>`),
     },
     {
@@ -253,12 +544,17 @@ export async function downloadExcel<T>(document: ExportDocument<T>) {
       data: encoder.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`),
+    },
+    {
+      name: 'xl/styles.xml',
+      data: encoder.encode(EXCEL_STYLES),
     },
     {
       name: 'xl/worksheets/sheet1.xml',
       data: encoder.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetData}</sheetData></worksheet>`),
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetData}</sheetData>${mergeXml}</worksheet>`),
     },
   ];
   const bytes = zipStored(files);
@@ -297,71 +593,141 @@ function wrapPdfText(value: string, maxChars: number) {
 }
 
 export async function downloadPdf<T>(document: ExportDocument<T>) {
-  const { headers, body } = documentMatrix(document);
-  const landscape = headers.length > 6;
+  const report = buildReport(document);
+  const widest = Math.max(1, ...report.sections.map((section) => section.headers.length));
+  const landscape = widest > 6;
   const pageWidth = landscape ? 842 : 595;
   const pageHeight = landscape ? 595 : 842;
   const margin = 36;
   const usable = pageWidth - margin * 2;
   const fontSize = 8;
   const lineHeight = 11;
-  const samples = [headers, ...body.slice(0, 30)];
-  const weights = headers.map((header, index) => {
-    const longest = samples.reduce((width, row) => Math.max(width, cellString(row[index]).length), header.length);
-    return Math.min(36, Math.max(8, longest));
-  });
-  const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
-  const widths = weights.map((weight) => (weight / weightSum) * usable);
-  const detail = [document.subtitle, `${document.rows.length} rows`, new Date().toLocaleString()].filter(Boolean).join('  ·  ');
-
-  const tableRows = [headers.map(cellString), ...body.map((row) => row.map(cellString))];
   const pages: string[] = [];
   let commands: string[] = [];
   let pageNumber = 1;
   let cursor = pageHeight - margin;
 
   const finishPage = () => {
-    commands.push(`BT /F1 8 Tf 0.4 0.4 0.4 rg 1 0 0 1 ${margin} 20 Tm (${pdfEscape(`Page ${pageNumber}`)}) Tj ET`);
+    commands.push(`BT /F1 8 Tf 0.75 0.8 0.86 rg 1 0 0 1 ${margin} 20 Tm (${pdfEscape(`${report.propertyName || report.title}  ·  ${report.period}  ·  Page ${pageNumber}`)}) Tj ET`);
     pages.push(commands.join('\n'));
     commands = [];
     pageNumber += 1;
     cursor = pageHeight - margin;
   };
 
+  const textLine = (text: string, x: number, y: number, size: number, color = '0 0 0') => {
+    commands.push(`BT /F1 ${size} Tf ${color} rg 1 0 0 1 ${x} ${y} Tm (${pdfEscape(text)}) Tj ET`);
+  };
+
+  const paintBanner = (slim: boolean) => {
+    const height = slim ? 22 : 68;
+    const y = cursor - height;
+    commands.push(`${pdfRgb(REPORT_COLOR.navy.pdf)} rg ${margin} ${y} ${usable} ${height} re f`);
+    if (slim) {
+      textLine(`${report.propertyName || 'Property'}   ·   ${report.title}   ·   ${report.period}`, margin + 8, y + 7, 8, '1 1 1');
+    } else {
+      let textY = y + height - 16;
+      textLine((report.propertyName || 'Property report').toUpperCase(), margin + 10, textY, 8, '0.78 0.84 0.9');
+      textY -= 16;
+      textLine(report.title, margin + 10, textY, 14, '1 1 1');
+      textY -= 14;
+      textLine(`Period  ${report.period}`, margin + 10, textY, 9, '0.9 0.93 0.96');
+      textY -= 12;
+      const context = [report.context, `Prepared ${report.prepared}`].filter(Boolean).join('    ·    ');
+      textLine(context, margin + 10, textY, 8, '0.75 0.8 0.86');
+    }
+    cursor = y - 12;
+  };
+
   const ensureSpace = (height: number) => {
-    if (cursor - height < 36) finishPage();
+    if (cursor - height >= 36) return;
+    finishPage();
+    paintBanner(true);
   };
 
-  const textLine = (text: string, x: number, y: number, size: number, gray = '0 0 0') => {
-    commands.push(`BT /F1 ${size} Tf ${gray} rg 1 0 0 1 ${x} ${y} Tm (${pdfEscape(text)}) Tj ET`);
-  };
-
-  ensureSpace(36);
-  textLine(document.title, margin, cursor - 14, 14);
-  cursor -= 18;
-  textLine(detail, margin, cursor - 10, 9, '0.35 0.35 0.35');
-  cursor -= 18;
-
-  const paintRow = (cells: string[], header: boolean, shaded: boolean) => {
+  const paintRow = (cells: string[], widths: number[], tone: ReportTone, header: boolean, shaded: boolean) => {
     const wrapped = cells.map((cell, index) => wrapPdfText(cell, Math.floor(widths[index] / (fontSize * 0.5)) - 1));
-    const rowHeight = Math.max(...wrapped.map((lines) => lines.length)) * lineHeight + 6;
+    const rowHeight = Math.max(...wrapped.map((lines) => lines.length), 1) * lineHeight + 6;
     ensureSpace(rowHeight);
     let x = margin;
     const y = cursor - rowHeight;
+    const fill = header ? REPORT_COLOR[tone].pdf : shaded ? REPORT_COLOR[tone].softPdf : [255, 255, 255] as [number, number, number];
     wrapped.forEach((lines, index) => {
       const width = widths[index];
-      if (header) commands.push(`0.06 0.09 0.15 rg ${x} ${y} ${width} ${rowHeight} re f`);
-      else if (shaded) commands.push(`0.97 0.98 0.99 rg ${x} ${y} ${width} ${rowHeight} re f`);
-      commands.push(`0.75 0.75 0.75 RG 0.4 w ${x} ${y} ${width} ${rowHeight} re S`);
+      commands.push(`${pdfRgb(fill)} rg ${x} ${y} ${width} ${rowHeight} re f`);
+      commands.push(`0.82 0.84 0.88 RG 0.4 w ${x} ${y} ${width} ${rowHeight} re S`);
       lines.forEach((line, lineIndex) => {
-        textLine(line, x + 3, y + rowHeight - 10 - lineIndex * lineHeight, fontSize, header ? '1 1 1' : '0 0 0');
+        textLine(line, x + 3, y + rowHeight - 10 - lineIndex * lineHeight, fontSize, header ? '1 1 1' : '0.1 0.12 0.16');
       });
       x += width;
     });
     cursor -= rowHeight;
   };
 
-  tableRows.forEach((row, index) => paintRow(row, index === 0, index % 2 === 0));
+  paintBanner(false);
+
+  if (report.metrics.length > 0) {
+    const perRow = Math.min(4, report.metrics.length);
+    const gap = 6;
+    const boxWidth = (usable - gap * (perRow - 1)) / perRow;
+    for (let start = 0; start < report.metrics.length; start += perRow) {
+      const row = report.metrics.slice(start, start + perRow);
+      ensureSpace(36);
+      const y = cursor - 34;
+      row.forEach((metric, index) => {
+        const tone = metric.tone ?? sectionTone(metric.label, start + index);
+        const x = margin + index * (boxWidth + gap);
+        commands.push(`${pdfRgb(REPORT_COLOR[tone].softPdf)} rg ${x} ${y} ${boxWidth} 34 re f`);
+        commands.push(`${pdfRgb(REPORT_COLOR[tone].pdf)} rg ${x} ${y + 30} ${boxWidth} 4 re f`);
+        textLine(metric.label, x + 6, y + 16, 7, pdfRgb(REPORT_COLOR[tone].pdf));
+        textLine(metric.value, x + 6, y + 5, 9, '0.1 0.12 0.16');
+      });
+      cursor = y - 8;
+    }
+  }
+
+  if (report.chart.length > 0) {
+    ensureSpace(18);
+    textLine('Key figures', margin, cursor - 12, 11, pdfRgb(REPORT_COLOR.navy.pdf));
+    cursor -= 18;
+    const max = Math.max(...report.chart.map((bar) => Math.abs(bar.amount)));
+    report.chart.forEach((bar) => {
+      ensureSpace(16);
+      const y = cursor - 12;
+      textLine(bar.label, margin, y, 8, '0.15 0.18 0.22');
+      const barX = margin + 130;
+      const barMax = usable - 230;
+      const barWidth = Math.max(4, barShare(bar.amount, max) * barMax);
+      commands.push(`0.9 0.91 0.93 rg ${barX} ${y - 2} ${barMax} 8 re f`);
+      commands.push(`${pdfRgb(REPORT_COLOR[bar.tone].pdf)} rg ${barX} ${y - 2} ${barWidth} 8 re f`);
+      textLine(bar.value, barX + barMax + 6, y, 8, '0.15 0.18 0.22');
+      cursor -= 16;
+    });
+    cursor -= 6;
+  }
+
+  const severalSections = report.sections.length > 1;
+  for (const section of report.sections) {
+    if (severalSections) {
+      ensureSpace(18);
+      const y = cursor - 16;
+      commands.push(`${pdfRgb(REPORT_COLOR[section.tone].pdf)} rg ${margin} ${y} ${usable} 16 re f`);
+      textLine(section.title, margin + 8, y + 4, 9, '1 1 1');
+      cursor = y - 4;
+    }
+    const samples = [section.headers, ...section.body.slice(0, 30).map((row) => row.map(cellString))];
+    const weights = section.headers.map((header, index) => {
+      const longest = samples.reduce((width, row) => Math.max(width, cellString(row[index]).length), header.length);
+      return Math.min(36, Math.max(8, longest));
+    });
+    const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+    const widths = weights.map((weight) => (weight / weightSum) * usable);
+    paintRow(section.headers, widths, section.tone, true, false);
+    section.body.forEach((row, index) => {
+      paintRow(row.map(cellString), widths, section.tone, false, index % 2 === 1);
+    });
+    cursor -= 10;
+  }
   finishPage();
 
   const objects: string[] = [''];
@@ -401,9 +767,9 @@ export async function downloadPdf<T>(document: ExportDocument<T>) {
 }
 
 export function printDocument<T>(document: ExportDocument<T>) {
-  const { headers, body } = documentMatrix(document);
+  const report = buildReport(document);
   const frame = window.document.createElement('iframe');
-  frame.setAttribute('title', document.title);
+  frame.setAttribute('title', report.title);
   frame.style.position = 'fixed';
   frame.style.right = '0';
   frame.style.bottom = '0';
@@ -418,39 +784,80 @@ export function printDocument<T>(document: ExportDocument<T>) {
     throw new Error('Print is unavailable in this browser.');
   }
 
-  const head = headers.map((header) => `<th>${escapeHtml(header)}</th>`).join('');
-  const rows = body
-    .map(
-      (row) =>
-        `<tr>${row.map((cell) => `<td>${escapeHtml(cellString(cell))}</td>`).join('')}</tr>`,
-    )
+  const max = Math.max(...report.chart.map((bar) => Math.abs(bar.amount)), 0);
+  const metricCards = report.metrics
+    .map((metric, index) => {
+      const tone = metric.tone ?? sectionTone(metric.label, index);
+      const color = REPORT_COLOR[tone];
+      return `<div class="metric" style="background:${color.soft};border-top:4px solid ${color.hex}"><span>${escapeHtml(metric.label)}</span><strong>${escapeHtml(metric.value)}</strong></div>`;
+    })
     .join('');
-  const subtitle = document.subtitle ? `<p>${escapeHtml(document.subtitle)}</p>` : '';
+  const chart = report.chart
+    .map((bar) => {
+      const width = Math.round(barShare(bar.amount, max) * 100);
+      return `<div class="bar-row"><span class="bar-label">${escapeHtml(bar.label)}</span><span class="bar-track"><span class="bar-fill" style="width:${width}%;background:${REPORT_COLOR[bar.tone].hex}"></span></span><span class="bar-value">${escapeHtml(bar.value)}</span></div>`;
+    })
+    .join('');
+  const severalSections = report.sections.length > 1;
+  const sections = report.sections
+    .map((section) => {
+      const color = REPORT_COLOR[section.tone];
+      const head = section.headers.map((header) => `<th style="background:${color.hex}">${escapeHtml(header)}</th>`).join('');
+      const rows = section.body
+        .map(
+          (row, index) =>
+            `<tr>${row.map((cell) => `<td style="${index % 2 === 1 ? `background:${color.soft}` : ''}">${escapeHtml(cellString(cell))}</td>`).join('')}</tr>`,
+        )
+        .join('');
+      const heading = severalSections
+        ? `<h2 style="background:${color.hex}">${escapeHtml(section.title)}</h2>`
+        : '';
+      return `<section>${heading}<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></section>`;
+    })
+    .join('');
 
   printDocumentNode.open();
   printDocumentNode.write(`<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(document.title)}</title>
+  <title>${escapeHtml(report.title)}</title>
   <style>
-    body { font-family: Arial, sans-serif; color: #111; margin: 24px; }
-    h1 { font-size: 18px; margin: 0 0 4px; }
-    p { font-size: 12px; color: #444; margin: 0 0 12px; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border: 1px solid #d4d4d4; padding: 6px 8px; font-size: 11px; text-align: left; vertical-align: top; }
-    th { background: #f5f5f5; }
-    tr:nth-child(even) td { background: #fafafa; }
+    body { font-family: Arial, sans-serif; color: #111827; margin: 24px; }
+    header { background: #0f2744; color: #fff; padding: 16px 18px; margin: 0 0 16px; }
+    header p { margin: 0; }
+    .property { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #d6e0ea; }
+    h1 { font-size: 22px; margin: 4px 0; }
+    .period { font-size: 13px; }
+    .context { font-size: 11px; color: #d6e0ea; margin-top: 4px; }
+    h2 { color: #fff; font-size: 13px; margin: 16px 0 0; padding: 6px 8px; }
+    .metrics { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .metric { min-width: 140px; flex: 1; padding: 8px 10px; }
+    .metric span { display: block; font-size: 11px; }
+    .metric strong { display: block; font-size: 16px; margin-top: 2px; }
+    .chart { margin: 0 0 16px; }
+    .chart h2 { background: transparent; color: #0f2744; padding: 0; margin: 0 0 8px; }
+    .bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 11px; }
+    .bar-label { width: 140px; }
+    .bar-track { flex: 1; background: #e5e7eb; height: 10px; }
+    .bar-fill { display: block; height: 10px; }
+    .bar-value { width: 110px; text-align: right; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+    th, td { border: 1px solid #d4d4d8; padding: 6px 8px; font-size: 11px; text-align: left; vertical-align: top; }
+    th { color: #fff; }
+    @media print { body { margin: 12px; } }
   </style>
 </head>
 <body>
-  <h1>${escapeHtml(document.title)}</h1>
-  ${subtitle}
-  <p>${document.rows.length} rows · ${escapeHtml(new Date().toLocaleString())}</p>
-  <table>
-    <thead><tr>${head}</tr></thead>
-    <tbody>${rows}</tbody>
-  </table>
+  <header>
+    <p class="property">${escapeHtml(report.propertyName || 'Property report')}</p>
+    <h1>${escapeHtml(report.title)}</h1>
+    <p class="period">Period: ${escapeHtml(report.period)}</p>
+    <p class="context">${escapeHtml([report.context, `Prepared ${report.prepared}`].filter(Boolean).join(' · '))}</p>
+  </header>
+  ${metricCards ? `<div class="metrics">${metricCards}</div>` : ''}
+  ${chart ? `<section class="chart"><h2>Key figures</h2>${chart}</section>` : ''}
+  ${sections}
 </body>
 </html>`);
   printDocumentNode.close();

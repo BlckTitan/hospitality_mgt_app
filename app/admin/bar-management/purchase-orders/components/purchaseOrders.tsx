@@ -167,7 +167,7 @@ export default function PurchaseOrders({
       <BootstrapModal
         show={openId !== null}
         onHide={() => setOpenId(null)}
-        className="max-w-6xl"
+        className="max-w-2xl"
         heading={openRow ? openRow.orderNumber : 'Purchase order'}
         body={openId && (
           <OrderForm

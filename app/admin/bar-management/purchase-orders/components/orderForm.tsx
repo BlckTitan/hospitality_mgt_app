@@ -14,7 +14,6 @@ type LineDraft = {
   name: string
   unit: string
   qtyInStore: number
-  reorderLevel: number
   suggestedQty: number
   quantity: string
   unitPrice: string
@@ -83,7 +82,6 @@ export function OrderForm({
           name: line.beverageName,
           unit: line.unitOfMeasure,
           qtyInStore: suggestion?.qtyInStore ?? line.qtyInStore,
-          reorderLevel: suggestion?.reorderLevel ?? line.reorderLevel,
           suggestedQty: suggestion?.suggestedQty ?? line.suggestedQty,
           quantity: String(line.quantity),
           unitPrice: String(line.unitPrice),
@@ -99,7 +97,6 @@ export function OrderForm({
       name: line.name,
       unit: line.unitOfMeasure,
       qtyInStore: line.qtyInStore,
-      reorderLevel: line.reorderLevel,
       suggestedQty: line.suggestedQty,
       quantity: String(line.suggestedQty),
       unitPrice: String(line.unitPrice),
@@ -136,7 +133,6 @@ export function OrderForm({
         name: source.name,
         unit: source.unitOfMeasure,
         qtyInStore: source.qtyInStore,
-        reorderLevel: source.reorderLevel,
         suggestedQty: suggestion?.suggestedQty ?? 0,
         quantity: String(suggestion ? suggestion.suggestedQty : 1),
         unitPrice: String(source.unitPrice),
@@ -229,8 +225,8 @@ export function OrderForm({
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
+      <div className="flex flex-wrap gap-3">
+        <div className="w-full max-w-xs">
           <label htmlFor="bar-po-supplier" className="mb-1 block text-sm font-medium">Supplier</label>
           <select
             id="bar-po-supplier"
@@ -257,7 +253,7 @@ export function OrderForm({
             </p>
           )}
         </div>
-        <div>
+        <div className="w-full max-w-xs">
           <label htmlFor="bar-po-date" className="mb-1 block text-sm font-medium">Expected delivery</label>
           <input
             id="bar-po-date"
@@ -274,7 +270,7 @@ export function OrderForm({
         <label htmlFor="bar-po-notes" className="mb-1 block text-sm font-medium">Notes</label>
         <textarea
           id="bar-po-notes"
-          className="w-full max-w-md rounded border p-2"
+          className="w-full max-w-xs rounded border p-2"
           rows={2}
           maxLength={500}
           value={notes}
@@ -289,10 +285,8 @@ export function OrderForm({
             <tr className="border-b text-left text-gray-500">
               <th className="py-2 pr-3">Beverage</th>
               <th className="py-2 pr-3">On hand</th>
-              <th className="py-2 pr-3">Reorder level</th>
               <th className="py-2 pr-3">Suggested</th>
               <th className="py-2 pr-3">Order qty</th>
-              <th className="py-2 pr-3">Unit price</th>
               <th className="py-2 pr-3">Line total</th>
               {!locked && <th className="py-2"> </th>}
             </tr>
@@ -300,7 +294,7 @@ export function OrderForm({
           <tbody>
             {(lines ?? []).length === 0 && (
               <tr>
-                <td className="py-3 text-gray-600" colSpan={locked ? 7 : 8}>
+                <td className="py-3 text-gray-600" colSpan={locked ? 5 : 6}>
                   No reorder alerts are waiting. Add a supply below.
                 </td>
               </tr>
@@ -320,7 +314,6 @@ export function OrderForm({
                     </div>
                   </td>
                   <td className="py-2 pr-3">{line.qtyInStore}</td>
-                  <td className="py-2 pr-3">{line.reorderLevel}</td>
                   <td className="py-2 pr-3">{line.fromAlert ? line.suggestedQty : '—'}</td>
                   <td className="py-2 pr-3">
                     <input
@@ -334,18 +327,6 @@ export function OrderForm({
                       onChange={(event) => updateLine(line.beverageId, { quantity: event.target.value })}
                     />
                     {changed && <div className="text-xs text-amber-700">Changed from the alert</div>}
-                  </td>
-                  <td className="py-2 pr-3">
-                    <input
-                      aria-label={`Unit price for ${line.name}`}
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      className="w-28 rounded border p-1 disabled:bg-gray-100"
-                      value={line.unitPrice}
-                      disabled={locked}
-                      onChange={(event) => updateLine(line.beverageId, { unitPrice: event.target.value })}
-                    />
                   </td>
                   <td className="py-2 pr-3">{money(lineTotal)}</td>
                   {!locked && (

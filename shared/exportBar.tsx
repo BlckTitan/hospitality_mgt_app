@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { useQuery } from 'convex/react';
 import { toast } from 'sonner';
+import { api } from '../convex/_generated/api';
 import { cn } from '../lib/utils';
 import {
   downloadExcel,
@@ -11,8 +13,35 @@ import {
   textFromNode,
   type ExportColumn,
   type ExportDocument,
+  type ReportMetric,
 } from '../lib/tableExport';
 import type { TableColumn } from './table';
+
+export function usePropertyLabel(propertyId?: string) {
+  const listed = useQuery(api.property.listAccessibleProperties, propertyId ? {} : 'skip');
+  return listed?.data?.find((property) => property._id === propertyId)?.name ?? '';
+}
+
+export function ReportMasthead({
+  propertyName,
+  title,
+  period,
+  context,
+}: {
+  propertyName?: string;
+  title: string;
+  period: string;
+  context?: string;
+}) {
+  return (
+    <header className="mb-4 overflow-hidden rounded-md bg-[#0f2744] px-4 py-3 text-white">
+      <p className="text-[11px] uppercase tracking-[0.08em] text-slate-300">{propertyName || 'Property report'}</p>
+      <h2 className="mt-1 text-lg font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-slate-100">Period: {period}</p>
+      {context ? <p className="mt-1 text-xs text-slate-300">{context}</p> : null}
+    </header>
+  );
+}
 
 const ACTIONS = ['PDF', 'Excel', 'Print'] as const;
 type ExportAction = (typeof ACTIONS)[number];
@@ -58,6 +87,11 @@ export function ExportBar<T>({
   rows,
   resolveRows,
   subtitle,
+  propertyId,
+  propertyName,
+  period,
+  context,
+  metrics,
   disabled = false,
   className,
 }: {
@@ -70,10 +104,16 @@ export function ExportBar<T>({
     | { rows: T[]; truncated?: boolean }
     | Promise<T[] | { rows: T[]; truncated?: boolean }>;
   subtitle?: string;
+  propertyId?: string;
+  propertyName?: string;
+  period?: string;
+  context?: string;
+  metrics?: ReportMetric[];
   disabled?: boolean;
   className?: string;
 }) {
   const [busy, setBusy] = useState<ExportAction | null>(null);
+  const lookedUpProperty = usePropertyLabel(propertyName ? undefined : propertyId);
   const idleDisabled = disabled || columns.length === 0 || (rows !== undefined && rows.length === 0 && !resolveRows);
 
   const run = async (action: ExportAction) => {
@@ -93,6 +133,10 @@ export function ExportBar<T>({
         columns,
         rows: exportRows,
         subtitle,
+        propertyName: propertyName || lookedUpProperty || undefined,
+        period,
+        context,
+        metrics,
       };
       if (action === 'PDF') await downloadPdf(document);
       else if (action === 'Excel') await downloadExcel(document);

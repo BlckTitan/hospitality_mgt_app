@@ -12,9 +12,10 @@ import {
   PunctualitySummaryCards,
   punctualityDateRange,
 } from './punctualityReport';
-import { ExportBar } from '../../../../../shared/exportBar';
+import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../../shared/exportBar';
 
 export default function Punctuality({ propertyId }: { propertyId: string }) {
+  const propertyName = usePropertyLabel(propertyId);
   const [period, setPeriod] = useState<PunctualityPeriod>('month');
   const [department, setDepartment] = useState('');
   const range = useMemo(() => punctualityDateRange(period), [period]);
@@ -49,6 +50,12 @@ export default function Punctuality({ propertyId }: { propertyId: string }) {
 
   return (
     <div>
+      <ReportMasthead
+        propertyName={propertyName}
+        title="Punctuality report"
+        period={`${range.fromDate} to ${range.toDate}`}
+        context={department ? `Department: ${DEPARTMENT_LABELS[department as keyof typeof DEPARTMENT_LABELS] ?? department}` : 'All departments'}
+      />
       <PunctualityPeriodToggle period={period} onChange={setPeriod} />
       <label className="block text-sm mb-3">
         Department
@@ -75,7 +82,15 @@ export default function Punctuality({ propertyId }: { propertyId: string }) {
           <div className="flex justify-end py-2">
             <ExportBar
               title="Punctuality"
-              subtitle={`${range.fromDate} to ${range.toDate}`}
+              propertyName={propertyName}
+              period={`${range.fromDate} to ${range.toDate}`}
+              context={department ? `Department: ${DEPARTMENT_LABELS[department as keyof typeof DEPARTMENT_LABELS] ?? department}` : 'All departments'}
+              metrics={[
+                { label: 'Days worked', value: String(teamSummary.daysWorked), amount: teamSummary.daysWorked, tone: 'slate' },
+                { label: 'On time', value: String(teamSummary.daysOnTime), amount: teamSummary.daysOnTime, tone: 'green' },
+                { label: 'Late', value: String(teamSummary.daysLate), amount: teamSummary.daysLate, tone: 'amber' },
+                { label: 'On-time %', value: teamSummary.onTimePercent == null ? '—' : `${teamSummary.onTimePercent}%`, tone: 'blue' },
+              ]}
               rows={response.data}
               columns={[
                 { label: 'Staff', value: (row) => row.staffName },
