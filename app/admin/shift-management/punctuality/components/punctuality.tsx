@@ -12,7 +12,7 @@ import {
   PunctualitySummaryCards,
   punctualityDateRange,
 } from './punctualityReport';
-import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../../shared/exportBar';
+import { ExportBar, usePropertyLabel } from '../../../../../shared/exportBar';
 
 export default function Punctuality({ propertyId }: { propertyId: string }) {
   const propertyName = usePropertyLabel(propertyId);
@@ -50,12 +50,6 @@ export default function Punctuality({ propertyId }: { propertyId: string }) {
 
   return (
     <div>
-      <ReportMasthead
-        propertyName={propertyName}
-        title="Punctuality report"
-        period={`${range.fromDate} to ${range.toDate}`}
-        context={department ? `Department: ${DEPARTMENT_LABELS[department as keyof typeof DEPARTMENT_LABELS] ?? department}` : 'All departments'}
-      />
       <PunctualityPeriodToggle period={period} onChange={setPeriod} />
       <label className="block text-sm mb-3">
         Department

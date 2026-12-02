@@ -258,6 +258,21 @@ function barShare(amount: number, max: number) {
   return Math.max(0.04, Math.min(1, Math.abs(amount) / max));
 }
 
+const EXCEL_BAR_SLOTS = 16;
+const EXCEL_TRACK = 10;
+
+function excelBarCells(bar: BuiltChartBar | undefined, max: number) {
+  if (!bar || max <= 0) {
+    return Array.from({ length: EXCEL_BAR_SLOTS }, () => ({ value: '' as ExportCell }));
+  }
+  const filled = Math.max(1, Math.round(barShare(bar.amount, max) * EXCEL_BAR_SLOTS));
+  const toneStyle = EXCEL_TONE[bar.tone];
+  return Array.from({ length: EXCEL_BAR_SLOTS }, (_, index) => ({
+    value: '' as ExportCell,
+    style: index < filled ? toneStyle : EXCEL_TRACK,
+  }));
+}
+
 export async function collectQueryPages<T>(
   load: (cursor: string | undefined) => Promise<{
     page?: T[] | null;
@@ -403,7 +418,7 @@ const EXCEL_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
 <font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
 </fonts>
-<fills count="9">
+<fills count="10">
 <fill><patternFill patternType="none"/></fill>
 <fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FF0F2744"/></patternFill></fill>
@@ -413,10 +428,11 @@ const EXCEL_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <fill><patternFill patternType="solid"><fgColor rgb="FF1E40AF"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FF0F766E"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FF334155"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFE5E7EB"/></patternFill></fill>
 </fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="10">
+<cellXfs count="11">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
@@ -427,6 +443,7 @@ const EXCEL_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="1" fillId="7" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
 <xf numFmtId="0" fontId="1" fillId="8" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="0" fillId="9" borderId="0" xfId="0" applyFill="1"/>
 </cellXfs>
 </styleSheet>`;
 
@@ -435,7 +452,7 @@ export async function downloadExcel<T>(document: ExportDocument<T>) {
   const width = Math.max(
     4,
     ...report.sections.map((section) => section.headers.length),
-    report.chart.length > 0 ? 3 : 0,
+    report.chart.length > 0 ? 2 + EXCEL_BAR_SLOTS : 0,
   );
   const lines: { cells: { value: ExportCell; style?: number }[]; merge: boolean }[] = [
     { merge: true, cells: [{ value: report.propertyName || 'Property report', style: 1 }] },
@@ -456,35 +473,46 @@ export async function downloadExcel<T>(document: ExportDocument<T>) {
   if (report.metrics.length > 0) {
     lines.push({ merge: false, cells: [] });
     lines.push({ merge: true, cells: [{ value: 'Key figures', style: 8 }] });
+    const chartHeader = report.chart.length > 0
+      ? [{ value: 'Chart' as ExportCell, style: 9 }, ...Array.from({ length: EXCEL_BAR_SLOTS - 1 }, () => ({ value: '' as ExportCell, style: 9 }))]
+      : [];
     lines.push({
       merge: false,
       cells: [
         { value: 'Figure', style: 9 },
         { value: 'Value', style: 9 },
-        { value: 'Comparison', style: 9 },
+        ...chartHeader,
       ],
     });
     const max = Math.max(...report.chart.map((bar) => Math.abs(bar.amount)), 0);
     for (const metric of report.metrics) {
       const bar = report.chart.find((item) => item.label === metric.label && item.value === metric.value);
-      const blocks = bar && max > 0 ? '█'.repeat(Math.max(1, Math.round(barShare(bar.amount, max) * 16))) : '';
       lines.push({
         merge: false,
-        cells: [{ value: metric.label }, { value: metric.value }, { value: blocks }],
+        cells: [
+          { value: metric.label },
+          { value: metric.value },
+          ...(report.chart.length > 0 ? excelBarCells(bar, max) : []),
+        ],
       });
     }
   } else if (report.chart.length > 0) {
     lines.push({ merge: false, cells: [] });
     lines.push({ merge: true, cells: [{ value: 'Key figures', style: 8 }] });
+    lines.push({
+      merge: false,
+      cells: [
+        { value: 'Figure', style: 9 },
+        { value: 'Value', style: 9 },
+        { value: 'Chart', style: 9 },
+        ...Array.from({ length: EXCEL_BAR_SLOTS - 1 }, () => ({ value: '' as ExportCell, style: 9 })),
+      ],
+    });
     const max = Math.max(...report.chart.map((bar) => Math.abs(bar.amount)));
     for (const bar of report.chart) {
       lines.push({
         merge: false,
-        cells: [
-          { value: bar.label },
-          { value: bar.value },
-          { value: '█'.repeat(Math.max(1, Math.round(barShare(bar.amount, max) * 16))) },
-        ],
+        cells: [{ value: bar.label }, { value: bar.value }, ...excelBarCells(bar, max)],
       });
     }
   }
@@ -687,23 +715,26 @@ export async function downloadPdf<T>(document: ExportDocument<T>) {
   }
 
   if (report.chart.length > 0) {
-    ensureSpace(18);
-    textLine('Key figures', margin, cursor - 12, 11, pdfRgb(REPORT_COLOR.navy.pdf));
-    cursor -= 18;
+    const rowHeight = 18;
+    const chartHeight = 28 + report.chart.length * rowHeight;
+    ensureSpace(Math.min(chartHeight, 120));
+    textLine('Key figures', margin, cursor - 14, 12, pdfRgb(REPORT_COLOR.navy.pdf));
+    cursor -= 22;
     const max = Math.max(...report.chart.map((bar) => Math.abs(bar.amount)));
+    const labelWidth = 120;
+    const valueWidth = 90;
+    const barMax = usable - labelWidth - valueWidth;
     report.chart.forEach((bar) => {
-      ensureSpace(16);
-      const y = cursor - 12;
-      textLine(bar.label, margin, y, 8, '0.15 0.18 0.22');
-      const barX = margin + 130;
-      const barMax = usable - 230;
-      const barWidth = Math.max(4, barShare(bar.amount, max) * barMax);
-      commands.push(`0.9 0.91 0.93 rg ${barX} ${y - 2} ${barMax} 8 re f`);
-      commands.push(`${pdfRgb(REPORT_COLOR[bar.tone].pdf)} rg ${barX} ${y - 2} ${barWidth} 8 re f`);
-      textLine(bar.value, barX + barMax + 6, y, 8, '0.15 0.18 0.22');
-      cursor -= 16;
+      ensureSpace(rowHeight);
+      const y = cursor - 14;
+      commands.push(`0.93 0.94 0.96 rg ${margin + labelWidth} ${y - 1} ${barMax} 12 re f`);
+      const barWidth = Math.max(6, barShare(bar.amount, max) * barMax);
+      commands.push(`${pdfRgb(REPORT_COLOR[bar.tone].pdf)} rg ${margin + labelWidth} ${y - 1} ${barWidth} 12 re f`);
+      textLine(bar.label, margin, y + 1, 8, '0.15 0.18 0.22');
+      textLine(bar.value, margin + labelWidth + barMax + 6, y + 1, 8, '0.15 0.18 0.22');
+      cursor -= rowHeight;
     });
-    cursor -= 6;
+    cursor -= 8;
   }
 
   const severalSections = report.sections.length > 1;
@@ -835,13 +866,13 @@ export function printDocument<T>(document: ExportDocument<T>) {
     .metric { min-width: 140px; flex: 1; padding: 8px 10px; }
     .metric span { display: block; font-size: 11px; }
     .metric strong { display: block; font-size: 16px; margin-top: 2px; }
-    .chart { margin: 0 0 16px; }
-    .chart h2 { background: transparent; color: #0f2744; padding: 0; margin: 0 0 8px; }
-    .bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 11px; }
+    .chart { margin: 0 0 16px; border: 1px solid #d4d4d8; padding: 12px 14px; }
+    .chart h2 { background: transparent; color: #0f2744; padding: 0; margin: 0 0 10px; font-size: 14px; }
+    .bar-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
     .bar-label { width: 140px; }
-    .bar-track { flex: 1; background: #e5e7eb; height: 10px; }
-    .bar-fill { display: block; height: 10px; }
-    .bar-value { width: 110px; text-align: right; }
+    .bar-track { flex: 1; background: #e5e7eb; height: 16px; }
+    .bar-fill { display: block; height: 16px; }
+    .bar-value { width: 120px; text-align: right; font-weight: 600; }
     table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
     th, td { border: 1px solid #d4d4d8; padding: 6px 8px; font-size: 11px; text-align: left; vertical-align: top; }
     th { color: #fff; }

@@ -23,8 +23,8 @@ import { usePermissions } from '../../../../hooks/usePermissions';
 import { isWaiterView } from '../../../../lib/staff-scope';
 import { GuideTopic, openPageGuide } from '../../../../shared/pageGuide';
 import { BAR_HUB_GUIDE_ID } from './barManagementPageGuide';
-import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../shared/exportBar';
-import type { ExportColumn } from '../../../../lib/tableExport';
+import { ExportBar, usePropertyLabel } from '../../../../shared/exportBar';
+import type { ExportColumn, ReportMetric } from '../../../../lib/tableExport';
 
 // Register Chart.js components
 ChartJS.register(
@@ -435,14 +435,6 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
   const salesPeriod = viewDate
     ? periodCaption(periodType, viewDate, salesReady ? salesByBarData.periodKey : '')
     : 'Loading period';
-  const reportHeading = (
-    <ReportMasthead
-      propertyName={propertyName}
-      title="Sales report"
-      period={salesPeriod}
-      context={tab}
-    />
-  );
   const dateControl = (
     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
@@ -499,7 +491,6 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
   if (salesLoading) {
     return (
       <div className="w-full">
-        {reportHeading}
         {dateControl}
         <div className="w-full p-4 text-center">
           <p>Loading sales summary data...</p>
@@ -510,7 +501,6 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
 
   return (
     <div className="w-full">
-      {reportHeading}
       {dateControl}
       <div className="mb-6">
         <div className="flex gap-1 overflow-x-auto border-b" role="tablist" aria-label="Performance metrics">
@@ -863,6 +853,7 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
           propertyName={propertyName}
           period={salesPeriod}
           context={tab}
+          metrics={chartExport.metrics}
           columns={chartExport.columns}
           rows={chartExport.rows}
         />
@@ -1054,6 +1045,26 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
 
 type SalesRow = Record<string, string | number>;
 
+function figureMetrics(
+  points: Array<{ label: string; amount: number }>,
+  formatCurrency: (value: number) => string,
+  tone: ReportMetric['tone'],
+  keepOrder = false,
+): ReportMetric[] {
+  const ranked = points.filter((point) => point.amount !== 0);
+  const shown = ranked.length <= 8
+    ? ranked
+    : keepOrder
+      ? ranked.slice(-8)
+      : [...ranked].sort((left, right) => Math.abs(right.amount) - Math.abs(left.amount)).slice(0, 8);
+  return shown.map((point) => ({
+    label: point.label,
+    value: formatCurrency(point.amount),
+    amount: point.amount,
+    tone,
+  }));
+}
+
 function salesChartExport(input: {
   tab: (typeof CHART_TABS)[number];
   showGrossProfit: boolean;
@@ -1065,7 +1076,7 @@ function salesChartExport(input: {
   yoy: { thisYear: number | string; lastYear: number | string; monthly: Array<{ label: string; currentRevenue: number; previousRevenue: number }> } | null;
   topSkus: Array<{ name: string; qty: number; revenue: number }>;
   bottomSkus: Array<{ name: string; qty: number; revenue: number }>;
-}): { title: string; filename: string; columns: ExportColumn<SalesRow>[]; rows: SalesRow[] } {
+}): { title: string; filename: string; columns: ExportColumn<SalesRow>[]; rows: SalesRow[]; metrics: ReportMetric[] } {
   const money = input.formatCurrency;
   if (input.tab === 'Top Performers') {
     return {
@@ -1083,6 +1094,11 @@ function salesChartExport(input: {
         revenue: money(row.totalRevenue),
         cost: money(row.totalCogs ?? 0),
       })),
+      metrics: figureMetrics(
+        input.users.map((row) => ({ label: row.user?.name || 'Unknown', amount: row.totalRevenue })),
+        money,
+        'blue',
+      ),
     };
   }
   if (input.tab === 'Revenue Trend') {
@@ -1100,6 +1116,12 @@ function salesChartExport(input: {
           current: money(row.currentRevenue),
           previous: money(row.previousRevenue),
         })),
+        metrics: figureMetrics(
+          input.yoy.monthly.map((row) => ({ label: row.label, amount: row.currentRevenue })),
+          money,
+          'green',
+          true,
+        ),
       };
     }
     return {
@@ -1117,6 +1139,12 @@ function salesChartExport(input: {
         revenue: money(row.totalRevenue),
         cost: money(row.totalCogs ?? 0),
       })),
+      metrics: figureMetrics(
+        input.trend.map((row) => ({ label: row.periodKey, amount: row.totalRevenue })),
+        money,
+        'green',
+        true,
+      ),
     };
   }
   if (input.tab === 'Sales by Category') {
@@ -1135,6 +1163,11 @@ function salesChartExport(input: {
       rows: [...totals.entries()]
         .sort((a, b) => b[1] - a[1])
         .map(([category, revenue]) => ({ category, revenue: money(revenue) })),
+      metrics: figureMetrics(
+        [...totals.entries()].map(([category, revenue]) => ({ label: category, amount: revenue })),
+        money,
+        'teal',
+      ),
     };
   }
   if (input.tab === 'Beverage Sales') {
@@ -1157,6 +1190,11 @@ function salesChartExport(input: {
         revenue: money(row.totalRevenue),
         cost: money(row.totalCogs ?? 0),
       })),
+      metrics: figureMetrics(
+        input.beverages.map((row) => ({ label: row.beverage?.name || 'Unknown', amount: row.totalRevenue })),
+        money,
+        'blue',
+      ),
     };
   }
   if (input.tab === 'SKU Performance') {
@@ -1173,6 +1211,11 @@ function salesChartExport(input: {
         ...input.topSkus.map((row) => ({ list: 'Top', sku: row.name, quantity: row.qty, revenue: money(row.revenue) })),
         ...input.bottomSkus.map((row) => ({ list: 'Slowest', sku: row.name, quantity: row.qty, revenue: money(row.revenue) })),
       ],
+      metrics: figureMetrics(
+        input.topSkus.map((row) => ({ label: row.name, amount: row.revenue })),
+        money,
+        'green',
+      ),
     };
   }
   return {
@@ -1194,6 +1237,11 @@ function salesChartExport(input: {
       waste: row.totalWasteQty ?? 0,
       comps: row.totalCompQty ?? 0,
     })),
+    metrics: figureMetrics(
+      input.bars.map((row) => ({ label: row.bar?.name || 'Unknown bar', amount: row.totalRevenue })),
+      money,
+      'blue',
+    ),
   };
 }
 

@@ -16,7 +16,7 @@ import { Bar, Line } from 'react-chartjs-2';
 import { api } from '../../../../convex/_generated/api';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { formatPropertyMoney } from '../../inventory-management/components/money';
-import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../shared/exportBar';
+import { ExportBar, usePropertyLabel } from '../../../../shared/exportBar';
 import type { ReportMetric } from '../../../../lib/tableExport';
 import type { ExportColumn } from '../../../../lib/tableExport';
 import { usePermissions } from '../../../../hooks/usePermissions';
@@ -251,15 +251,8 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
 
   return (
     <section className="mb-8 rounded border">
-      <div className="p-3 pb-0">
-        <ReportMasthead
-          propertyName={propertyName}
-          title="Lodging report"
-          period={data.capped ? `${data.periodLabel} · through today` : data.periodLabel}
-          context={`Compared with ${data.priorPeriodLabel} · ${data.timeZone}`}
-        />
-      </div>
-      <div className="flex flex-col gap-3 border-b px-3 pb-3 sm:flex-row sm:items-center sm:justify-end">
+      <div className="flex flex-col gap-3 border-b px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-base font-semibold text-slate-900">Lodging</h2>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-sm text-slate-700">
             <span className="sr-only">Date</span>
@@ -298,19 +291,17 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
         )}
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Lodging revenue" value={money(data.totals.lodgingRevenue)} note={formatYoy(data.totals.revenueYoy)} tone="border-l-green-700" />
-          <Stat label="Collected" value={money(data.totals.collected)} note={formatYoy(data.totals.collectedYoy)} tone="border-l-blue-700" />
+          <Stat label="Lodging revenue" value={money(data.totals.lodgingRevenue)} note={formatYoy(data.totals.revenueYoy)} />
+          <Stat label="Collected" value={money(data.totals.collected)} note={formatYoy(data.totals.collectedYoy)} />
           <Stat
             label="Occupancy"
             value={formatPct(data.totals.occupancyRate)}
             note={formatPoints(data.totals.occupancyYoyPoints)}
-            tone="border-l-[#0f2744]"
           />
           <Stat
             label="ADR"
             value={money(data.totals.adr)}
             note={`${data.totals.soldNights} sold nights · RevPAR ${money(data.totals.revpar)}`}
-            tone="border-l-teal-700"
           />
         </div>
         <p className="text-xs text-slate-500">
@@ -366,9 +357,9 @@ type SummaryData = Extract<
   { success: true }
 >['data'];
 
-function Stat({ label, value, note, tone }: { label: string; value: string; note: string; tone: string }) {
+function Stat({ label, value, note }: { label: string; value: string; note: string }) {
   return (
-    <div className={`rounded border border-l-4 p-3 ${tone}`}>
+    <div className="rounded border p-3">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="text-lg font-semibold text-slate-900">{value}</p>
       <p className="text-xs text-slate-600 mt-1">{note}</p>

@@ -10,7 +10,7 @@ import { api } from '../../../../convex/_generated/api';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { usePermissions } from '../../../../hooks/usePermissions';
 import { formatPropertyMoney, usePropertyCurrency } from './money';
-import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../shared/exportBar';
+import { ExportBar, usePropertyLabel } from '../../../../shared/exportBar';
 import type { ReportMetric } from '../../../../lib/tableExport';
 
 const TABS = ['Low stock', 'Open purchase orders', 'Incoming goods', 'Overdue tasks', 'Shortages'] as const;
@@ -91,12 +91,6 @@ export function InventoryOverview({ propertyId }: { propertyId: Id<'properties'>
         </div>
       </div>
 
-      <ReportMasthead
-        propertyName={propertyName}
-        title="Inventory report"
-        period="Current position"
-        context={tab}
-      />
       <div className="flex flex-wrap gap-2 mb-4">
         {TABS.map((item) => (
           <Button

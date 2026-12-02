@@ -16,31 +16,16 @@ import {
   type ReportMetric,
 } from '../lib/tableExport';
 import type { TableColumn } from './table';
+import { usePermissions } from '../hooks/usePermissions';
+
+export function useCanExportReports() {
+  const { hasGranularPermission, isLoading } = usePermissions();
+  return !isLoading && hasGranularPermission('reports.export');
+}
 
 export function usePropertyLabel(propertyId?: string) {
   const listed = useQuery(api.property.listAccessibleProperties, propertyId ? {} : 'skip');
   return listed?.data?.find((property) => property._id === propertyId)?.name ?? '';
-}
-
-export function ReportMasthead({
-  propertyName,
-  title,
-  period,
-  context,
-}: {
-  propertyName?: string;
-  title: string;
-  period: string;
-  context?: string;
-}) {
-  return (
-    <header className="mb-4 overflow-hidden rounded-md bg-[#0f2744] px-4 py-3 text-white">
-      <p className="text-[11px] uppercase tracking-[0.08em] text-slate-300">{propertyName || 'Property report'}</p>
-      <h2 className="mt-1 text-lg font-semibold">{title}</h2>
-      <p className="mt-1 text-sm text-slate-100">Period: {period}</p>
-      {context ? <p className="mt-1 text-xs text-slate-300">{context}</p> : null}
-    </header>
-  );
 }
 
 const ACTIONS = ['PDF', 'Excel', 'Print'] as const;
@@ -114,10 +99,11 @@ export function ExportBar<T>({
 }) {
   const [busy, setBusy] = useState<ExportAction | null>(null);
   const lookedUpProperty = usePropertyLabel(propertyName ? undefined : propertyId);
+  const canExport = useCanExportReports();
   const idleDisabled = disabled || columns.length === 0 || (rows !== undefined && rows.length === 0 && !resolveRows);
 
   const run = async (action: ExportAction) => {
-    if (busy) return;
+    if (busy || !canExport) return;
     setBusy(action);
     try {
       const resolved = resolveRows ? await resolveRows() : (rows ?? []);
@@ -149,6 +135,8 @@ export function ExportBar<T>({
       setBusy(null);
     }
   };
+
+  if (!canExport) return null;
 
   return (
     <div

@@ -4,7 +4,7 @@ import { Dispatch, ReactNode, SetStateAction, useEffect, useMemo, useRef, useSta
 import { api } from '../convex/_generated/api';
 import { Id } from '../convex/_generated/dataModel';
 import { collectQueryPages } from '../lib/tableExport';
-import { ExportBar, exportColumnsFromTable } from './exportBar';
+import { ExportBar, exportColumnsFromTable, useCanExportReports } from './exportBar';
 import TableComponent, { TableColumn } from './table';
 import Spinner from './spinner';
 import Pagination from './ui-pagination';
@@ -135,6 +135,7 @@ export default function PaginationComponent({
   reservationStatus?: 'pending' | 'confirmed' | 'checked-in' | 'checked-out' | 'cancelled';
 }) {
   const convex = useConvex();
+  const canExport = useCanExportReports();
   const limit = 10;
   const listMemory = useRememberedList(
     `${collectionName}:${propertyId ?? ''}:${filterKey}`,
@@ -276,7 +277,7 @@ export default function PaginationComponent({
 
   return (
     <>
-      {showExport && (
+      {showExport && canExport && (
         <div className="flex justify-end py-2">
           <ExportBar
             title={reportTitle}

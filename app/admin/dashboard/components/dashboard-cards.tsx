@@ -24,7 +24,7 @@ import { usePermissions } from '../../../../hooks/usePermissions';
 import { isWaiterView } from '../../../../lib/staff-scope';
 import { intervalLabel, reminderPhrase } from '../../maintenance/components/maintenanceScheduleFields';
 import { GuideTopic } from '../../../../shared/pageGuide';
-import { ExportBar, ReportMasthead, usePropertyLabel } from '../../../../shared/exportBar';
+import { ExportBar, usePropertyLabel } from '../../../../shared/exportBar';
 import type { ReportMetric } from '../../../../lib/tableExport';
 import { DASHBOARD_GUIDE_ID } from './dashboardPageGuide';
 
@@ -168,12 +168,6 @@ export function FinancialReportCard({
 
   return (
     <section className="border p-4">
-      <ReportMasthead
-        propertyName={propertyName}
-        title="Financial report"
-        period={label}
-        context="Profit and loss, occupancy, and rate"
-      />
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex flex-wrap items-center gap-2">
         {CASH_PERIOD_KINDS.map((periodKind) => (
@@ -276,55 +270,55 @@ export function FinancialReportCard({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-sm">
         <div>
-          <h4 className="mb-2 rounded bg-green-800 px-2 py-1 font-semibold text-white">Revenue</h4>
+          <h4 className="mb-2 font-semibold">Revenue</h4>
           <table className="w-full border">
             <tbody>
               <tr className="border-t">
                 <td className="p-2">Rooms</td>
-                <td className="p-2 text-right text-green-600">{money(data.roomRevenue)}</td>
+                <td className="p-2 text-right">{money(data.roomRevenue)}</td>
               </tr>
               {'shortStayRevenue' in data && (
                 <tr className="border-t">
                   <td className="p-2">Short stays</td>
-                  <td className="p-2 text-right text-green-600">{money(data.shortStayRevenue)}</td>
+                  <td className="p-2 text-right">{money(data.shortStayRevenue)}</td>
                 </tr>
               )}
               <tr className="border-t">
                 <td className="p-2">Beverages</td>
-                <td className="p-2 text-right text-green-600">{money(data.fnbRevenue)}</td>
+                <td className="p-2 text-right">{money(data.fnbRevenue)}</td>
               </tr>
               {'restaurantRevenue' in data && data.restaurantRevenue !== undefined && (
                 <tr className="border-t">
                   <td className="p-2">Restaurant</td>
-                  <td className="p-2 text-right text-green-600">{money(data.restaurantRevenue)}</td>
+                  <td className="p-2 text-right">{money(data.restaurantRevenue)}</td>
                 </tr>
               )}
               <tr className="border-t font-semibold">
                 <td className="p-2">Total revenue</td>
-                <td className="p-2 text-right text-green-600">{money(data.totalRevenue)}</td>
+                <td className="p-2 text-right">{money(data.totalRevenue)}</td>
               </tr>
             </tbody>
           </table>
         </div>
         <div>
-          <h4 className="mb-2 rounded bg-red-800 px-2 py-1 font-semibold text-white">Expenses</h4>
+          <h4 className="mb-2 font-semibold">Expenses</h4>
           <table className="w-full border">
             <tbody>
               {EXPENSE_CATEGORY_OPTIONS.map((item) => (
                 <tr key={item.value} className="border-t">
                   <td className="p-2">{item.label}</td>
-                  <td className="p-2 text-right text-red-600">{money(data.expenses[item.value])}</td>
+                  <td className="p-2 text-right">{money(data.expenses[item.value])}</td>
                 </tr>
               ))}
               {(data.customExpenses ?? []).map((item) => (
                 <tr key={item.name} className="border-t">
                   <td className="p-2">{item.name}</td>
-                  <td className="p-2 text-right text-red-600">{money(item.amount)}</td>
+                  <td className="p-2 text-right">{money(item.amount)}</td>
                 </tr>
               ))}
               <tr className="border-t font-semibold">
                 <td className="p-2">Total expenses</td>
-                <td className="p-2 text-right text-red-600">{money(data.totalExpenses)}</td>
+                <td className="p-2 text-right">{money(data.totalExpenses)}</td>
               </tr>
               <tr className="border-t font-semibold">
                 <td className="p-2">Gross operating profit</td>
