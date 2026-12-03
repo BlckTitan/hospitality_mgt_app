@@ -71,6 +71,19 @@ const TASK_FULL_ROLES = new Set([
   "Operations Manager",
 ]);
 
+/** Hours and time off for direct reports. Payroll Limited must not open runs or pay. */
+const SHIFT_LEAD_ROLES = new Set(["Assistant Manager", "Supervisor"]);
+
+const SHIFT_LEAD_PAYROLL_REVOKE = [
+  "payroll.employee.read",
+  "payroll.employee.create",
+  "payroll.employee.update",
+  "payroll.run.read",
+  "payroll.run.create",
+  "payroll.run.calculate",
+  "payroll.payslip.read",
+] as const;
+
 function grant(keys: readonly string[], permissions: Record<string, boolean>) {
   for (const key of keys) {
     permissions[key] = true;
@@ -296,6 +309,15 @@ export function buildRolePermissions(roleName: string): Record<string, boolean> 
   // open the staff directory and department shifts.
   if (roleName === "Receptionist") {
     permissions["payroll.timesheet.create"] = true;
+  }
+
+  if (SHIFT_LEAD_ROLES.has(roleName)) {
+    revoke(SHIFT_LEAD_PAYROLL_REVOKE, permissions);
+  }
+
+  // Hotel profit is not implied by reports.read. Supervisor keeps the operational dashboard.
+  if (permissions["reports.read"] && roleName !== "Supervisor") {
+    permissions["reports.financial.read"] = true;
   }
 
   return permissions;

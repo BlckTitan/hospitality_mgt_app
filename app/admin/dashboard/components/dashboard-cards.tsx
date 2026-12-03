@@ -301,24 +301,24 @@ export function FinancialReportCard({
           </table>
         </div>
         <div>
-          <h4 className="mb-2 font-semibold">Expenses</h4>
+          <h4 className="mb-2 font-semibold text-red-600">Expenses</h4>
           <table className="w-full border">
             <tbody>
               {EXPENSE_CATEGORY_OPTIONS.map((item) => (
                 <tr key={item.value} className="border-t">
-                  <td className="p-2">{item.label}</td>
-                  <td className="p-2 text-right">{money(data.expenses[item.value])}</td>
+                  <td className="p-2 text-red-600">{item.label}</td>
+                  <td className="p-2 text-right text-red-600">{money(data.expenses[item.value])}</td>
                 </tr>
               ))}
               {(data.customExpenses ?? []).map((item) => (
                 <tr key={item.name} className="border-t">
-                  <td className="p-2">{item.name}</td>
-                  <td className="p-2 text-right">{money(item.amount)}</td>
+                  <td className="p-2 text-red-600">{item.name}</td>
+                  <td className="p-2 text-right text-red-600">{money(item.amount)}</td>
                 </tr>
               ))}
               <tr className="border-t font-semibold">
-                <td className="p-2">Total expenses</td>
-                <td className="p-2 text-right">{money(data.totalExpenses)}</td>
+                <td className="p-2 text-red-600">Total expenses</td>
+                <td className="p-2 text-right text-red-600">{money(data.totalExpenses)}</td>
               </tr>
               <tr className="border-t font-semibold">
                 <td className="p-2">Gross operating profit</td>

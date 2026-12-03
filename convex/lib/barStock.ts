@@ -251,7 +251,12 @@ export async function priorStockHandoverBlock(
     beforeDate: string;
     actorUserId?: Id<"users">;
     allowOwner?: boolean;
-    action: "starting this shift" | "selling" | "opening today's stock" | "issuing more stock";
+    action:
+      | "starting this shift"
+      | "selling"
+      | "opening today's stock"
+      | "issuing more stock"
+      | "recording a missed day";
   },
 ): Promise<string | null> {
   const open = await openPriorBarBooks(ctx, args);

@@ -35,7 +35,7 @@ Do **not** special-case `canAccessPath` to open `/admin/dashboard` to every role
 ## Page permission vs tab permissions
 
 - **Page:** `reports.read` only. Visiting `/admin/dashboard` without it goes to `/unauthorized`.
-- **P&L / RevPAR tab:** always listed for anyone who can open the page. Query `getFinancialReport` also requires `reports.read`.
+- **P&L / RevPAR tab:** listed when the user has `reports.financial.read`. Query `getFinancialReport` requires that key. It is not aliased to `reports.read`. Supervisor has `reports.read` and does not have `reports.financial.read`, so the page opens on the first operational tab they can see.
 - **Other tabs:** each module’s own read key. Hide the tab and do not run the Convex query when the key is missing so a missing permission never throws.
 
 A custom role can have `reports.read` without `properties.read`. The page must not call `getAllProperties` (that query requires `properties.read`).
@@ -61,11 +61,11 @@ All numbers are for the **selected property**, not the signed-in user.
 
 ## Tabs
 
-Summaries are tabs (inventory-hub button style). Default tab is **P&L / RevPAR**. Only permitted tabs are listed; the active tab’s query runs. Operational panels use the existing hub visual style (borders, KPI tiles, short lists) and link into that hub.
+Summaries are tabs (inventory-hub button style). Default tab is **P&L / RevPAR** when `reports.financial.read` is present, otherwise the first permitted operational tab. Only permitted tabs are listed; the active tab’s query runs. Operational panels use the existing hub visual style (borders, KPI tiles, short lists) and link into that hub.
 
 | Tab | Shown when | Data | Link |
 |---|---|---|---|
-| P&L / RevPAR | `reports.read` (page) | Period P&L + occupancy / ADR / RevPAR / TRevPAR / GOP / GOPPAR | Expenses (ledger) |
+| P&L / RevPAR | `reports.financial.read` | Period P&L + occupancy / ADR / RevPAR / TRevPAR / GOP / GOPPAR | Expenses (ledger) |
 | Rooms | `rooms.read` or `reservations.read` | Occupancy counts; today’s arrivals / departures / in-house | Rooms / Reservations |
 | Housekeeping | `housekeeping.task.read` | Open / overdue / unassigned counts; up to 5 overdue titles | Housekeeping board |
 | Inventory | `inventory.read` | Active items, stock value, low stock, open POs | Inventory hub |
@@ -86,7 +86,7 @@ Money: format with the selected property’s `currency` (same pattern as invento
 
 ## P&L / RevPAR
 
-`getFinancialReport` in `convex/dashboard.ts`. `reports.read`. Args: `propertyId`, `start`, `end` (cash-period bounds; `end` exclusive).
+`getFinancialReport` in `convex/dashboard.ts`. `reports.financial.read`. Args: `propertyId`, `start`, `end` (cash-period bounds; `end` exclusive). `getRevenueExpenditureTrend` and `getSalesByDayOfWeek` use the same key.
 
 **Revenue**
 

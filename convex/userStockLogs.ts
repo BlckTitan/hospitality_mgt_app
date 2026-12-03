@@ -3,8 +3,11 @@ import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { posPouredQtyByBarBeverage } from './posOrders';
 import { AuthContext, hasGranularPermission, requirePermission, scopeAuthContextToProperty, tryRequirePermission } from './lib/rbac';
-import { ReadyBarSalesPerson, ensureSellerShift, resolveBarSalesPerson } from './lib/barSalesPerson';
-import { assertCanOperateBar, assignedBarIdsForUser } from './lib/barAssignment';
+import { NOBODY_ON_ROTATION, ReadyBarSalesPerson, ensureSellerShift, resolveBarSalesPerson } from './lib/barSalesPerson';
+import { assertCanOperateBar, assignedBarIdsForUser, isStaffAssignedToBar } from './lib/barAssignment';
+import { isActiveStatus } from './lib/staffAccess';
+import { listActiveWaitersAndBartenders } from './lib/serviceStaff';
+import { staffForUser } from './lib/shiftHelpers';
 import { DutyPerson, listOnDutyStaffForBarDate, listOnDutyUsersForDate } from './lib/barDuty';
 import {
   computeCogsSnapshot,
@@ -80,6 +83,61 @@ async function claimStockLogSeller(
     });
   }
   return { ...log, userId: seller.userId, shiftId: seller.shiftId, recordedByUserId };
+}
+
+/** A past sheet keeps its waiter when that date has nobody on the roster. */
+async function sellerForLogWrite(
+  ctx: MutationCtx,
+  auth: AuthContext,
+  log: Doc<'userStockLogs'>,
+  salesUserId?: Id<'users'>,
+) {
+  if (!log.barId) return { ok: false as const, message: 'This stock row is not on a bar' };
+  const resolved = await sellerForBarWrite(ctx, auth, {
+    propertyId: log.propertyId,
+    barId: log.barId,
+    logDate: log.logDate,
+    salesUserId,
+    preferUserId: log.userId,
+  });
+  if (!('message' in resolved)) return resolved;
+  if (isStockCorrectionOpen(log)) return resolved;
+  const today = await propertyDateKey(ctx, log.propertyId);
+  if (log.logDate >= today || resolved.message !== NOBODY_ON_ROTATION) return resolved;
+  const staff = await staffForUser(ctx, log.userId);
+  const user = await ctx.db.get(log.userId);
+  if (!staff || !isActiveStatus(staff.employmentStatus) || !user?.isActive) return resolved;
+  return {
+    ok: true as const,
+    seller: await ensureSellerShift(
+      ctx,
+      {
+        userId: log.userId,
+        staffId: staff._id,
+        barId: log.barId,
+        name: user.name?.trim() || 'Staff',
+      },
+      log.propertyId,
+      log.logDate,
+    ),
+  };
+}
+
+/** An open shift for a past catch-up day blocks the next sheet until that day is closed. */
+async function closePastBarShiftWhenSheetIsClosed(
+  ctx: MutationCtx,
+  propertyId: Id<'properties'>,
+  barId: Id<'bars'>,
+  logDate: string,
+) {
+  const today = await propertyDateKey(ctx, propertyId);
+  if (logDate >= today) return;
+  const rows = await ctx.db
+    .query('userStockLogs')
+    .withIndex('by_barId_date', (q) => q.eq('barId', barId).eq('logDate', logDate))
+    .collect();
+  if (selectBarBooks(rows).some((log) => !log.isFinalized)) return;
+  await finalizeOpenBarShifts(ctx, { barId, shiftDate: logDate, now: Date.now() });
 }
 
 function stockReadFailure(error: unknown, data: null): { success: false; data: null; message: string };
@@ -675,13 +733,7 @@ export const updateUserStockLog = mutation({
     if (!existingLog.barId) {
       return { success: false, message: 'This stock row is not on a bar' };
     }
-    const seller = await sellerForBarWrite(ctx, auth, {
-      propertyId: existingLog.propertyId,
-      barId: existingLog.barId,
-      logDate: existingLog.logDate,
-      salesUserId: args.salesUserId,
-      preferUserId: existingLog.userId,
-    });
+    const seller = await sellerForLogWrite(ctx, auth, existingLog, args.salesUserId);
     if (seller.ok === false && !isStockCorrectionOpen(existingLog)) {
       return { success: false, message: seller.message };
     }
@@ -782,6 +834,14 @@ export const deleteUserStockLog = mutation({
         wasteQuantity: 0,
         compQuantity: 0,
       });
+      if (existingLog.barId) {
+        await closePastBarShiftWhenSheetIsClosed(
+          ctx,
+          existingLog.propertyId,
+          existingLog.barId,
+          existingLog.logDate,
+        );
+      }
       return { success: true, message: 'User stock log deleted successfully' };
     } catch (error) {
       console.log(`Failed to delete user stock log: ${error}`);
@@ -828,13 +888,7 @@ export const finalizeUserStockLog = mutation({
       if (!existingLog.barId) {
         return { success: false, message: 'This stock row is not on a bar' };
       }
-      const seller = await sellerForBarWrite(ctx, auth, {
-        propertyId: existingLog.propertyId,
-        barId: existingLog.barId,
-        logDate: existingLog.logDate,
-        salesUserId: args.salesUserId,
-        preferUserId: existingLog.userId,
-      });
+      const seller = await sellerForLogWrite(ctx, auth, existingLog, args.salesUserId);
       if (seller.ok === false && !isStockCorrectionOpen(existingLog)) {
         return { success: false, message: seller.message };
       }
@@ -848,6 +902,12 @@ export const finalizeUserStockLog = mutation({
         return { success: false, message: 'Stock log is already finalized' };
       }
       await refreshSalesSummariesForLog(ctx, finalized);
+      await closePastBarShiftWhenSheetIsClosed(
+        ctx,
+        existingLog.propertyId,
+        existingLog.barId,
+        existingLog.logDate,
+      );
 
       return { success: true, message: 'User stock log finalized successfully' };
     } catch (error) {
@@ -894,13 +954,7 @@ export const finalizeUserStockLogs = mutation({
         }
         const deniedCorrection = correctionDenied(auth, log);
         if (deniedCorrection) return { success: false, message: deniedCorrection, finalized: 0 };
-        const seller = await sellerForBarWrite(ctx, auth, {
-          propertyId: log.propertyId,
-          barId: log.barId,
-          logDate: log.logDate,
-          salesUserId: args.salesUserId,
-          preferUserId: log.userId,
-        });
+        const seller = await sellerForLogWrite(ctx, auth, log, args.salesUserId);
         if (seller.ok === false && !isStockCorrectionOpen(log)) {
           return { success: false, message: seller.message, finalized: 0 };
         }
@@ -916,6 +970,14 @@ export const finalizeUserStockLogs = mutation({
         if (updated) finalized.push(updated);
       }
       await refreshSalesSummariesForLogs(ctx, finalized);
+      const closedDays = new Set<string>();
+      for (const log of finalized) {
+        if (!log.barId) continue;
+        const key = `${log.barId}:${log.logDate}`;
+        if (closedDays.has(key)) continue;
+        closedDays.add(key);
+        await closePastBarShiftWhenSheetIsClosed(ctx, log.propertyId, log.barId, log.logDate);
+      }
       const count = finalized.length;
       return {
         success: true,
@@ -1272,6 +1334,314 @@ export const autofillMyToday = mutation({
         ? `Opened today from the previous shift's close for ${drinkLabel}. ${remaining} more still to add.`
         : `Opened today from the previous shift's close for ${drinkLabel}`;
     return { success: true as const, message, added, remaining };
+  },
+});
+
+const missedDayResult = v.object({
+  success: v.boolean(),
+  message: v.string(),
+  added: v.optional(v.number()),
+  remaining: v.optional(v.number()),
+  id: v.optional(v.id('userStockLogs')),
+});
+
+async function authorizeMissedDay(ctx: MutationCtx | QueryCtx, propertyId: Id<'properties'>) {
+  const auth = await tryRequirePermission(ctx, 'fnb.create', propertyId);
+  if (!auth) {
+    const identity = await ctx.auth.getUserIdentity();
+    return {
+      ok: false as const,
+      message: identity ? 'Unauthorized' : 'Not authenticated',
+    };
+  }
+  if (!hasPropertyPermission(auth, propertyId, REOPEN_PERMISSION)) {
+    return { ok: false as const, message: 'You do not have permission to record a missed bar day' };
+  }
+  return { ok: true as const, auth };
+}
+
+async function missedDayGate(
+  ctx: MutationCtx,
+  args: { propertyId: Id<'properties'>; barId: Id<'bars'>; logDate: string },
+) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(args.logDate)) {
+    return { ok: false as const, message: 'Choose a valid date' };
+  }
+  const today = await propertyDateKey(ctx, args.propertyId);
+  if (args.logDate >= today) {
+    return { ok: false as const, message: 'A missed day has to be before today' };
+  }
+  const bar = await ctx.db.get(args.barId);
+  if (!bar || bar.propertyId !== args.propertyId || !bar.isActive) {
+    return { ok: false as const, message: 'Bar does not exist or does not belong to this property' };
+  }
+  const blocked = await priorStockHandoverBlock(ctx, {
+    barId: args.barId,
+    beforeDate: args.logDate,
+    action: 'recording a missed day',
+  });
+  if (blocked) return { ok: false as const, message: blocked };
+  const correction = await correctionDayMessage(ctx, args.barId, args.logDate);
+  if (correction) return { ok: false as const, message: correction };
+  const rows = await ctx.db
+    .query('userStockLogs')
+    .withIndex('by_barId_date', (q) => q.eq('barId', args.barId).eq('logDate', args.logDate))
+    .collect();
+  const books = selectBarBooks(rows);
+  if (books.some((log) => log.isFinalized)) {
+    return { ok: false as const, message: 'This day is already finalized. Reopen it to correct the count.' };
+  }
+  return { ok: true as const, books };
+}
+
+async function missedDaySeller(
+  ctx: MutationCtx,
+  args: {
+    propertyId: Id<'properties'>;
+    barId: Id<'bars'>;
+    logDate: string;
+    salesUserId: Id<'users'>;
+  },
+) {
+  const waiters = await listActiveWaitersAndBartenders(ctx, args.propertyId);
+  const waiter = waiters.find((person) => person._id === args.salesUserId);
+  if (!waiter) return { ok: false as const, message: 'Choose a waiter or bartender' };
+  const staff = await staffForUser(ctx, waiter._id);
+  if (!staff || !isActiveStatus(staff.employmentStatus)) {
+    return { ok: false as const, message: 'That person has no active staff record' };
+  }
+  if (!(await isStaffAssignedToBar(ctx, staff, args.barId))) {
+    return { ok: false as const, message: 'That person is not linked to this bar' };
+  }
+  const seller = await ensureSellerShift(
+    ctx,
+    {
+      userId: waiter._id,
+      staffId: staff._id,
+      barId: args.barId,
+      name: waiter.name,
+    },
+    args.propertyId,
+    args.logDate,
+  );
+  return { ok: true as const, seller };
+}
+
+export const getMissedBarDaySetup = query({
+  args: {
+    propertyId: v.id('properties'),
+    barId: v.id('bars'),
+    logDate: v.string(),
+  },
+  returns: v.object({
+    success: v.boolean(),
+    message: v.optional(v.string()),
+    waiters: v.array(v.object({ userId: v.id('users'), name: v.string() })),
+    beverages: v.array(v.object({ _id: v.id('beverages'), name: v.string() })),
+  }),
+  handler: async (ctx, args) => {
+    const access = await authorizeMissedDay(ctx, args.propertyId);
+    if (!access.ok) return { success: false, message: access.message, waiters: [], beverages: [] };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.logDate)) {
+      return { success: false, message: 'Choose a valid date', waiters: [], beverages: [] };
+    }
+    const today = await propertyDateKey(ctx, args.propertyId);
+    if (args.logDate >= today) {
+      return { success: false, message: 'A missed day has to be before today', waiters: [], beverages: [] };
+    }
+    const bar = await ctx.db.get(args.barId);
+    if (!bar || bar.propertyId !== args.propertyId || !bar.isActive) {
+      return { success: false, message: 'Bar not found for this property', waiters: [], beverages: [] };
+    }
+    const denied = await assertCanOperateBar(ctx, access.auth, args.barId);
+    if (denied) return { success: false, message: denied, waiters: [], beverages: [] };
+
+    const waiters = [];
+    for (const person of await listActiveWaitersAndBartenders(ctx, args.propertyId)) {
+      const staff = await staffForUser(ctx, person._id);
+      if (!staff || !isActiveStatus(staff.employmentStatus)) continue;
+      if (!(await isStaffAssignedToBar(ctx, staff, args.barId))) continue;
+      waiters.push({ userId: person._id, name: person.name });
+    }
+    const beverages = await ctx.db
+      .query('beverages')
+      .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
+      .take(300);
+    return {
+      success: true,
+      waiters,
+      beverages: beverages
+        .filter((row) => row.isActive)
+        .map((row) => ({ _id: row._id, name: row.name }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+    };
+  },
+});
+
+export const openMissedBarDay = mutation({
+  args: {
+    propertyId: v.id('properties'),
+    barId: v.id('bars'),
+    logDate: v.string(),
+    salesUserId: v.id('users'),
+  },
+  returns: missedDayResult,
+  handler: async (ctx, args) => {
+    const access = await authorizeMissedDay(ctx, args.propertyId);
+    if (!access.ok) return { success: false, message: access.message, added: 0, remaining: 0 };
+    const denied = await assertCanOperateBar(ctx, access.auth, args.barId);
+    if (denied) return { success: false, message: denied, added: 0, remaining: 0 };
+    const gate = await missedDayGate(ctx, args);
+    if (!gate.ok) return { success: false, message: gate.message, added: 0, remaining: 0 };
+
+    const already = new Set(gate.books.map((log) => log.beverageId));
+    const priorBooks = await latestPriorBarBooks(ctx, { barId: args.barId, beforeDate: args.logDate });
+    const candidates: Array<{ beverageId: Id<'beverages'>; closingStock: number }> = [];
+    if (priorBooks.length > 0) {
+      for (const book of priorBooks) {
+        if (already.has(book.beverageId) || !book.isFinalized || book.closingStock <= 0) continue;
+        candidates.push({ beverageId: book.beverageId, closingStock: book.closingStock });
+      }
+    } else {
+      const beverages = await ctx.db
+        .query('beverages')
+        .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
+        .take(300);
+      for (const beverage of beverages) {
+        if (!beverage.isActive || already.has(beverage._id)) continue;
+        const closingStock = await lastFinalizedClosingStock(ctx, {
+          barId: args.barId,
+          beverageId: beverage._id,
+          beforeDate: args.logDate,
+        });
+        if (closingStock > 0) candidates.push({ beverageId: beverage._id, closingStock });
+      }
+    }
+    if (candidates.length === 0) {
+      return already.size > 0
+        ? { success: true, message: 'Carry-over drinks are already on this day', added: 0, remaining: 0 }
+        : {
+            success: false,
+            message: 'No carry-over stock found for this bar. Add a drink from the paper sheet.',
+            added: 0,
+            remaining: 0,
+          };
+    }
+    const seller = await missedDaySeller(ctx, args);
+    if (!seller.ok) return { success: false, message: seller.message, added: 0, remaining: 0 };
+
+    const inserted = [];
+    let considered = 0;
+    for (const candidate of candidates) {
+      if (inserted.length >= AUTOFILL_BATCH) break;
+      considered += 1;
+      const beverage = await ctx.db.get(candidate.beverageId);
+      if (!beverage || !beverage.isActive) continue;
+      await openBarBookLine(ctx, {
+        propertyId: args.propertyId,
+        barId: args.barId,
+        beverageId: candidate.beverageId,
+        logDate: args.logDate,
+        operatorUserId: seller.seller.userId,
+        recordedByUserId: access.auth.user._id,
+        shiftId: seller.seller.shiftId,
+        openingStock: candidate.closingStock,
+        unitCost: await resolveBeverageUnitCost(ctx, beverage),
+        unitPrice: beverage.unitPrice,
+      });
+      inserted.push({
+        propertyId: args.propertyId,
+        barId: args.barId,
+        userId: seller.seller.userId,
+        beverageId: candidate.beverageId,
+        logDate: args.logDate,
+        salesQuantity: 0,
+        salesValue: 0,
+        cogsValue: 0,
+        wasteQuantity: 0,
+        compQuantity: 0,
+      });
+    }
+    await refreshSalesSummariesForLogs(ctx, inserted);
+    const remaining = candidates.length - considered;
+    const added = inserted.length;
+    if (added === 0) {
+      await closePastBarShiftWhenSheetIsClosed(ctx, args.propertyId, args.barId, args.logDate);
+      return {
+        success: false,
+        message: 'No active carry-over drinks to add. Add a drink from the paper sheet.',
+        added: 0,
+        remaining: 0,
+      };
+    }
+    const drinkLabel = added === 1 ? '1 drink' : `${added} drinks`;
+    const message =
+      remaining > 0
+        ? `Opened ${args.logDate} from the previous close for ${drinkLabel}. ${remaining} more still to add.`
+        : `Opened ${args.logDate} from the previous close for ${drinkLabel}. Enter the paper count, then finalize the day.`;
+    return { success: true, message, added, remaining };
+  },
+});
+
+export const addMissedBarBeverage = mutation({
+  args: {
+    propertyId: v.id('properties'),
+    barId: v.id('bars'),
+    beverageId: v.id('beverages'),
+    logDate: v.string(),
+    salesUserId: v.id('users'),
+  },
+  returns: missedDayResult,
+  handler: async (ctx, args) => {
+    const access = await authorizeMissedDay(ctx, args.propertyId);
+    if (!access.ok) return { success: false, message: access.message };
+    const denied = await assertCanOperateBar(ctx, access.auth, args.barId);
+    if (denied) return { success: false, message: denied };
+    const gate = await missedDayGate(ctx, args);
+    if (!gate.ok) return { success: false, message: gate.message };
+    const beverage = await ctx.db.get(args.beverageId);
+    if (!beverage || beverage.propertyId !== args.propertyId || !beverage.isActive) {
+      return { success: false, message: 'Beverage does not exist or is inactive' };
+    }
+    if (gate.books.some((log) => log.beverageId === args.beverageId)) {
+      return { success: false, message: 'This drink is already on this day' };
+    }
+    const seller = await missedDaySeller(ctx, args);
+    if (!seller.ok) return { success: false, message: seller.message };
+    const openingStock = await carryOverOpeningStock(ctx, {
+      barId: args.barId,
+      beverageId: args.beverageId,
+      beforeDate: args.logDate,
+    });
+    const stockLogId = await openBarBookLine(ctx, {
+      propertyId: args.propertyId,
+      barId: args.barId,
+      beverageId: args.beverageId,
+      logDate: args.logDate,
+      operatorUserId: seller.seller.userId,
+      recordedByUserId: access.auth.user._id,
+      shiftId: seller.seller.shiftId,
+      openingStock,
+      unitCost: await resolveBeverageUnitCost(ctx, beverage),
+      unitPrice: beverage.unitPrice,
+    });
+    await refreshSalesSummariesForLog(ctx, {
+      propertyId: args.propertyId,
+      barId: args.barId,
+      userId: seller.seller.userId,
+      beverageId: args.beverageId,
+      logDate: args.logDate,
+      salesQuantity: 0,
+      salesValue: 0,
+      cogsValue: 0,
+      wasteQuantity: 0,
+      compQuantity: 0,
+    });
+    return {
+      success: true,
+      message: 'Drink added. Enter the paper count, then finalize the day.',
+      id: stockLogId,
+    };
   },
 });
 

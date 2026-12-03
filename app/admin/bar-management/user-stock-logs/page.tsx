@@ -158,6 +158,7 @@ export default function UserStockLogPage() {
         currentPropertyId={currentPropertyId as Id<'properties'>}
         currency={currentProperty?.currency}
         filters={appliedFilters}
+        todayKey={todayKey}
       />
 
       <ModalComponent

@@ -181,6 +181,8 @@ are never mutated.
 | `correctionOpen`   | `v.optional(v.boolean())` | Set when F&B FULL reopens a finalized day. Cleared on the next finalize. Staff cannot edit the row from My stock while this is true. |
 | `lastUpdatedAt`    | `v.number()`           | **[NEW]** Epoch ms of last mutation (replaces `recordedAt`)  |
 
+A blank past day is not a different row shape. User Stock Logs (`openMissedBarDay`, `addMissedBarBeverage`) inserts the same bar book for a `logDate` before today: opening is the previous finalized close, or 0, and closing starts equal to opening. The named waiter must be linked to the bar. Finalize writes sales summaries as for any other day. The insert does not create POS checks or store issues.
+
 > Derived fields (`totalStock`, `salesQuantity`, `salesValue`) are stored rather
 > than computed at query time to avoid expensive document fetches in Convex's
 > query model.

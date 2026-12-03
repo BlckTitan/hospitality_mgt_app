@@ -423,7 +423,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 - `getOpenReorderAlerts`
 - Sales qty/value = `totalStock − closingStock − waste − comps` × `unitPrice` (stock disappearance after waste/comps)
 
-**Child routes:** `/admin/bar-management/bar`, `/beverages`, `/my-stock`, `/stock-requests`, `/user-stock-logs`, `/store-inventory`, `/store-transactions`, `/store-count`, `/purchase-orders` (and edit pages). Also nav links to `/admin/pos` and `/admin/pos/orders`. Store inventory/transactions/count and bar purchase orders use `inventory.read` / `inventory.update`. Stock request approve uses `inventory.update`. Direct store quantity correction uses `inventory.quantity.correct` (Inventory FULL). Reopening a finalized stock day uses `fnb.stock.reopen` (F&B FULL). Setting new stock received on a log uses `fnb.stock.received` (F&B FULL).
+**Child routes:** `/admin/bar-management/bar`, `/beverages`, `/my-stock`, `/stock-requests`, `/user-stock-logs`, `/store-inventory`, `/store-transactions`, `/store-count`, `/purchase-orders` (and edit pages). Also nav links to `/admin/pos` and `/admin/pos/orders`. Store inventory/transactions/count and bar purchase orders use `inventory.read` / `inventory.update`. Stock request approve uses `inventory.update`. Direct store quantity correction uses `inventory.quantity.correct` (Inventory FULL). Reopening a finalized stock day, and recording a missed past day, use `fnb.stock.reopen` (F&B FULL). The missed day also needs `fnb.create`. Setting new stock received on a log uses `fnb.stock.received` (F&B FULL).
 
 **Rendering Strategy: SSR** — live Convex subscriptions for the selected property.
 
@@ -504,6 +504,22 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 - Link to **Request stock** (`/admin/bar-management/stock-requests`)
 
 **Sales formula:** `salesQuantity = totalStock − closingStock − waste − comps`
+
+**Rendering Strategy: SSR**
+
+---
+
+### 17d-i. User stock logs (`/admin/bar-management/user-stock-logs`)
+**Purpose**: The bar's daily sheet for a chosen date. Filter by bar, the person on duty, or date. `+` adds a drink to today. Edit changes opening, closing, waste, and comps. Finalize all closes the open rows in the list. Reopen for correction unlocks a finalized day. On a past date with no finalized sheet, Food & Beverage FULL can record that day from a paper count.
+
+**Permission:** `beverages.read` to list. `beverages.create` to add today's drink. `fnb.stock.reopen` to reopen a finalized day and to record a missed day (`fnb.create` as well). `fnb.stock.received` to set new stock received on an open row.
+
+**Missed day:** Choose one bar and a date before today. Name a waiter or bartender linked to that bar. **Open from the previous close** writes one row per drink whose last finalized close is above 0. **Add drink** writes one drink, including a first sheet whose opening is 0. Closing starts equal to opening. Edit the paper closing, received, waste, and comps, then finalize. Enter blank days oldest first. An open earlier day blocks the next. Finalizing writes the same sales summary as any other day. This does not create POS checks or store issues. The next shift cannot sell until this day is finalized.
+
+**Data Fetching:**
+- `getBarDailyStockLogs`, `getPropertyDailyStockLogs`
+- `getMissedBarDaySetup`, `openMissedBarDay`, `addMissedBarBeverage`
+- Mutations: `updateUserStockLog`, `finalizeUserStockLog`, `finalizeUserStockLogs`, `reopenBarDayForCorrection`, `deleteUserStockLog`
 
 **Rendering Strategy: SSR**
 
@@ -1699,14 +1715,14 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 ## Dashboard Pages
 
 ### 61. Main Dashboard (`/admin/dashboard`)
-**Purpose**: Property financial and operational health for users with `reports.read`. Default tab is P&L / RevPAR. Spec: `ai/dashboard.md`. Not signed-in-person work (no my shift / my tasks).
+**Purpose**: Property financial and operational health for users with `reports.read`. Default tab is P&L / RevPAR when the user has `reports.financial.read`; otherwise the first operational tab they can open. Spec: `ai/dashboard.md`. Not signed-in-person work (no my shift / my tasks).
 
 **Permission:** page requires `reports.read`. After logon (and for `/`, sign-in default, setup finish, unauthorized primary button, Back fallback), `getPostLoginPath` sends `reports.read` users here and everyone else to `/admin/staff/myProfile`.
 
 **Data Fetching:**
 - Properties via `listAccessibleProperties` (auth `propertyIds` only; do not use `getAllProperties`, which needs `properties.read`)
-- Summaries are tabs. P&L / RevPAR is always listed. Other tabs appear only if the module read key is present; the active tab’s query runs:
-  - P&L / RevPAR: `getFinancialReport` (`reports.read`) — day / week / month / year via `cashPeriod`; rooms + Beverages revenue + Restaurant revenue (`restaurantRevenue`), expenses by category, occupancy, ADR, RevPAR, TRevPAR, GOP, GOPPAR
+- Summaries are tabs. P&L / RevPAR is listed when the user has `reports.financial.read`. Other tabs appear only if the module read key is present; the active tab’s query runs:
+  - P&L / RevPAR: `getFinancialReport` (`reports.financial.read`) — day / week / month / year via `cashPeriod`; rooms + Beverages revenue + Restaurant revenue (`restaurantRevenue`), expenses by category, occupancy, ADR, RevPAR, TRevPAR, GOP, GOPPAR
   - Rooms: `getRoomsSnapshot` (`rooms.read` or `reservations.read`) — occupancy counts; today’s arrivals / departures / in-house (max 5 each)
   - Front desk reminders (`getDeskReminders`, on `/admin/room-management` and `/admin/room-management/reservation`): short stays ending within an hour, and retainer follow-ups for checked-in overnight guests. The lodging overview itself requires `reports.read`.
   - Housekeeping: `getHousekeepingSnapshot` (`housekeeping.task.read`) — open / overdue / unassigned; up to 5 overdue titles

@@ -23,8 +23,8 @@ type Slice = {
 
 const REVENUE_SOURCES: { key: string; label: string; fill: string; stroke: string }[] = [
   { key: 'rooms', label: 'Rooms', fill: 'rgba(30, 64, 175, 0.85)', stroke: 'rgb(30, 64, 175)' },
-  { key: 'short', label: 'Short stays', fill: 'rgba(217, 119, 6, 0.85)', stroke: 'rgb(217, 119, 6)' },
-  { key: 'beverages', label: 'Beverages', fill: 'rgba(180, 83, 9, 0.85)', stroke: 'rgb(180, 83, 9)' },
+  { key: 'short', label: 'Short stays', fill: 'rgba(13, 148, 136, 0.85)', stroke: 'rgb(13, 148, 136)' },
+  { key: 'beverages', label: 'Beverages', fill: 'rgba(124, 58, 237, 0.85)', stroke: 'rgb(124, 58, 237)' },
   { key: 'restaurant', label: 'Restaurant', fill: 'rgba(22, 101, 52, 0.85)', stroke: 'rgb(22, 101, 52)' },
 ];
 

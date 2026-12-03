@@ -256,6 +256,11 @@ const GUIDES: Record<GuidePage, GuideSection[] | string> = {
       title: 'Reopen and new stock received',
       body: 'Both are included in Food & Beverage FULL. Reopen makes a finalized bar day editable again. New stock received can then be set on the drink. That correction does not change the central store. Staff cannot change a reopened day from My stock.',
     },
+    {
+      id: 'missed-day',
+      title: 'Record a missed day',
+      body: 'On a past date with no finalized sheet, Food & Beverage FULL can open that bar from the previous close or add a drink. Name the waiter the paper day belongs to. Edit the paper count, then finalize. Enter blank days oldest first. This does not create POS checks or store issues. The next shift stays blocked until the day is finalized.',
+    },
   ],
   'store-inventory': [
     {

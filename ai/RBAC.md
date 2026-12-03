@@ -79,7 +79,7 @@ Legend:
 | IT Manager | FULL | LIMITED | LIMITED | LIMITED | LIMITED | LIMITED | LIMITED | LIMITED | FULL | FULL | FULL | FULL |
 | Manager | NONE | LIMITED | FULL | FULL | FULL | FULL | FULL | LIMITED | FULL | NONE | LIMITED | NONE |
 | Assistant Manager | NONE | NONE | LIMITED | FULL | FULL | FULL | LIMITED | NONE | LIMITED | NONE | NONE | NONE |
-| Supervisor | NONE | NONE | LIMITED | LIMITED | FULL | FULL | LIMITED | NONE | LIMITED | NONE | NONE | NONE |
+| Supervisor | NONE | NONE | LIMITED | LIMITED | FULL | FULL | LIMITED | NONE | LIMITED | NONE | LIMITED | NONE |
 | Receptionist | NONE | NONE | NONE | FULL | LIMITED | LIMITED | NONE | LIMITED | LIMITED | NONE | NONE | NONE |
 | Concierge | NONE | NONE | NONE | LIMITED | NONE | NONE | NONE | NONE | VIEW | NONE | NONE | NONE |
 | Housekeeping | NONE | NONE | NONE | LIMITED | NONE | NONE | NONE | NONE | NONE | NONE | LIMITED | NONE |
@@ -187,7 +187,7 @@ Salary, tax ID, and bank: Administrator, Director, General Manager, HR Manager, 
 **Role mapping (see `ai/payroll-implementation.md`):**
 - HR Manager, Finance Manager, Administrator, Director, General Manager: full payroll. Approve mutation still requires a **different user** than creator/calculator (maker ≠ checker).
 - Employees with a User login linked to Staff: My profile (`staff.self.read`), Attendance Tracker **My duty** Start/End shift when `clockMethod = self` (`payroll.timesheet.create` or `beverages.read`), own Shift rows, own Hours / Time off create, own Payslip (`payroll.payslip.read`); contact/bank/emergency change requests for HR approval
-- Supervisor / Assistant Manager: Hours (`payroll.timesheet.read` + `approve`) and Time off (`payroll.leave.read` + `approve`) for **direct reports** (`staffs.managerId`); Department shifts (`staff.read` / `staff.update`) and Cover (`staff.update`); Attendance Tracker **Today’s floor** Start for / End for (`staff.update` or `payroll.timesheet.approve`; direct reports only when they cannot see all team records). No compensation fields.
+- Supervisor / Assistant Manager: Hours (`payroll.timesheet.read` + `approve`) and Time off (`payroll.leave.read` + `approve`) for **direct reports** (`staffs.managerId`); Department shifts (`staff.read` / `staff.update`) and Cover (`staff.update`); Attendance Tracker **Today’s floor** Start for / End for (`staff.update` or `payroll.timesheet.approve`; direct reports only when they cannot see all team records). No compensation fields. Their Payroll cell is LIMITED, and `buildRolePermissions` then revokes `payroll.employee.*`, `payroll.run.read` / `create` / `calculate`, and `payroll.payslip.read`. Own payslips stay on My profile (`staff.self.read`). Approve, export, mark-paid, and payroll settings stay off.
 - Beverages operational roles with `beverages.read` can open Attendance Tracker and own Shift rows; they still need a Staff link to start a shift. (Live code may still check `fnb.read` until migration.)
 - Other operational staff: none on runs or other employees' pay
 
@@ -207,7 +207,8 @@ Route access (`lib/proxy-permissions.ts`; `granular` may be a string or string[]
 
 Permission keys stay technical. The metrics catalog is `ai/report_analytcs.md`. The dashboard (`/admin/dashboard`) is the property P&L / RevPAR + operations view, including staff turnover when the user has `staff.read`. Bar period charts and health KPIs are `/admin/bar-management`, not the dashboard.
 
-- reports.read — page access for `/admin/dashboard`, the lodging overview at `/admin/room-management` (and `/admin/room-management/summary`), and `getFinancialReport`. Reservation or room access does not open that overview.
+- reports.read — page access for `/admin/dashboard` and the lodging overview at `/admin/room-management` (and `/admin/room-management/summary`). Reservation or room access does not open that overview.
+- reports.financial.read — P&L / RevPAR tab and `getFinancialReport`, `getRevenueExpenditureTrend`, and `getSalesByDayOfWeek`. Explicit only: it is not aliased to `reports.read`. Every system role that receives `reports.read` gets it except Supervisor.
 - reports.create
 - reports.export
 
@@ -215,13 +216,13 @@ Operational tabs still check their own module keys (`rooms.read`, `inventory.rea
 
 | Screen | Path | Permission |
 |---|---|---|
-| Property dashboard | `/admin/dashboard` | `reports.read` |
+| Property dashboard | `/admin/dashboard` | `reports.read` (P&L / RevPAR tab: `reports.financial.read`) |
 | Lodging overview | `/admin/room-management` | `reports.read` (summary redirects here). Occupancy, reservations, guests, and rooms stay on their own pages. |
 | Bar Management hub | `/admin/bar-management` | `beverages.read` (charts: `reports.read`; reorders/requests/counts: `inventory.read`) |
 | My Stock Today | `/admin/bar-management/my-stock` | `beverages.read` |
 | Stock requests | `/admin/bar-management/stock-requests` | `beverages.read` (create); `inventory.update` (approve/reject = issue) |
 | Store count | `/admin/bar-management/store-count` | `inventory.read` / `inventory.update` |
-| Bars / Beverages / User stock logs | `/admin/bar-management/bar` etc. | `beverages.read` (`beverages.create` / `beverages.update` on create/edit). Reopen a finalized bar day: `fnb.stock.reopen`. Set new stock received on a log: `fnb.stock.received`. Both are included in F&B FULL. |
+| Bars / Beverages / User stock logs | `/admin/bar-management/bar` etc. | `beverages.read` (`beverages.create` / `beverages.update` on create/edit). Reopen a finalized bar day, or record a missed past day: `fnb.stock.reopen` plus `fnb.create` for the missed day. Set new stock received on a log: `fnb.stock.received`. Both correction keys are included in F&B FULL. |
 | Beverage POS terminal / orders | `/admin/pos`, `/admin/pos/orders` | `beverages.read` (`beverages.create` / `beverages.update` to open/settle) |
 | POS cash-up | `/admin/pos/cash-up` | `beverages.read` (preview); `beverages.update` (post) |
 | Staff liabilities | `/admin/bar-management/liabilities` | `beverages.read` (list); `beverages.update` (create/approve/collect/waive) |
@@ -243,8 +244,10 @@ Operational tabs still check their own module keys (`rooms.read`, `inventory.rea
 Apply that helper in `proxy.ts`, home, sign-in default, property setup finish, unauthorized primary button, and `parentAdminPath` Back fallback. Do not send every role to the dashboard.
 
 **Role mapping (Reports column in the matrix):**
-- Administrator, Director, General Manager, Operations Manager, Finance Manager, IT Manager, Manager: `reports.read` (FULL) — land on the dashboard
-- Assistant Manager, Supervisor, Receptionist, Concierge: LIMITED or VIEW reports — treat as `reports.read` when the role matrix grants Reports VIEW/LIMITED/FULL
+- Administrator, Director, General Manager, Operations Manager, Finance Manager, IT Manager, Manager: `reports.read` (FULL) and `reports.financial.read` — land on the dashboard, P&L tab included
+- Assistant Manager: Reports LIMITED, plus `reports.financial.read`
+- Supervisor: Reports LIMITED (`reports.read` only). Operational tabs stay. The P&L tab stays off
+- Receptionist, Concierge: LIMITED or VIEW reports — treat as `reports.read` when the role matrix grants Reports VIEW/LIMITED/FULL. Concierge VIEW also receives `reports.financial.read` because the role is not Supervisor
 - Housekeeping, Waiter, Bartender, Cook, Kitchen Assistant, Maintenance Staff, Security Officer: Reports NONE — land on My profile
 
 ### Beverages (live)
@@ -256,7 +259,7 @@ Target keys (live code may still use `fnb.*` until migration):
 
 Correction keys included in module FULL. LIMITED and VIEW do not include them. Run `syncSystemRoles` after deploy so existing role documents receive the stored flags. Until then, a role whose matrix is FULL still passes the check because these keys follow `fnb.delete` and `inventory.delete`.
 
-- `fnb.stock.reopen` — included in F&B FULL. Reopen a finalized bar day from User Stock Logs (`correctionOpen`, `isFinalized: false`)
+- `fnb.stock.reopen` — included in F&B FULL. Reopen a finalized bar day from User Stock Logs (`correctionOpen`, `isFinalized: false`). With `fnb.create`, also record a blank past bar day from the paper count (`openMissedBarDay`, `addMissedBarBeverage`). That does not create POS checks or store issues.
 - `fnb.stock.received` — included in F&B FULL. Set `newStockReceived` on an open user stock log. Does not change store inventory.
 - `inventory.quantity.correct` — included in Inventory FULL. Set `storeInventories.qtyInStore` and record the difference as a `count_adjust` store transaction. Does not change bar stock.
 
@@ -304,7 +307,7 @@ Staff (Housekeeping Staff / Maintenance Staff / storekeepers with `beverages` or
 
 **Role mapping:**
 - Administrator, Director, General Manager, Operations Manager: full `*.read|assign|update|complete` for all three modules
-- Supervisor: assign + complete across housekeeping / maintenance / inventory task modules (seeded explicitly even when the coarse Maintenance matrix cell is NONE)
+- Supervisor: assign + complete across housekeeping / maintenance / inventory task modules. The Maintenance matrix cell is LIMITED, and the order keys are seeded explicitly
 - Housekeeping (`Housekeeping` role name): `housekeeping.task.read` + `update`; complete only as lead
 - Maintenance Staff: `maintenance.order.read` + `update`; complete only as lead
 - Bartender / Cook / Chef / Kitchen Assistant: `inventory.task.read` + `update`; complete only as lead
@@ -326,6 +329,8 @@ Staff (Housekeeping Staff / Maintenance Staff / storekeepers with `beverages` or
   - Full `billing.*`: Administrator, Director, General Manager, Finance Manager
   - `billing.period.read` only: Operations Manager, Manager
 - **Compensation is explicit-only** — `staff.compensation.*` is not implied by `staff` FULL. Roles: Administrator, Director, General Manager, HR Manager, Finance Manager.
+- **Property P&L is explicit-only** — `reports.financial.read` is not aliased to `reports.read`. Granted with `reports.read` for every system role except Supervisor.
+- **Shift-lead payroll** — Assistant Manager and Supervisor keep timesheet and leave keys from Payroll LIMITED. `buildRolePermissions` revokes `payroll.employee.*`, `payroll.run.read` / `create` / `calculate`, and `payroll.payslip.read`.
 - **Task keys** — seeded explicitly; task role mapping may grant `housekeeping.task.*` / `maintenance.order.*` / `inventory.task.*` beyond the coarse Maintenance column (e.g. Supervisor).
 - **Route gates** — `lib/proxy-permissions.ts` (`ROUTE_PERMISSIONS`). Arrays mean any listed key is enough.
 - **UI checklist** — `lib/data.ts` → `PERMISSION_GROUPS` (Role create/edit forms).

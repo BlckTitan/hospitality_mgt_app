@@ -17,6 +17,7 @@ import { formatPropertyMoney, propertyCurrencyCode, usePropertyCurrency } from "
 import { usePermissions } from "../../../../../hooks/usePermissions";
 import { isWaiterView } from "../../../../../lib/staff-scope";
 import { GuideTopic } from "../../../../../shared/pageGuide";
+import { RecordMissedDay } from "./recordMissedDay";
 
 interface UserStockLogProps {
   _id: string;
@@ -109,11 +110,13 @@ const FINALIZE_BATCH = 15;
 const UserStockLogs = ({ 
   currentPropertyId, 
   currency: propertyCurrency,
-  filters 
+  filters,
+  todayKey,
 }: { 
   currentPropertyId: Id<"properties">;
   currency?: string;
   filters?: any;
+  todayKey?: string;
 }) => {
   const { isAuthenticated } = useConvexAuth();
   const { roles, isLoading: rolesLoading, hasGranularPermission } = usePermissions();
@@ -466,6 +469,15 @@ const UserStockLogs = ({
   const barDayLogs = selectedBarLogs();
   const finalizedCount = barDayLogs.filter((row) => row.isFinalized).length;
   const correctionCount = barDayLogs.filter((row) => row.correctionOpen === true && !row.isFinalized).length;
+  const recordingMissedDay = Boolean(
+    canReopenStock &&
+      filters?.barId &&
+      logDate &&
+      todayKey &&
+      logDate < todayKey &&
+      finalizedCount === 0 &&
+      correctionCount === 0,
+  );
   const searchTerm = typeof debouncedQuery === 'string' ? debouncedQuery.trim() : '';
   const searchedRows = searchTerm.length >= 2
     ? rows.filter((row) => rowMatchesSearch(row, searchTerm))
@@ -482,10 +494,18 @@ const UserStockLogs = ({
       />
       {canReopenStock && !filters?.barId && (
         <p className="mb-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-          Choose one bar and a date, then Apply Filters. Reopen for correction appears when that day is finalized.
+          Choose one bar and a date, then Apply Filters. Reopen for correction appears when that day is finalized. A past date with no finalized sheet can be recorded from paper.
         </p>
       )}
-      {canReopenStock && filters?.barId && finalizedCount === 0 && correctionCount === 0 && (
+      {recordingMissedDay && filters?.barId && logDate && (
+        <RecordMissedDay
+          propertyId={currentPropertyId}
+          barId={filters.barId as Id<'bars'>}
+          logDate={logDate}
+          existingBeverageIds={barDayLogs.map((row) => row.beverageId)}
+        />
+      )}
+      {canReopenStock && filters?.barId && finalizedCount === 0 && correctionCount === 0 && !recordingMissedDay && (
         <p className="mb-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
           This bar has no finalized stock on this date.
         </p>

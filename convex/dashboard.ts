@@ -392,7 +392,7 @@ export const getFinancialReport = query({
     end: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
+    await requirePermission(ctx, 'reports.financial.read', args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
     const nights = periodNights(args.start, args.end);
@@ -657,7 +657,7 @@ export const getSalesByDayOfWeek = query({
     end: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
+    await requirePermission(ctx, 'reports.financial.read', args.propertyId);
 
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
@@ -894,7 +894,7 @@ export const getRevenueExpenditureTrend = query({
     }),
   }),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
+    await requirePermission(ctx, 'reports.financial.read', args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
     const startKey = localDayBounds(args.start, timeZone).dateKey;

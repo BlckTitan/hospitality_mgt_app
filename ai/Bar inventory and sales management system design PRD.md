@@ -236,6 +236,21 @@ Logs, to enter that bar's count. Queries `getMyTodayStock` and mutations
 Sales = Total − Closing − Waste − Comps. **Received** increments only when the
 store issues stock (including approve of a stock request).
 
+**FR-SHF-007a** — An administrator with `fnb.stock.reopen` (F&B FULL) and
+`fnb.create` may record a bar day that was never written, from **User Stock
+Logs**, for one bar and a property-local date before today. `openMissedBarDay`
+copies drinks whose previous finalized close is above 0. `addMissedBarBeverage`
+adds one drink, including a drink whose opening is 0. Opening is that previous
+close. Closing starts equal to opening until the paper count is edited.
+`newStockReceived`, waste, and comps stay 0 until edited. The waiter named for
+the day must be an active waiter or bartender linked to the bar. The day is
+entered oldest first. An earlier open sheet blocks the next one. Finalizing the
+sheet writes `salesSummaries` the same way as any other day and, when the next
+sheet's opening still matches this close, `updateUserStockLog` moves that next
+opening. This does not create POS checks or store issues. While the catch-up
+shift is open, the next shift cannot sell or open today. Finalizing or deleting
+the last open row on that past date closes the shift.
+
 **FR-SHF-009** — Every stock-sheet sale and every beverage POS check belongs to
 a waiter or bartender, meaning a login whose only roles at the property are
 Waiter and Bartender, who is linked to the bar and has an F&B shift there.

@@ -719,6 +719,7 @@ export const PERMISSION_GROUPS = [
     category: "Reports & Analytics",
     permissions: [
       { key: "reports.read", label: "View Reports" },
+      { key: "reports.financial.read", label: "View property P&L" },
       { key: "reports.create", label: "Create Reports" },
       { key: "reports.export", label: "Export Reports" },
     ],

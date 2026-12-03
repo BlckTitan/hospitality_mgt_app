@@ -41,7 +41,7 @@ export default function Dashboard() {
   const properties = propertiesResponse?.data ?? [];
   const currentPropertyId = (propertyId || properties[0]?._id || '') as Id<'properties'> | '';
 
-  const canReports = hasGranularPermission('reports.read');
+  const canFinancialReport = hasGranularPermission('reports.financial.read');
   const canRooms = hasGranularPermission('rooms.read') || hasGranularPermission('reservations.read');
   const canHousekeeping = hasGranularPermission('housekeeping.task.read');
   const canInventory = hasGranularPermission('inventory.read');
@@ -53,7 +53,7 @@ export default function Dashboard() {
 
   const tabs = useMemo(() => {
     const items: TabId[] = [];
-    if (canReports) items.push('pnl');
+    if (canFinancialReport) items.push('pnl');
     if (currentPropertyId && canRooms) items.push('rooms');
     if (currentPropertyId && canHousekeeping) items.push('housekeeping');
     if (currentPropertyId && canInventory) items.push('inventory');
@@ -65,7 +65,7 @@ export default function Dashboard() {
   }, [
     canBilling,
     canFnB,
-    canReports,
+    canFinancialReport,
     canHousekeeping,
     canInventory,
     canRestaurant,
@@ -151,7 +151,7 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {tab === 'pnl' && canReports && currentPropertyId && (
+      {tab === 'pnl' && canFinancialReport && currentPropertyId && (
         <FinancialReportCard
           propertyId={currentPropertyId}
           currency={selected.currency}

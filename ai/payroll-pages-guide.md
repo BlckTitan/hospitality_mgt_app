@@ -145,7 +145,7 @@ People master (`staffs` only). New staff get the current property, an employee n
 | Role | Typical access |
 |---|---|
 | Administrator, Director, GM, Finance, HR | Full payroll. Two different users still required to prepare vs approve. |
-| Supervisor / Assistant Manager | Hours and Time off approve for **direct reports**; Department shifts and Cover (`staff.update`). No compensation fields. |
+| Supervisor / Assistant Manager | Hours and Time off approve for **direct reports**; Department shifts and Cover (`staff.update`). No compensation fields. Payroll runs, other people's payslips, and payroll employee setup stay closed. |
 | Staff with a User login | My profile; Attendance Tracker Start/End shift; own Shift rows; own Hours / Time off create; own Payslip; propose contact/bank/emergency edits. |
 | Other operational roles | No payroll screens. |
 
