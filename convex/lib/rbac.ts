@@ -62,6 +62,22 @@ function hasRoleMatrixPermission(roles: string[], module: Module, action: Action
   return false;
 }
 
+const LEGACY_ADMIN_ROLE_NAMES = new Set([
+  "admin",
+  "administrator",
+  "admin role",
+  "system admin",
+]);
+
+/** Property P&L. Supervisor stays on the operational tabs. Administrator always qualifies. */
+function seesPropertyFinancialReport(roleName: string): boolean {
+  const normalized = roleName.trim().toLowerCase();
+  if (normalized === "supervisor") return false;
+  if (LEGACY_ADMIN_ROLE_NAMES.has(normalized)) return true;
+  const level = ROLE_PERMISSION_MATRIX[roleName]?.reports;
+  return level === "FULL" || level === "LIMITED" || level === "VIEW";
+}
+
 function hasCustomModulePermission(
   permissions: Record<string, boolean>,
   module: Module,
@@ -72,6 +88,13 @@ function hasCustomModulePermission(
 
 export function hasGranularPermission(authContext: AuthContext, granularPerm: string): boolean {
   if (authContext.permissions[granularPerm]) {
+    return true;
+  }
+
+  if (
+    granularPerm === "reports.financial.read" &&
+    authContext.roles.some((role) => seesPropertyFinancialReport(role))
+  ) {
     return true;
   }
 

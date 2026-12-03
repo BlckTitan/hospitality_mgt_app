@@ -329,7 +329,7 @@ Staff (Housekeeping Staff / Maintenance Staff / storekeepers with `beverages` or
   - Full `billing.*`: Administrator, Director, General Manager, Finance Manager
   - `billing.period.read` only: Operations Manager, Manager
 - **Compensation is explicit-only** — `staff.compensation.*` is not implied by `staff` FULL. Roles: Administrator, Director, General Manager, HR Manager, Finance Manager.
-- **Property P&L is explicit-only** — `reports.financial.read` is not aliased to `reports.read`. Granted with `reports.read` for every system role except Supervisor.
+- **Property P&L is explicit-only** — `reports.financial.read` is not aliased to `reports.read`. Granted with `reports.read` for every system role except Supervisor. At check time, an Administrator (including a legacy admin role name) and any other non-Supervisor role whose matrix grants Reports also passes, so Administrator still sees the P&L tab and the rest of the dashboard.
 - **Shift-lead payroll** — Assistant Manager and Supervisor keep timesheet and leave keys from Payroll LIMITED. `buildRolePermissions` revokes `payroll.employee.*`, `payroll.run.read` / `create` / `calculate`, and `payroll.payslip.read`.
 - **Task keys** — seeded explicitly; task role mapping may grant `housekeeping.task.*` / `maintenance.order.*` / `inventory.task.*` beyond the coarse Maintenance column (e.g. Supervisor).
 - **Route gates** — `lib/proxy-permissions.ts` (`ROUTE_PERMISSIONS`). Arrays mean any listed key is enough.

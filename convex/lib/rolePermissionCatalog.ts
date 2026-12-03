@@ -316,6 +316,7 @@ export function buildRolePermissions(roleName: string): Record<string, boolean> 
   }
 
   // Hotel profit is not implied by reports.read. Supervisor keeps the operational dashboard.
+  // Administrator has reports FULL, so this grants reports.financial.read along with every other module.
   if (permissions["reports.read"] && roleName !== "Supervisor") {
     permissions["reports.financial.read"] = true;
   }

@@ -16,6 +16,21 @@ export interface UserContext {
   customPermissions?: UserPermissionSet;
 }
 
+const LEGACY_ADMIN_ROLE_NAMES = new Set([
+  'admin',
+  'administrator',
+  'admin role',
+  'system admin',
+]);
+
+function seesPropertyFinancialReport(roleName: string): boolean {
+  const normalized = roleName.trim().toLowerCase();
+  if (normalized === 'supervisor') return false;
+  if (LEGACY_ADMIN_ROLE_NAMES.has(normalized)) return true;
+  const level = ROLE_PERMISSION_MATRIX[roleName]?.reports;
+  return level === 'FULL' || level === 'LIMITED' || level === 'VIEW';
+}
+
 function isPermissionLevel(value: unknown): value is PermissionLevel {
   return value === 'FULL' || value === 'LIMITED' || value === 'VIEW' || value === 'NONE';
 }
@@ -121,6 +136,15 @@ export class PermissionChecker {
   hasGranularPermission(granularPerm: string): boolean {
     const customPermissions = this.userContext.customPermissions;
     if (customPermissions && (customPermissions as Record<string, boolean>)[granularPerm]) {
+      return true;
+    }
+
+    // Same rule as the stored key: every reports role except Supervisor.
+    // Administrator is included, so a stale role map cannot hide property P&L.
+    if (
+      granularPerm === 'reports.financial.read' &&
+      this.userContext.roles.some((role) => seesPropertyFinancialReport(role))
+    ) {
       return true;
     }
 
