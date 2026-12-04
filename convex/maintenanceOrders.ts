@@ -20,6 +20,7 @@ import {
   MODULE_PERMS,
   setLead,
   snapshotChecklist,
+  createHousekeepingWork,
 } from './lib/taskAssignment';
 
 const orderTypeValidator = v.union(
@@ -725,6 +726,25 @@ export const updateMaintenanceOrder = mutation({
       const saved = await ctx.db.get(args.maintenanceOrderId);
       if (saved && await scheduleNextOccurrence(ctx, saved, auth.user._id)) {
         message = 'Maintenance order updated. The next scheduled visit was created.';
+      }
+      const roomId = saved?.roomId;
+      if (roomId) {
+        const room = await ctx.db.get(roomId);
+        if (room && room.propertyId === existing.propertyId) {
+          const occupied = room.status === 'occupied';
+          await createHousekeepingWork(ctx, {
+            propertyId: existing.propertyId,
+            roomId,
+            taskType: occupied ? 'stayover' : 'checkout',
+            source: 'maintenance',
+            priority: 'high',
+            notes: `Clean after maintenance: ${existing.title}`,
+            createdBy: auth.user._id,
+          });
+          message += occupied
+            ? ' Housekeeping was asked to service the room.'
+            : ' Housekeeping must clean it, and a supervisor must inspect it, before front desk returns it to service.';
+        }
       }
     }
     return { success: true, message };

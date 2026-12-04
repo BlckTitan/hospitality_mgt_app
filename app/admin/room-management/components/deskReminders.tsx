@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery } from 'convex/react';
 import { toast } from 'sonner';
@@ -19,6 +19,9 @@ const FOLLOW_UP = [
 ] as const;
 
 type FollowUp = (typeof FOLLOW_UP)[number]['value'];
+
+/** One retainer action can add up to a month. The desk can extend again after that. */
+const MAX_EXTRA_NIGHTS = 30;
 
 function formatWhen(timestamp: number) {
   return new Date(timestamp).toLocaleString();
@@ -69,6 +72,7 @@ export function DeskReminders({ propertyId }: { propertyId: Id<'properties'> }) 
         <h2 className="mb-1 text-base font-semibold">Retainers</h2>
         <p className="mb-3 text-sm text-slate-600">
           Checked-in overnight guests with {windowLabel}. A guest marked “may extend” also appears up to 7 days ahead.
+          Balance is the stay charge after the deposit and any cash already taken at the desk. Set the new length with − and +, then choose Extend stay. Collect the new balance at checkout.
         </p>
         {retainers.length === 0 ? (
           <p className="text-sm text-slate-600">No one to follow up with.</p>
@@ -86,11 +90,12 @@ export function DeskReminders({ propertyId }: { propertyId: Id<'properties'> }) 
                   </span>
                 </div>
                 <p className="mb-2 text-slate-600">
-                  {guest.nightsSoFar} of {guest.bookedNights} nights · Balance {formatPropertyMoney(guest.balance, currency)}
+                  {guest.nightsSoFar} of {guest.bookedNights} nights · Deposit {formatPropertyMoney(guest.deposit, currency)} · Desk {formatPropertyMoney(guest.counterReceived, currency)} · Balance {formatPropertyMoney(guest.balance, currency)}
                   {guest.mayExtend ? ' · May extend' : ''}
                 </p>
                 <RetainerActions
                   reservationId={guest._id}
+                  bookedNights={guest.bookedNights}
                   followUp={guest.followUp}
                   note={guest.note}
                   followedUpBy={guest.followedUpBy}
@@ -107,12 +112,14 @@ export function DeskReminders({ propertyId }: { propertyId: Id<'properties'> }) 
 
 export function RetainerActions({
   reservationId,
+  bookedNights,
   followUp,
   note,
   followedUpBy,
   followedUpAt,
 }: {
   reservationId: Id<'reservations'>;
+  bookedNights: number;
   followUp: string;
   note?: string | null;
   followedUpBy?: string | null;
@@ -121,10 +128,18 @@ export function RetainerActions({
   const desk = useDeskOperator();
   const extendStay = useMutation(api.reservations.extendOvernightStay);
   const recordFollowUp = useMutation(api.reservations.recordRetainerFollowUp);
+  const currentNights = Math.max(1, bookedNights);
+  const [length, setLength] = useState(currentNights);
   const [nextFollowUp, setNextFollowUp] = useState<FollowUp>(
     FOLLOW_UP.some((item) => item.value === followUp) ? followUp as FollowUp : 'not-contacted',
   );
   const [nextNote, setNextNote] = useState(note ?? '');
+
+  useEffect(() => {
+    setLength(currentNights);
+  }, [currentNights]);
+
+  const extraNights = length - currentNights;
 
   const run = async (work: () => Promise<{ success: boolean; message: string }>) => {
     try {
@@ -141,25 +156,42 @@ export function RetainerActions({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            circle
+            variant="outline-secondary"
+            className="size-8"
+            aria-label="Shorter stay"
+            disabled={desk.blocked || length <= currentNights}
+            onClick={() => setLength((value) => Math.max(currentNights, value - 1))}
+          >
+            −
+          </Button>
+          <span className="min-w-[4.5rem] text-center tabular-nums" aria-live="polite">
+            {length} night{length === 1 ? '' : 's'}
+          </span>
+          <Button
+            type="button"
+            circle
+            variant="outline-secondary"
+            className="size-8"
+            aria-label="Longer stay"
+            disabled={desk.blocked || extraNights >= MAX_EXTRA_NIGHTS}
+            onClick={() => setLength((value) => Math.min(currentNights + MAX_EXTRA_NIGHTS, value + 1))}
+          >
+            +
+          </Button>
+        </div>
         <Button
           type="button"
           size="sm"
-          variant="outline-secondary"
+          variant="dark"
           className="shrink-0"
-          disabled={desk.blocked}
-          onClick={() => run(() => extendStay({ reservationId, extraNights: 1, ...desk.userArgs }))}
+          disabled={desk.blocked || extraNights < 1}
+          onClick={() => run(() => extendStay({ reservationId, extraNights, ...desk.userArgs }))}
         >
-          +1 night
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline-secondary"
-          className="shrink-0"
-          disabled={desk.blocked}
-          onClick={() => run(() => extendStay({ reservationId, extraNights: 2, ...desk.userArgs }))}
-        >
-          +2 nights
+          Extend stay
         </Button>
         <select
           aria-label="Follow-up"

@@ -47,7 +47,7 @@ export const formSchema = yup.object().shape({
 
   status: yup
     .string()
-    .oneOf(["pending", "in-progress", "completed", "skipped"], "Invalid status")
+    .oneOf(["pending", "in-progress", "completed", "skipped", "failed"], "Invalid status")
     .required("Status is required"),
 
   priority: yup
@@ -74,5 +74,9 @@ export const formSchema = yup.object().shape({
 
   notes: yup
     .string()
-    .max(1000, "Notes are too long"),
+    .max(1000, "Notes are too long")
+    .when("status", {
+      is: "failed",
+      then: (schema) => schema.trim().required("Say what failed the inspection"),
+    }),
 });

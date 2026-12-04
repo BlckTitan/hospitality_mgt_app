@@ -179,14 +179,14 @@ This document outlines which entities should have dedicated pages and the data f
 **Purpose**: Manage room inventory and status
 
 **List:**
-- Columns include room number, room type, floor, status, ready, last cleaned, active, created at, and Action (edit / delete)
+- Columns include room number, room type, floor, status, housekeeping (Ready, Not ready, Awaiting inspection, or for an occupied room Serviced, Not serviced, Spot-check), last cleaned, active, created at, and Action (edit / delete)
 - Receptionists do not see Action, and the create (+) button is disabled. A receptionist who also holds Administrator, Director, General Manager, Operations Manager, IT Manager, Manager, Assistant Manager, or Supervisor still sees Action and can create
 
 **Data Fetching:**
 - Fetch all `Room` records for current property (with pagination)
 - Include joined `RoomType` data
 - Include current `Reservation` status (if occupied)
-- Include latest **open** `HousekeepingTask` (room is not ready while any checkout/stayover task is pending or in-progress)
+- Include open `HousekeepingTask` rows. A vacant room is Not ready while a clean is open, Awaiting inspection when only an inspection is open, and Ready when none are open. An occupied room is not blocked; the same tasks show Not serviced, Spot-check, or Serviced.
 - Filter by: `status`, `roomTypeId`, `floor`, `isActive`
 - Sort by: roomNumber, floor, status
 
@@ -278,15 +278,12 @@ This document outlines which entities should have dedicated pages and the data f
 
 **Create booking UX:**
 - Search existing guests (`searchGuests`: name search index + phone/email match) or **New guest** (first/last + optional email/phone)
-- Stay kind: **Overnight** (dates, nightly rate) or **Short stay** (start time, 1–7 hours). Short-stay total comes from `shortStayRates` for that room type and length. The server rejects a length with no price, a room reserved overnight on that day, and a room with an open checkout clean.
+- Stay kind: **Overnight** (dates, nightly rate) or **Short stay** (start time, 1–7 hours). Short-stay total comes from `shortStayRates` for that room type and length. The server rejects a length with no price, a room reserved overnight on that day, and a vacant room that is not housekeeping-ready. The room label says “not ready” or “awaiting inspection”. Check-in of either stay kind uses that same gate. A future overnight booking does not.
 - Check-in cannot be before today for a receptionist: overnight uses the calendar day, and a short stay cannot start before midnight today (property timezone on the server). An administrator (`isAdministratorAtProperty`) may create a stay whose check-in is already in the past. Check-out must still be after check-in.
 - Overnight form can mark **May extend**
 - One submit → `createReservation` with either `guestId` or `newGuest`; server sets `bookedByUserId` from the receptionist on the desk
-<<<<<<< HEAD
 - An administrator is not a receptionist. The reservation dropdown lists every active receptionist at the property, on duty or not. Administrators are left out. The administrator picks one; that person is recorded on the booking
-=======
-- An administrator is not a receptionist. The reservation dropdown lists receptionists on the front desk only (`staff.role` Receptionist, and not an Administrator at the property). The administrator picks one; that person is recorded on the booking
->>>>>>> ceb3705c88838781ecac9b91f66e6430dc435676
+- Deposit cannot be more than the stay charge. When the deposit covers the stay, check-in does not take cash. The list shows Deposit and Balance beside the stay total. Balance is the stay charge minus the booking deposit minus cash already taken at the desk.
 - Optional deep link `?guest_id=` from Guests **Book stay**
 - List shows Stay: Overnight, or Short plus hours
 
@@ -311,7 +308,7 @@ This document outlines which entities should have dedicated pages and the data f
 - Fetch `Order` records (room service orders linked to this reservation)
 - Fetch related `Document` / evidence records (if any)
 - Display read-only **Booked by** (receptionist); lifecycle actions Confirm / Check in / Check out / Cancel
-- Checked-in overnight stays show retainer follow-up: +1 night, +2 nights (`extendOvernightStay`), and a follow-up state (`recordRetainerFollowUp`)
+- Checked-in overnight stays show retainer follow-up. − and + set the new length of stay, then **Extend stay** calls `extendOvernightStay` with that many extra nights (1–30). Follow-up state is `recordRetainerFollowUp`. The extra charge is the new balance and is collected at checkout, not as a second deposit.
 
 **Related Entities to Include:**
 - `Guest` (joined)
@@ -368,7 +365,7 @@ This document outlines which entities should have dedicated pages and the data f
 ### 17. Housekeeping Task Detail Page (`/admin/room-management/housekeeping-task/edit`)
 **Purpose**: View/edit housekeeping task details, checklist, lead/helpers
 
-**Permission:** `housekeeping.task.update` (complete: `housekeeping.task.complete` and must be lead or supervisor)
+**Permission:** `housekeeping.task.update`. The lead marks a clean **Cleaned**. An inspection offers **Passed** and **Failed — send back to clean** (a note is required on failure). Passing or failing needs a supervisor (`housekeeping.task.assign` or `housekeeping.task.complete`), or the inspection lead when they did not clean the room. Skip is supervisor-only and is refused on an inspection.
 
 **Data Fetching:**
 - Fetch single `HousekeepingTask` by id
@@ -439,7 +436,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 **Data Fetching:**
 - `listSellableBeverages`, `listBarsForPos`, `listStayReservationsForPos`, `getOrder`
 - Mutations: `createOrder`, `addLine`, `voidLine`, `voidOrder`, `setRoomContext`, `settleOrder`, `markOpenTab`
-- Room charge writes `payments` on the beverage Order and a Reservation `fnb_room_charge` payment (+ bumps `depositAmount`). Note: payment method key may still say `fnb_room_charge` until a rename migration.
+- Room charge writes `payments` on the beverage Order and a Reservation `fnb_room_charge` payment, and still adds that amount to `depositAmount`. Lodging balance removes room-charge payments, so a bar tab is not treated as a room deposit or as cash at the desk. Note: payment method key may still say `fnb_room_charge` until a rename migration.
 
 **Rendering Strategy: SSR** — live Convex subscriptions.
 

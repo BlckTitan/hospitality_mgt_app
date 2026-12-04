@@ -726,16 +726,19 @@ export default defineSchema({
     roomId: v.id("rooms"),
     assignedTo: v.optional(v.id("staffs")), // legacy; lead lives on taskAssignments
     taskType: v.string(), // checkout, stayover, deep-clean, inspection
-    status: v.string(), // pending, in-progress, completed, skipped
+    status: v.string(), // pending, in-progress, completed, skipped, failed
     priority: v.string(), // low, medium, high, urgent
     source: v.optional(
       v.union(
         v.literal("manual"),
         v.literal("front_desk"),
         v.literal("reservation_checkout"),
-        v.literal("reservation_stayover")
+        v.literal("reservation_stayover"),
+        v.literal("maintenance")
       )
     ),
+    /** Clean this inspection is judging. Set when the clean finishes and opens the inspection. */
+    followsTaskId: v.optional(v.id("housekeepingTasks")),
     reservationId: v.optional(v.id("reservations")),
     templateId: v.optional(v.id("taskTemplates")),
     createdBy: v.optional(v.id("users")),
@@ -2177,6 +2180,8 @@ export default defineSchema({
     amount: v.number(),
     paymentMethod: v.string(),
     status: v.string(),
+    /** False when desk cash is stored only as this payment, not also added to the reservation deposit. */
+    includedInDeposit: v.optional(v.boolean()),
     paidAt: v.optional(v.number()),
     createdBy: v.id("users"),
     createdAt: v.number(),

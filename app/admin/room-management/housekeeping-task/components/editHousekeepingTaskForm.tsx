@@ -18,7 +18,7 @@ type FormData = {
   assignedTo?: string;
   helperIds?: string[];
   taskType: 'checkout' | 'stayover' | 'deep-clean' | 'inspection';
-  status: 'pending' | 'in-progress' | 'completed' | 'skipped';
+  status: 'pending' | 'in-progress' | 'completed' | 'skipped' | 'failed';
   priority: 'low' | 'medium' | 'high' | 'urgent';
   scheduledAt?: string;
   startedAt?: string;
@@ -90,14 +90,14 @@ export function FormComponent({
     return `${year}-${month}-${day}T${hours}:${minutes}`;
   };
 
-  const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, watch, formState: { errors } } = useForm<FormData>({
     resolver: yupResolver(formSchema) as any,
     defaultValues: {
       roomId: roomId,
       assignedTo: assignedTo || '',
       helperIds: helperIds ?? [],
       taskType: taskType as 'checkout' | 'stayover' | 'deep-clean' | 'inspection',
-      status: status as 'pending' | 'in-progress' | 'completed' | 'skipped',
+      status: status as FormData['status'],
       priority: priority as 'low' | 'medium' | 'high' | 'urgent',
       scheduledAt: formatDateTimeForInput(scheduledAt),
       startedAt: formatDateTimeForInput(startedAt),
@@ -122,7 +122,7 @@ export function FormComponent({
           .filter((helperId) => helperId && helperId !== data.assignedTo)
           .map((helperId) => helperId as Id<'staffs'>),
         taskType: data.taskType as 'checkout' | 'stayover' | 'deep-clean' | 'inspection',
-        status: data.status as 'pending' | 'in-progress' | 'completed' | 'skipped',
+        status: data.status as FormData['status'],
         priority: data.priority as 'low' | 'medium' | 'high' | 'urgent',
         scheduledAt: scheduledAtTimestamp,
         startedAt: startedAtTimestamp,
@@ -145,7 +145,7 @@ export function FormComponent({
       if (response.success === false) {
         toast.error(response.message);
       } else {
-        toast.success("Housekeeping task updated successfully!");
+        toast.success(response.message || "Housekeeping task updated successfully!");
         console.log("Task updated with ID:", response);
 
         goToList("/admin/room-management/housekeeping-task");
@@ -163,12 +163,20 @@ export function FormComponent({
     { value: 'inspection', label: 'Inspection' },
   ];
 
-  const statusOptions = [
-    { value: 'pending', label: 'Pending' },
-    { value: 'in-progress', label: 'In Progress' },
-    { value: 'completed', label: 'Completed' },
-    { value: 'skipped', label: 'Skipped' },
-  ];
+  const watchedType = watch('taskType');
+  const statusOptions = watchedType === 'inspection'
+    ? [
+        { value: 'pending', label: 'Pending' },
+        { value: 'in-progress', label: 'In progress' },
+        { value: 'completed', label: 'Passed' },
+        { value: 'failed', label: 'Failed — send back to clean' },
+      ]
+    : [
+        { value: 'pending', label: 'Pending' },
+        { value: 'in-progress', label: 'In progress' },
+        { value: 'completed', label: 'Cleaned' },
+        { value: 'skipped', label: 'Skipped' },
+      ];
 
   const priorityOptions = [
     { value: 'low', label: 'Low' },
@@ -305,6 +313,11 @@ export function FormComponent({
               ))}
             </select>
             {errors.status && <span className="text-red-500 text-sm">{errors.status.message}</span>}
+            <p className="text-sm text-slate-600 mt-1">
+              {watchedType === 'inspection'
+                ? 'Only a supervisor can pass or fail this. Passing releases a vacant room for sale. Failing sends it back for cleaning, and a note is required.'
+                : 'The lead marks the room cleaned. That does not release a vacant room. A supervisor inspects it before front desk can sell it.'}
+            </p>
           </div>
         </div>
 

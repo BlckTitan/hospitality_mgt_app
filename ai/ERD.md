@@ -132,7 +132,7 @@ Represents individual physical rooms within a property.
 - `roomNumber`: Room number/identifier
 - `floor`: Floor number
 - `status`: Current status (available, occupied, out-of-order, maintenance)
-- `lastCleanedAt`: Timestamp of last cleaning
+- `lastCleanedAt`: Timestamp of the last release. Set when a supervisor passes a vacant-room inspection, or when an occupied clean is completed. A vacant clean alone does not set it.
 - `notes`: Additional notes
 - `isActive`: Active status flag
 - `createdAt`: Timestamp of creation
@@ -187,7 +187,7 @@ Represents room bookings/reservations.
 - `numberOfGuests`: Number of guests
 - `rate`: Nightly rate, or the short-stay package price
 - `totalAmount`: Total reservation amount. A short stay total is the package price, not nights × rate.
-- `depositAmount`: Deposit paid
+- `depositAmount`: Booking deposit for this stay. Cash taken at the desk is not added here. On create it cannot exceed `totalAmount`.
 - `status`: Status (pending, confirmed, checked-in, checked-out, cancelled)
 - `source`: Booking source (direct, OTA, walk-in, phone, other)
 - `specialRequests`: Special requests/notes
@@ -199,9 +199,9 @@ Represents room bookings/reservations.
 
 **Purpose**: Core entity for room revenue tracking, occupancy management, and guest service coordination. Front desk creates stays via find-or-create: search an existing guest or supply new guest fields in the same booking mutation; the signed-in receptionist is recorded on `bookedByUserId`. A receptionist cannot set `checkInDate` before today (overnight: calendar day; short stay: before midnight today in the property timezone). An administrator can create a reservation whose check-in is already in the past. Check-out must still be after check-in.
 
-A **short stay** is a day-use visit of 1–7 hours. It does not take the night, does not add a sold night, and uses the room type’s package price for that length. A room with a pending, confirmed, or checked-in overnight reservation is closed to short stays on every reserved night (check-in inclusive, check-out exclusive), including the morning before an evening arrival. While that overnight guest is still checked in, the checkout morning is closed too. After checkout, a short stay also waits until the open checkout clean is finished.
+A **short stay** is a day-use visit of 1–7 hours. It does not take the night, does not add a sold night, and uses the room type’s package price for that length. A room with a pending, confirmed, or checked-in overnight reservation is closed to short stays on every reserved night (check-in inclusive, check-out exclusive), including the morning before an evening arrival. While that overnight guest is still checked in, the checkout morning is closed too. After checkout, a short stay and an overnight check-in both wait until the vacant room has no open housekeeping task. That means the checkout clean is finished and a supervisor has passed the inspection. A future overnight booking does not wait.
 
-A **retainer** is not a separate stay. It is a checked-in overnight guest whose checkout falls inside the property’s `retainerReminderDays` window (default 1, so today and tomorrow), or who is marked `mayExtend` and checks out within 7 days. The desk records follow-up and can add 1 or 2 nights at the nightly rate. The stay does not extend by itself.
+A **retainer** is not a separate stay. It is a checked-in overnight guest whose checkout falls inside the property’s `retainerReminderDays` window (default 1, so today and tomorrow), or who is marked `mayExtend` and checks out within 7 days. The desk records follow-up, sets the new length with − and +, then chooses Extend stay. `extendOvernightStay` adds 1–30 nights at the nightly rate. The stay does not extend by itself. Balance is the stay charge minus the booking deposit minus desk cash (`paymentType: "reservation"`, `includedInDeposit: false`). A deposit that already covers the booked stay is not collected again at check-in. Extra nights show on this balance and are collected at checkout.
 
 ---
 
@@ -234,9 +234,10 @@ Represents housekeeping work and room-readiness tracking. Assignees live on `tas
 - `propertyId` (FK): Reference to Property
 - `roomId` (FK): Reference to Room
 - `taskType`: Type (checkout, stayover, deep-clean, inspection)
-- `status`: Status (pending, in-progress, completed, skipped)
+- `status`: Status (pending, in-progress, completed, skipped, failed). `failed` is an inspection that did not pass. `skipped` is not allowed on an inspection.
 - `priority`: Priority level (low, medium, high, urgent)
-- `source`: Origin (manual, front_desk, reservation_checkout, reservation_stayover). `front_desk` is a receptionist request with no lead.
+- `source`: Origin (manual, front_desk, reservation_checkout, reservation_stayover, maintenance). `front_desk` is a receptionist request with no lead. `maintenance` is the clean opened when a work order on the room is completed.
+- `followsTaskId` (FK, optional): The clean this inspection is judging. Set when the clean finishes and the inspection is opened.
 - `reservationId` (FK, optional): Reservation that triggered auto-create
 - `templateId` (FK, optional): Task template used at create
 - `createdBy` (FK, optional): User who created the task (null on auto-create)
@@ -246,14 +247,14 @@ Represents housekeeping work and room-readiness tracking. Assignees live on `tas
 - `completedAt`: Actual completion time (optional)
 - `estimatedDuration`: Estimated duration in minutes (productivity-only; does not post Hours)
 - `actualDuration`: Actual duration in minutes (from startedAt on complete)
-- `notes`: Task notes (required reason on skip)
+- `notes`: Task notes (required reason on skip, and on a failed inspection)
 - `checklist`: Snapshot of template steps `{ id, label, isComplete }[]`
 - `createdAt`: Timestamp of creation
 - `updatedAt`: Timestamp of last update
 
-**Uniqueness**: at most one **open** checkout task per room; at most one **open** stayover per room per calendar day.
+**Uniqueness**: at most one **open** checkout task per room; at most one **open** stayover per room per calendar day; at most one **open** inspection per room.
 
-**Purpose**: Tracks housekeeping operations, productivity, and room readiness. Room status is not `dirty`/`cleaning`; front desk infers unreadiness from open housekeeping tasks. Completing a checkout-clean task sets `Room.lastCleanedAt`.
+**Purpose**: Tracks housekeeping operations, productivity, and room readiness. Room status is not `dirty`/`cleaning`. A vacant room is Ready only when no housekeeping task on it is open. The lead’s completed clean opens an inspection and does not set `Room.lastCleanedAt`. The supervisor pass does. An occupied clean sets `lastCleanedAt` and opens a spot-check that does not block check-in. Failing an inspection opens a reclean. The last open task on a vacant room cannot be deleted.
 
 ---
 
@@ -1892,7 +1893,7 @@ Tracks all system actions for compliance and security auditing.
 
 #### Room → HousekeepingTask (One-to-Many)
 - **Relationship**: A Room can have many HousekeepingTasks.
-- **Explanation**: Tracks all housekeeping activities for each room (checkout cleaning, stayover service, deep cleaning, inspections). Open tasks on the room are how front desk infers unreadiness.
+- **Explanation**: Tracks all housekeeping activities for each room (checkout cleaning, stayover service, deep cleaning, inspections). A vacant room with any open task is not ready to sell. The inspection that follows a clean is the release.
 
 #### Property → HousekeepingTask (One-to-Many)
 - **Relationship**: A Property has many HousekeepingTasks.
@@ -1900,7 +1901,7 @@ Tracks all system actions for compliance and security auditing.
 
 #### Reservation → HousekeepingTask (One-to-Many, Optional)
 - **Relationship**: A Reservation can trigger HousekeepingTasks (`source` checkout or stayover).
-- **Explanation**: Check-in creates stayover; checkout creates checkout-clean. A receptionist can also file `source: front_desk` with no lead. Duplicate open tasks are blocked by uniqueness rules.
+- **Explanation**: Check-in creates stayover; checkout creates checkout-clean. Completing a clean creates the inspection (`followsTaskId`). Completing a maintenance order on the room creates a stayover or checkout clean (`source: maintenance`). A receptionist can also file `source: front_desk` with no lead. Duplicate open tasks are blocked by uniqueness rules.
 
 ---
 
@@ -1916,7 +1917,7 @@ Tracks all system actions for compliance and security auditing.
 
 #### HousekeepingTask / MaintenanceOrder / InventoryTask → TaskAssignment (One-to-Many)
 - **Relationship**: Each work record has zero or more assignments (at most one lead).
-- **Explanation**: Shared assignment pattern. Completion requires a lead (or a supervisor acting as completer).
+- **Explanation**: Shared assignment pattern. A clean is completed by its lead or a supervisor. The inspection that follows is passed or failed by a supervisor, or by the inspection lead when they did not lead that clean.
 
 #### Employee → TaskAssignment (One-to-Many)
 - **Relationship**: An Employee can be lead or helper on many assignments.
@@ -2509,7 +2510,7 @@ Beverages relationships: see Bar ERD/PRD.
 
 10. **Comprehensive Reporting & Analytics**: Report and ReportSnapshot entities enable calculation of all four metric categories (Operational Performance, Profitability, Cost & Efficiency, Liquidity & Solvency) from entity data. Reports aggregate data from Reservation, RestaurantOrder, beverage `orders`, JournalEntry, Payroll, InventoryTransaction, Asset, and ChartOfAccounts entities. Persona-based access control ensures appropriate metric visibility (daily, monthly, yearly) for different user roles. All metrics are derived from transactional data, ensuring accuracy and real-time availability. G3 uses completed housekeeping + maintenance + inventory tasks with `completedAt <= dueAt`.
 
-11. **Task Assignment**: Shared `taskAssignments` / `taskTemplates` / `taskSlaDefaults`. No generic Task table. Room readiness is inferred from open housekeeping tasks. A receptionist request (`source: front_desk`) is an unassigned housekeeping task.
+11. **Task Assignment**: Shared `taskAssignments` / `taskTemplates` / `taskSlaDefaults`. No generic Task table. A vacant room is ready to sell only after its housekeeping inspection is passed. A receptionist request (`source: front_desk`) is an unassigned housekeeping task. An inspection stores `followsTaskId` for the clean it judges.
 
 12. **Organizational billing**: BillAccount (cadence) → BillPeriod (cycle) → Payment + Expense on mark-paid. Payroll, maintenance complete-with-cost, PO mark-paid, and Record expense use the same `postCashOutflow` helper. No `UtilityBill` table. Duplicate check before billed expense insert. Journals from billing are later.
 

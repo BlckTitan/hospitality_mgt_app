@@ -2,6 +2,7 @@ import { mutation, query, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requirePermission } from './lib/rbac';
+import { housekeepingSaleGate, roomSaleBlockMessage } from './lib/taskAssignment';
 
 async function openHousekeepingByRoom(ctx: QueryCtx, propertyId: Id<'properties'>) {
   const pending = await ctx.db
@@ -17,23 +18,20 @@ async function openHousekeepingByRoom(ctx: QueryCtx, propertyId: Id<'properties'
     )
     .collect();
 
-  const openByRoom = new Map<string, { checkout: boolean; anyOpen: boolean }>();
+  const openByRoom = new Map<string, Array<{ taskType: string }>>();
   for (const task of [...pending, ...inProgress]) {
-    const current = openByRoom.get(task.roomId) ?? { checkout: false, anyOpen: false };
-    current.anyOpen = true;
-    if (task.taskType === 'checkout') current.checkout = true;
+    const current = openByRoom.get(task.roomId) ?? [];
+    current.push({ taskType: task.taskType });
     openByRoom.set(task.roomId, current);
   }
   return openByRoom;
 }
 
-function readinessForRoom(openByRoom: Map<string, { checkout: boolean; anyOpen: boolean }>, roomId: string) {
-  const open = openByRoom.get(roomId);
-  return {
-    isReady: !open?.checkout,
-    hasOpenHousekeeping: Boolean(open?.anyOpen),
-    hasOpenCheckout: Boolean(open?.checkout),
-  };
+function readinessForRoom(
+  openByRoom: Map<string, Array<{ taskType: string }>>,
+  room: { _id: string; status: string },
+) {
+  return housekeepingSaleGate(room.status, openByRoom.get(room._id) ?? []);
 }
 
 export const getAllRooms = query({
@@ -54,7 +52,7 @@ export const getAllRooms = query({
           return {
             ...room,
             roomType,
-            ...readinessForRoom(openByRoom, room._id),
+            ...readinessForRoom(openByRoom, room),
           };
         })
       );
@@ -81,7 +79,7 @@ export const getRoom = query({
 
       return {
         success: true,
-        data: { ...room, roomType, ...readinessForRoom(openByRoom, room._id) },
+        data: { ...room, roomType, ...readinessForRoom(openByRoom, room) },
       };
     } catch (error) {
       console.log(`Failed to fetch room: ${error}`);
@@ -184,6 +182,14 @@ export const updateRoom = mutation({
       }
       if (roomType.propertyId !== existingRoom.propertyId) {
         return { success: false, message: 'Room type does not belong to this property' };
+      }
+
+      const liftingBlock =
+        (existingRoom.status === 'out-of-order' || existingRoom.status === 'maintenance')
+        && (args.status === 'available' || args.status === 'occupied');
+      if (liftingBlock) {
+        const block = await roomSaleBlockMessage(ctx, args.roomId);
+        if (block) return { success: false, message: block };
       }
 
       const now = Date.now();

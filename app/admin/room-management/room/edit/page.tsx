@@ -50,6 +50,12 @@ export default function EditRoomPage() {
       <div className="min-w-0">
         <h1 className="text-2xl font-bold text-gray-800">Edit Room</h1>
         <p className="text-gray-600">Update room number, floor, type, and status. Occupied is set by check-in, not by this form.</p>
+        {room.housekeepingPhase === 'dirty' && room.status !== 'occupied' && (
+          <p className="text-amber-700 mt-1">This room is not ready. Housekeeping has to finish the clean, and a supervisor has to inspect it, before it can be sold or returned to service.</p>
+        )}
+        {room.housekeepingPhase === 'awaiting-inspection' && room.status !== 'occupied' && (
+          <p className="text-sky-800 mt-1">This room is clean and waiting for a supervisor inspection. Front desk can sell it, or return it from out of order, after that pass.</p>
+        )}
       </div>
         <BackLink />
       </header>

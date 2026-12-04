@@ -4,6 +4,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { getAuthContext, hasGranularPermission, scopeAuthContextToProperty } from "../lib/rbac";
 import { canReadCompensation, stripCompensation } from "../lib/staffAccess";
 import { rowMatchesSearch } from "../lib/rowSearch";
+import { loadStaySettlement } from "../lib/staySettlement";
 
 const TABLE_READ_PERMISSIONS = {
   staffs: "staff.read",
@@ -288,7 +289,7 @@ async function searchReservations(
   const sliced = manualPage(matched, cursor, pageSize);
   return {
     ...sliced,
-    page: sliced.page.map((reservation) => {
+    page: await Promise.all(sliced.page.map(async (reservation) => {
       const guest = guestById.get(reservation.guestId) ?? null;
       const room = roomById.get(reservation.roomId);
       const roomType = room ? (roomTypeById.get(room.roomTypeId) ?? null) : null;
@@ -302,8 +303,9 @@ async function searchReservations(
         bookedBy: bookedByUser
           ? { _id: bookedByUser._id, name: bookedByUser.name, email: bookedByUser.email }
           : null,
+        settlement: await loadStaySettlement(ctx, reservation),
       };
-    }),
+    })),
   };
 }
 
@@ -549,6 +551,7 @@ export const getPaginatedData = query({
               guest,
               room: room ? { ...room, roomType } : null,
               bookedBy,
+              settlement: await loadStaySettlement(ctx, reservation),
             };
           }),
         );

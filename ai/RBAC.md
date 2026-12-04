@@ -308,10 +308,10 @@ Staff (Housekeeping Staff / Maintenance Staff / storekeepers with `beverages` or
 **Role mapping:**
 - Administrator, Director, General Manager, Operations Manager: full `*.read|assign|update|complete` for all three modules
 - Supervisor: assign + complete across housekeeping / maintenance / inventory task modules. The Maintenance matrix cell is LIMITED, and the order keys are seeded explicitly
-- Housekeeping (`Housekeeping` role name): `housekeeping.task.read` + `update`; complete only as lead
+- Housekeeping (`Housekeeping` role name): `housekeeping.task.read` + `update`; mark a clean completed only as lead. Passing or failing an inspection needs assign/complete, or being the inspection lead when that person did not lead the clean (`followsTaskId`)
 - Maintenance Staff: `maintenance.order.read` + `update`; complete only as lead
 - Bartender / Cook / Chef / Kitchen Assistant: `inventory.task.read` + `update`; complete only as lead
-- Receptionist: `housekeeping.task.read` (room readiness from open tasks) and `housekeeping.task.request` (file an unassigned task for a room: type, priority, schedule, and a required note). No lead, helpers, status, assign, update, or complete. Templates and SLA stay on `housekeeping.task.assign`. Check-in and check-out still create stayover and checkout-clean on their own.
+- Receptionist: `housekeeping.task.read` (room readiness from open tasks) and `housekeeping.task.request` (file an unassigned task for a room: type, priority, schedule, and a required note). No lead, helpers, status, assign, update, or complete. Templates and SLA stay on `housekeeping.task.assign`. Check-in and check-out still create stayover and checkout-clean on their own. Check-in is refused while a vacant room has an open clean or an inspection that has not been passed. Returning a room from out of order or maintenance has the same gate.
 
 ---
 

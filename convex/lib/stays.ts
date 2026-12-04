@@ -2,6 +2,7 @@ import { MutationCtx, QueryCtx } from '../_generated/server';
 import { Doc, Id } from '../_generated/dataModel';
 import { localDayBounds } from './billingPeriods';
 import { zonedWallTimeToUtc } from './rotation';
+import { roomSaleBlockMessage } from './taskAssignment';
 
 export const SHORT_STAY_HOURS = [1, 2, 3, 4, 5, 6, 7] as const;
 export const HOUR_MS = 60 * 60 * 1000;
@@ -219,14 +220,5 @@ export async function roomHasOpenCheckoutClean(
   ctx: QueryCtx | MutationCtx,
   roomId: Id<'rooms'>,
 ): Promise<boolean> {
-  for (const status of ['pending', 'in-progress'] as const) {
-    const task = await ctx.db
-      .query('housekeepingTasks')
-      .withIndex('by_roomId_taskType_status', (q) =>
-        q.eq('roomId', roomId).eq('taskType', 'checkout').eq('status', status),
-      )
-      .first();
-    if (task) return true;
-  }
-  return false;
+  return (await roomSaleBlockMessage(ctx, roomId)) !== null;
 }

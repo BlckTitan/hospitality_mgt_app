@@ -4,7 +4,7 @@ import { Id } from './_generated/dataModel';
 import { requirePermission, tryRequirePermission, AuthContext, isAdministratorAtProperty } from './lib/rbac';
 import { resolveDeskOperator } from './lib/deskOperator';
 import { peopleSearchName } from './lib/searchNames';
-import { maybeCreateCheckoutOnCheckOut, maybeCreateStayoverOnCheckIn } from './lib/taskAssignment';
+import { maybeCreateCheckoutOnCheckOut, maybeCreateStayoverOnCheckIn, roomSaleBlockMessage } from './lib/taskAssignment';
 import { propertyTimeZone, localDayBounds } from './lib/billingPeriods';
 import { zonedWallTimeToUtc } from './lib/rotation';
 import {
@@ -23,8 +23,8 @@ import {
   shortStayRateFor,
   stayCalendarKey,
   stayKindOf,
-  roomHasOpenCheckoutClean,
 } from './lib/stays';
+import { collectionRefusal, depositAboveStay, loadStaySettlement, reconcileStay } from './lib/staySettlement';
 
 function generateConfirmationNumber(timestamp: number): string {
   const date = new Date(timestamp);
@@ -109,10 +109,12 @@ async function bookingConflict(
     .collect();
   const others = existing.filter((row) => row._id !== args.excludeId && isBlockingStatus(row.status));
 
+  if (args.stayKind === 'short' || args.checkingIn) {
+    const block = await roomSaleBlockMessage(ctx, args.roomId);
+    if (block) return block;
+  }
+
   if (args.stayKind === 'short') {
-    if (await roomHasOpenCheckoutClean(ctx, args.roomId)) {
-      return 'Room is not ready. Finish the checkout clean before a short stay.';
-    }
     if (args.checkingIn && others.some((row) => row.status === 'checked-in')) {
       return 'Room is occupied until the current guest checks out';
     }
@@ -275,7 +277,13 @@ export const getReservation = query({
           return { ...payment, evidence: evidence ? { ...evidence, fileUrl } : null };
         }),
       );
-      const paidTotal = payments.reduce((sum, row) => sum + row.amount, 0);
+      const settlement = reconcileStay({
+        totalAmount: reservation.totalAmount,
+        depositAmount: reservation.depositAmount,
+        checkedInAt: reservation.checkedInAt,
+        checkedOutAt: reservation.checkedOutAt,
+        payments,
+      });
 
       return {
         success: true,
@@ -289,7 +297,8 @@ export const getReservation = query({
           checkedOutBy,
           retainerFollowedUpBy,
           payments: paymentsWithEvidence,
-          paidTotal,
+          paidTotal: settlement.counterReceived,
+          settlement,
         },
       };
     } catch (error) {
@@ -383,6 +392,9 @@ export const createReservation = mutation({
           return { success: false, message: 'Check-out date must be after check-in date' };
         }
       }
+
+      const depositError = depositAboveStay(args.depositAmount, totalAmount);
+      if (depositError) return { success: false, message: depositError };
 
       const now = Date.now();
       if (
@@ -562,6 +574,7 @@ async function recordReservationPayment(
     paidAt: now,
     createdBy: args.createdBy,
     createdAt: now,
+    includedInDeposit: false,
   });
 
   if (args.paymentMethod === 'cash') {
@@ -685,6 +698,13 @@ export const updateReservation = mutation({
         }
       }
 
+      const depositError = depositAboveStay(
+        args.depositAmount,
+        totalAmount,
+        existingReservation.depositAmount,
+      );
+      if (depositError) return { success: false, message: depositError };
+
       if (isBlockingStatus(existingReservation.status)) {
         const conflict = await bookingConflict(ctx, {
           roomId: args.roomId,
@@ -800,6 +820,9 @@ export const checkInReservation = mutation({
 
     const now = Date.now();
     const amount = args.amountCollected ?? 0;
+    const settlement = await loadStaySettlement(ctx, reservation);
+    const refused = collectionRefusal(amount, settlement, 'check-in');
+    if (refused) return { success: false, message: refused };
     const paymentMethod = args.paymentMethod ?? 'cash';
     const posted = await recordReservationPayment(ctx, {
       propertyId: reservation.propertyId,
@@ -817,7 +840,6 @@ export const checkInReservation = mutation({
     if (posted && 'error' in posted) {
       return { success: false, message: posted.error };
     }
-    const nextDeposit = (reservation.depositAmount ?? 0) + (amount > 0 ? amount : 0);
 
     await ctx.db.patch(args.reservationId, {
       status: 'checked-in',
@@ -825,7 +847,6 @@ export const checkInReservation = mutation({
       checkedInByUserId: duty.operator.userId,
       ...(duty.operator.staffId ? { checkedInByEmployeeId: duty.operator.staffId } : {}),
       ...(duty.operator.shiftId ? { checkedInShiftId: duty.operator.shiftId } : {}),
-      depositAmount: nextDeposit,
       updatedAt: now,
     });
     await syncRoomOccupancy(ctx, reservation.roomId);
@@ -859,6 +880,9 @@ export const checkOutReservation = mutation({
 
     const now = Date.now();
     const amount = args.amountCollected ?? 0;
+    const settlement = await loadStaySettlement(ctx, reservation);
+    const refused = collectionRefusal(amount, settlement, 'check-out');
+    if (refused) return { success: false, message: refused };
     const paymentMethod = args.paymentMethod ?? 'cash';
     const posted = await recordReservationPayment(ctx, {
       propertyId: reservation.propertyId,
@@ -952,7 +976,7 @@ const retainerFollowUpValidator = v.union(
 export const extendOvernightStay = mutation({
   args: {
     reservationId: v.id('reservations'),
-    extraNights: v.union(v.literal(1), v.literal(2)),
+    extraNights: v.number(),
     ...deskActorArgs,
   },
   handler: async (ctx, args) => {
@@ -963,6 +987,9 @@ export const extendOvernightStay = mutation({
     if (duty.ok === false) return { success: false, message: duty.message };
     if (reservation.status !== 'checked-in' || isShortStay(reservation)) {
       return { success: false, message: 'Only a checked-in overnight guest can extend' };
+    }
+    if (!Number.isInteger(args.extraNights) || args.extraNights < 1 || args.extraNights > 30) {
+      return { success: false, message: 'Add between 1 and 30 nights' };
     }
 
     const property = await ctx.db.get(reservation.propertyId);
@@ -992,7 +1019,7 @@ export const extendOvernightStay = mutation({
     });
     return {
       success: true,
-      message: `Stay extended by ${args.extraNights} night${args.extraNights === 1 ? '' : 's'}`,
+      message: `Stay extended to ${nights + args.extraNights} nights. The extra charge stays on this retainer and is collected at checkout.`,
     };
   },
 });
@@ -1085,13 +1112,7 @@ export const getDeskReminders = query({
       const early = Boolean(reservation.mayExtend) && checkoutKey <= extendEnd;
       if (!inWindow && !early) continue;
 
-      const payments = await ctx.db
-        .query('payments')
-        .withIndex('by_reference', (q) =>
-          q.eq('referenceType', 'Reservation').eq('referenceId', reservation._id),
-        )
-        .collect();
-      const paidTotal = payments.reduce((sum, row) => sum + row.amount, 0);
+      const settlement = await loadStaySettlement(ctx, reservation);
       const bookedNights = Math.max(
         1,
         overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone),
@@ -1108,7 +1129,9 @@ export const getDeskReminders = query({
         bookedNights,
         nightsSoFar: Math.min(bookedNights, elapsed),
         totalAmount: reservation.totalAmount,
-        balance: reservation.totalAmount - paidTotal,
+        deposit: settlement.deposit,
+        counterReceived: settlement.counterReceived,
+        balance: settlement.balance,
         mayExtend: Boolean(reservation.mayExtend),
         overdue: checkoutKey < today.dateKey,
         followUp: reservation.retainerFollowUp ?? 'not-contacted',

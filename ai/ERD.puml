@@ -121,6 +121,7 @@ package "Room Management" {
         + numberOfGuests : Integer
         + rate : Decimal
         + totalAmount : Decimal
+        ' Booking deposit. Desk cash is a payment and is not added here.
         + depositAmount : Decimal
         + status : String
         + source : String

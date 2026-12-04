@@ -13,6 +13,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { formatPropertyMoney, usePropertyCurrency } from "../../../inventory-management/components/money";
 import { DeskOperatorBar, useDeskOperator } from "../../components/deskOperator";
 import { nightsBetweenDateInputs } from "../../stayDates";
+import { roomSaleNote } from "../../../../../lib/roomHousekeeping";
 
 type GuestMode = "existing" | "new";
 
@@ -399,9 +400,7 @@ goToList("/admin/room-management/reservation");
 
   const roomOptions = availableRooms.map((room: any) => ({
     value: room._id,
-    label: `${room.roomNumber} - ${room.roomType?.name || "N/A"} (${room.status}${
-      room.isReady === false ? ", not ready" : ""
-    })`,
+    label: `${room.roomNumber} - ${room.roomType?.name || "N/A"} (${room.status}${roomSaleNote(room)})`,
   }));
 
   return (
@@ -690,6 +689,9 @@ goToList("/admin/room-management/reservation");
           error={errors.depositAmount}
         />
       </div>
+      <p className="-mt-1 mb-4 text-xs text-gray-500">
+        Deposit is money already paid for this stay. When it covers the full stay, check-in does not take cash again. If the guest stays longer, add the nights on the retainer list and collect the difference at checkout.
+      </p>
 
       <div
         className="mb-2 flex h-fit w-full flex-col gap-1 lg:mb-4 lg:flex-row lg:items-center lg:justify-between

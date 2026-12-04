@@ -107,25 +107,15 @@ The agent checks available rooms. The system queries:
   - `bookedByUserId: <signed-in User id>` (receptionist on duty)
   - `stayKind: "overnight"`
 
-A short stay is the same mutation with `stayKind: "short"`, a clock `checkInDate`, and `durationHours` from 1 to 7. The server sets `checkOutDate`, `rate`, and `totalAmount` from `shortStayRates` for that room type. It refuses the room when an overnight reservation already holds that calendar day, while an overnight guest is still checked in on the checkout morning, or while a checkout clean is open. Short stays do not count as sold nights.
+A short stay is the same mutation with `stayKind: "short"`, a clock `checkInDate`, and `durationHours` from 1 to 7. The server sets `checkOutDate`, `rate`, and `totalAmount` from `shortStayRates` for that room type. It refuses the room when an overnight reservation already holds that calendar day, while an overnight guest is still checked in on the checkout morning, or while the vacant room is not housekeeping-ready (an open clean or an inspection that has not been passed). Check-in of an overnight stay is refused for the same housekeeping reason. A future overnight booking is still allowed. Short stays do not count as sold nights.
 
 A receptionist cannot create a stay that already started. Overnight check-in is compared as a calendar day; a short stay cannot start before midnight today in the property timezone. An administrator can. The form skips that check when desk mode is `admin`, and `createReservation` enforces the same rule with `isAdministratorAtProperty`. Check-out must still be after check-in.
 
-When a checked-in overnight guest may stay longer, the desk marks `mayExtend` or waits for the property reminder window (`retainerReminderDays`, default today and tomorrow). `getDeskReminders` lists them with balance and the last follow-up. `extendOvernightStay` adds one or two nights at the nightly rate and records the follow-up as extending. The guest is not extended automatically.
+When a checked-in overnight guest may stay longer, the desk marks `mayExtend` or waits for the property reminder window (`retainerReminderDays`, default today and tomorrow). `getDeskReminders` lists deposit, desk cash, balance, and the last follow-up. The receptionist sets the new length with − and +, then chooses Extend stay. `extendOvernightStay` adds that many nights (1–30) at the nightly rate and records the follow-up as extending. The guest is not extended automatically. The extra charge is collected at checkout.
 
 **Step 3: Payment Processing**
 
-John pays a $200 deposit via credit card. A **Payment** record is created:
-- `paymentId: 3001`
-- `propertyId: 1`
-- `paymentType: "reservation"`
-- `referenceType: "Reservation"`
-- `referenceId: 10001`
-- `amount: $200`
-- `paymentMethod: "card"`
-- `status: "completed"`
-
-The **Reservation** record is updated: `depositAmount: $200`.
+John pays a $200 deposit toward the $405 stay. That money is stored only on the reservation as `depositAmount: $200`. It is not also inserted as a payment. Check-in may collect at most the unpaid balance ($205). That desk collection is a **Payment** (`paymentType: "reservation"`, `includedInDeposit: false`) and does not increase `depositAmount`. If the deposit had covered the whole stay, check-in would take no cash.
 
 **Step 4: Check-In Day Arrives**
 
@@ -167,8 +157,8 @@ On July 18th, John checks out:
 1. **Reservation** updated: `status: "checked-out"`, `checkedOutAt: 2024-07-18 11:00:00`
 2. Final payment processed: Remaining balance ($205) charged to card
 3. **Payment** record created: `paymentId: 3002`, `amount: $205`, `referenceType: "Reservation"`, `referenceId: 10001`
-4. **Room** updated: `status: "available"` (room status is not set to dirty/cleaning)
-5. **HousekeepingTask** created for checkout cleaning (`source: reservation_checkout`, high priority). Front desk treats the room as **not ready** while this task is open (`pending` or `in-progress`). Lead is the housekeeping department supervisor.
+4. **Room** updated: `status: "available"` (room status is not set to dirty/cleaning). The room is not ready to sell.
+5. **HousekeepingTask** created for checkout cleaning (`source: reservation_checkout`, high priority). Lead is the housekeeping department supervisor. Front desk cannot check a guest in while this task, or the inspection that follows it, is open.
 
 **Step 7: Financial Posting**
 
@@ -216,27 +206,32 @@ Maria starts cleaning Room 205:
 
 **Task Completion (9:30 AM)**
 
-Maria is the **lead**, so she can complete:
-1. Updates **HousekeepingTask**: 
-   - `status: "completed"`
+Maria is the **lead**, so she can mark the clean done. Helpers cannot.
+1. Updates **HousekeepingTask**:
+   - `status: "completed"` (shown as Cleaned)
    - `completedAt: 2024-07-18 09:30:00`
    - `actualDuration: 75` minutes (vs. `estimatedDuration: 60`) — productivity-only; does not post Hours
    - `notes: "Room in excellent condition"`
-2. Updates **Room**: 
-   - `lastCleanedAt: 2024-07-18 09:30:00`
-   - `status` remains `"available"` (it was already available at checkout). The room is now ready because no open housekeeping task remains.
+2. **Room** stays `"available"`. `lastCleanedAt` is not set yet. The room list shows **Awaiting inspection**.
+3. The system opens one **HousekeepingTask** inspection (`followsTaskId` is Maria’s clean, `source: reservation_checkout`). The lead is the housekeeping department supervisor, not Maria. A second open inspection is not created.
 
-The system tracks productivity: Maria completed the task in 75 minutes, which is 15 minutes over estimate. This data feeds into performance reports. On-time vs SLA uses `completedAt <= dueAt` (G3).
+**Inspection (9:40 AM)**
+
+Mike passes the inspection. Maria cannot pass her own clean. A user with assign or complete permission can, including when they cleaned the room themselves.
+1. Inspection `status: "completed"` (shown as Passed). `failed` with a note would send Room 205 back for another checkout clean.
+2. **Room** `lastCleanedAt: 2024-07-18 09:40:00`. `status` stays `"available"`. The list shows **Ready**, and front desk can check the next guest in.
+
+The system tracks productivity: Maria completed the clean in 75 minutes, which is 15 minutes over estimate. This data feeds into performance reports. On-time vs SLA uses `completedAt <= dueAt` (G3). A failed inspection is not a completion.
 
 ### Room Status Management
 
 The **Room** entity's `status` field drives sellability:
-- `"available"`: Can be sold. **Not the same as housekeeping-ready.** If an open checkout (or other) housekeeping task exists, front desk still treats the room as not ready.
-- `"occupied"`: Currently has guests
-- `"out-of-order"`: Cannot be sold (maintenance issue)
-- `"maintenance"`: Under repair
+- `"available"`: Can be sold once housekeeping is Ready. An open clean shows **Not ready**. An open inspection and no open clean shows **Awaiting inspection**.
+- `"occupied"`: Currently has guests. An open stayover shows **Not serviced**. An open spot-check shows **Spot-check**. Neither blocks the desk. When both are done, the list shows **Serviced**.
+- `"out-of-order"`: Cannot be sold (maintenance issue). Front desk can return it to `available` only after the room is Ready.
+- `"maintenance"`: Under repair. Same return rule as out of order.
 
-There is no `dirty` / `cleaning` status. Readiness = no open housekeeping tasks on the room.
+There is no `dirty` / `cleaning` status. Readiness is derived from open housekeeping tasks. The supervisor’s inspection pass is what releases a vacant room.
 
 A receptionist can also file a **HousekeepingTask** during the stay (`source: "front_desk"`) for extra towels, a spill, or an early clean. The note is required. No lead is chosen; the row stays on the unassigned board until a supervisor assigns it. That request does not open templates, SLA, or task edit.
 
@@ -508,7 +503,7 @@ A guest reports a broken AC in Room 301:
    - List Cost shows `150` in the property currency (actual preferred over estimated `85` and over parts total)
    - `resolutionNotes: "Replaced compressor. System tested and working."`
 
-6. **Room** updated: `status: "available"`
+6. **Room** status is not changed. If the room is occupied, a stayover task is opened (`source: maintenance`). Otherwise a checkout clean is opened. The room stays off sale until that clean is finished and a supervisor passes the inspection. Front desk then sets `status` back to `"available"`.
 
 7. **Asset** updated (if AC is tracked as asset and this order is not a repeating schedule):
    - `lastMaintenanceDate: 2024-07-18`
@@ -751,7 +746,7 @@ The report aggregates:
 5. **JournalEntry** created for Restaurant revenue
 
 **Day 2 (July 16):**
-1. **HousekeepingTask** (stayover service) completed
+1. **HousekeepingTask** (stayover service) cleaned, then a supervisor spot-check. The room stays occupied.
 2. Inventory used (cleaning supplies) tracked via **InventoryTransaction**
 3. Restaurant dinner: **RestaurantOrder** created, **RestaurantTable** assigned
 4. Payment processed, **JournalEntry** created
@@ -759,7 +754,7 @@ The report aggregates:
 **Day 3 (July 17):**
 1. AC breaks in room: **MaintenanceOrder** created
 2. Room temporarily out of order
-3. Maintenance completed, room available again
+3. Maintenance completed. Housekeeping cleans, a supervisor inspects, then front desk returns the room to available.
 4. **Expense** created for repair, **Document** (invoice) attached
 
 **Day 4 (July 18):**
@@ -767,7 +762,7 @@ The report aggregates:
 2. Final **Payment** processed
 3. **HousekeepingTask** (checkout cleaning) assigned
 4. **JournalEntry** created for room revenue
-5. Room ready for next guest
+5. Lead marks the room cleaned, supervisor passes the inspection, then the room is ready for the next guest
 
 **End of Month:**
 - All transactions aggregated in **Report** (monthly statement)

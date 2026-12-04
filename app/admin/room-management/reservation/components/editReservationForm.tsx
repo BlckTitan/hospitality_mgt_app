@@ -13,6 +13,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { ReservationLifecycleActions, ReservationPaymentHistory } from "./reservationLifecycle";
 import { formatPropertyMoney, usePropertyCurrency } from "../../../inventory-management/components/money";
 import { DeskOperatorBar, useDeskOperator } from "../../components/deskOperator";
+import { roomSaleNote } from "../../../../../lib/roomHousekeeping";
 import { nightsBetweenDateInputs } from "../../stayDates";
 import { RetainerActions } from "../../components/deskReminders";
 
@@ -53,6 +54,7 @@ export function FormComponent({
   retainerFollowedUpBy,
   propertyId,
   paidTotal = 0,
+  settlement,
   payments = [],
   bookedBy,
   checkedInBy,
@@ -78,6 +80,14 @@ export function FormComponent({
   specialRequests?: string;
   propertyId: string;
   paidTotal?: number;
+  settlement?: {
+    stayCharge: number;
+    deposit: number;
+    counterReceived: number;
+    covered: number;
+    balance: number;
+    depositCoversStay: boolean;
+  };
   bookedBy?: { name: string; email?: string } | null;
   checkedInBy?: { name: string; email?: string } | null;
   checkedOutBy?: { name: string; email?: string } | null;
@@ -224,7 +234,7 @@ export function FormComponent({
 
   const roomOptions = availableRooms.map((room: any) => ({
     value: room._id,
-    label: `${room.roomNumber} - ${room.roomType?.name || 'N/A'} (${room.status}${room.isReady === false ? ', not ready' : ''})`,
+    label: `${room.roomNumber} - ${room.roomType?.name || 'N/A'} (${room.status}${roomSaleNote(room)})`,
   }));
 
   const isClosed = status === 'checked-out' || status === 'cancelled';
@@ -238,6 +248,7 @@ export function FormComponent({
         totalAmount={totalAmount}
         paidTotal={paidTotal}
         depositAmount={depositAmount ?? 0}
+        settlement={settlement}
         currency={currency}
       />
       <ReservationPaymentHistory payments={payments} currency={currency} />
@@ -350,6 +361,7 @@ export function FormComponent({
           <p className="mb-2 text-sm font-medium">Retainer follow-up</p>
           <RetainerActions
             reservationId={id}
+            bookedNights={nights}
             followUp={retainerFollowUp ?? 'not-contacted'}
             note={retainerNote}
             followedUpAt={retainerFollowedUpAt}
@@ -416,6 +428,9 @@ export function FormComponent({
           error={errors.depositAmount}
         />
       </div>
+      <p className="-mt-2 mb-4 text-xs text-gray-500">
+        Deposit is money already paid for this stay. It is not collected again at check-in. Extra nights are added on the retainer list and collected at checkout.
+      </p>
 
       <div
         className='w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-1 

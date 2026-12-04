@@ -89,7 +89,7 @@ export default function HousekeepingTasks({ currentPropertyId }: { currentProper
       key: "status",
       render: (_value, row) => (
         <span className={`px-2 py-1 rounded text-white ${statusClass(row.status)}`}>
-          {row.status}
+          {statusLabel(row.taskType, row.status)}
         </span>
       ),
     },
@@ -172,9 +172,17 @@ export default function HousekeepingTasks({ currentPropertyId }: { currentProper
   );
 }
 
+function statusLabel(taskType: string, status: string) {
+  if (taskType === "inspection" && status === "completed") return "passed";
+  if (taskType === "inspection" && status === "failed") return "failed";
+  if (status === "completed") return "cleaned";
+  return status;
+}
+
 function statusClass(status: string) {
   if (status === "completed") return "bg-green-600";
   if (status === "in-progress") return "bg-blue-600";
+  if (status === "failed") return "bg-red-600";
   if (status === "skipped") return "bg-gray-600";
   return "bg-yellow-600";
 }

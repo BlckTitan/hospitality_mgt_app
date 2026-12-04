@@ -164,7 +164,9 @@ export function OccupancyCalendar({ propertyId }: { propertyId: Id<'properties'>
                     <div className="font-medium">
                       {room.roomNumber}
                       {!room.isReady && (
-                        <span className="ml-1 text-[10px] text-amber-600">Not ready</span>
+                        <span className="ml-1 text-[10px] text-amber-600">
+                          {room.housekeepingPhase === 'awaiting-inspection' ? 'Awaiting inspection' : 'Not ready'}
+                        </span>
                       )}
                     </div>
                     <div className="text-[10px] text-slate-500">

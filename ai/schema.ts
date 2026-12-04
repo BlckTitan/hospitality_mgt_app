@@ -176,6 +176,7 @@ export default defineSchema({
     numberOfGuests: v.number(),
     rate: v.number(),
     totalAmount: v.number(),
+    // Booking deposit only. Desk cash is a payment and is not added here.
     depositAmount: v.optional(v.number()),
     status: v.string(), // pending, confirmed, checked-in, checked-out, cancelled
     source: v.optional(v.string()),
@@ -1482,6 +1483,8 @@ export default defineSchema({
     amount: v.number(),
     paymentMethod: v.string(), // cash, card, bank_transfer, check
     status: v.string(), // pending, completed, failed, refunded
+    // False when reservation desk cash is stored only on this payment, not also on depositAmount.
+    includedInDeposit: v.optional(v.boolean()),
     paidAt: v.optional(v.number()),
     createdBy: v.id("users"),
     createdAt: v.number(),

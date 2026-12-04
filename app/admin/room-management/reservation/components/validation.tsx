@@ -100,8 +100,15 @@ const sharedReservationFields = {
 
   depositAmount: yup
     .number()
+    .transform((value, original) => (original === "" || original == null || Number.isNaN(value) ? 0 : value))
     .typeError("Deposit amount must be a number")
-    .min(0, "Deposit amount cannot be negative"),
+    .min(0, "Deposit amount cannot be negative")
+    .test("within-stay", "Deposit cannot be more than the stay charge", function (value) {
+      const total = this.parent?.totalAmount;
+      if (typeof value !== "number" || !Number.isFinite(value)) return true;
+      if (typeof total !== "number" || !Number.isFinite(total)) return true;
+      return value <= total + 0.009;
+    }),
 
   status: yup
     .string()
@@ -219,7 +226,11 @@ export const editFormSchema = yup.object().shape({
   numberOfGuests: sharedReservationFields.numberOfGuests,
   rate: sharedReservationFields.rate,
   totalAmount: sharedReservationFields.totalAmount,
-  depositAmount: sharedReservationFields.depositAmount,
+  depositAmount: yup
+    .number()
+    .transform((value, original) => (original === "" || original == null || Number.isNaN(value) ? 0 : value))
+    .typeError("Deposit amount must be a number")
+    .min(0, "Deposit amount cannot be negative"),
   source: sharedReservationFields.source,
   specialRequests: sharedReservationFields.specialRequests,
 });

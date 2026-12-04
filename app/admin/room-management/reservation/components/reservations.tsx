@@ -39,6 +39,14 @@ interface ReservationProps {
   rate: number;
   totalAmount: number;
   depositAmount?: number;
+  settlement?: {
+    stayCharge: number;
+    deposit: number;
+    counterReceived: number;
+    covered: number;
+    balance: number;
+    depositCoversStay: boolean;
+  };
   status: string;
   stayKind?: 'overnight' | 'short';
   durationHours?: number;
@@ -111,6 +119,7 @@ const Reservations = ({ propertyId, timeZone }: { propertyId: string; timeZone?:
           status={row.status}
           totalAmount={row.totalAmount}
           depositAmount={row.depositAmount ?? 0}
+          settlement={row.settlement}
           currency={currency}
           layout="compact"
           rowActions={
@@ -186,6 +195,20 @@ const Reservations = ({ propertyId, timeZone }: { propertyId: string; timeZone?:
       key: 'totalAmount',
       render: (value, row) => (
         <span>{formatPropertyMoney(row.totalAmount, currency)}</span>
+      )
+    },
+    {
+      label: 'Deposit',
+      key: 'depositAmount',
+      render: (_value, row) => (
+        <span>{formatPropertyMoney(row.settlement?.deposit ?? row.depositAmount ?? 0, currency)}</span>
+      )
+    },
+    {
+      label: 'Balance',
+      key: 'settlement',
+      render: (_value, row) => (
+        <span>{formatPropertyMoney(row.settlement?.balance ?? Math.max(0, row.totalAmount - (row.depositAmount ?? 0)), currency)}</span>
       )
     },
     {

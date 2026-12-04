@@ -53,7 +53,7 @@ Hospitality operators juggle siloed systems for reservations, POS, payroll, proc
   - Room inventory, status, rates, occupancy forecasts.
   - Short stays: 1–7 hour day-use with a package price per length. A room reserved overnight is not offered for a short stay on those nights.
   - Check-in cannot be in the past for a receptionist. An administrator can book a stay that already started. Check-out must still be after check-in.
-  - Retainer follow-up: reminder list for checked-in overnight guests whose checkout is near or who may extend, with +1 / +2 night actions.
+  - Retainer follow-up: reminder list for checked-in overnight guests whose checkout is near or who may extend. − and + set the new length, then Extend stay adds those nights (1–30). A deposit that covers the booked stay is not collected again at check-in. Extra nights are collected at checkout.
   - Revenue tracking: room sales, discounts, net revPAR metrics.
   - Housekeeping assignments, checklists, supplies usage (lead + helpers; see Task Assignment).
 2. **Beverages Management** *(independent module — live)*
@@ -141,7 +141,7 @@ Hospitality operators juggle siloed systems for reservations, POS, payroll, proc
 - Calendar view of occupancy, maintenance blocks, housekeeping status.
 - Revenue module aggregating bookings by source, promotions, taxes.
 - Housekeeping workflow with task templates, productivity time tracking, and supply usage deduction from inventory. Assignment, SLA, auto-create, and completion rules: Task Assignment.
-- Room status stays `available | occupied | out-of-order | maintenance`. Front desk infers unreadiness from **open housekeeping tasks** on the room (do not add `dirty` / `cleaning`). Completing a checkout-clean task sets `Room.lastCleanedAt`.
+- Room status stays `available | occupied | out-of-order | maintenance`. Do not add `dirty` / `cleaning`. A vacant room is not sellable while any housekeeping task on it is open. The lead’s clean does not release it: that opens an inspection, and a supervisor pass is what sets `Room.lastCleanedAt` and lets front desk check in. An occupied room stays occupied; its spot-check does not block the desk.
 
 
 
@@ -225,26 +225,29 @@ Hospitality operators juggle siloed systems for reservations, POS, payroll, proc
 
 Shared assignment, SLA, templates, and checklists across housekeeping, maintenance, and inventory restock/putaway. There is **no generic** `Task` **table** — each module keeps its own work record (`HousekeepingTask`, `MaintenanceOrder`, `InventoryTask`) and shares `taskAssignments`, `taskTemplates`, and `taskSlaDefaults`.
 
-- **Assignees**: one **lead** plus optional **helpers** (`taskAssignments.role`). Any assignee may start the work. **Only the lead or a supervisor may complete.** Skip (housekeeping) and cancel (maintenance / inventory) are supervisor-only; reason goes in `notes`.
+- **Assignees**: one **lead** plus optional **helpers** (`taskAssignments.role`). Any assignee may start the work. **Only the lead or a supervisor may mark a clean completed.** Skip (housekeeping cleans) and cancel (maintenance / inventory) are supervisor-only; reason goes in `notes`. An inspection cannot be skipped.
 - **Lead requirement**: completion is blocked without a lead. Auto-created work gets the **department supervisor** as lead when one can be resolved; otherwise it stays `pending` with no lead on the supervisor board.
 - **Department for default lead**: housekeeping → `housekeeping`; maintenance → `maintenance`; inventory restock/putaway → `beverages` (bar/storekeeper) or property inventory supervisors as configured. Resolution: active staff at the property in that department who have at least one direct report (`managerId`); if several, prefer the one with no `managerId`.
 - **Assignee constraints**: `active`, same property. Manual create: lead defaults to the acting supervisor’s linked staff if they are in-department, else the department supervisor. Optional helpers. Maintenance may also name a `Supplier` (vendor does the physical work; the staff lead still owns in-app completion).
-- **Status**: `pending` → `in-progress` → `completed`. Housekeeping may `skipped`; maintenance and inventory may `cancelled`.
+- **Status**: `pending` → `in-progress` → `completed`. Housekeeping cleans may `skipped`; an inspection may `failed` (notes required). Maintenance and inventory may `cancelled`.
+- **Room release**: room `status` is not `dirty` / `cleaning`. Derived housekeeping phase for a vacant room: any open clean (`checkout`, `stayover`, or `deep-clean`) is **Not ready**; only an open inspection is **Awaiting inspection**; no open task is **Ready**. An occupied room is not blocked for sale by these tasks. The list shows **Not serviced**, **Spot-check**, or **Serviced**. Check-in (overnight and short stay) and creating or confirming a short stay are refused while the vacant room is not Ready. A future overnight booking is still allowed. Front desk cannot move `out-of-order` or `maintenance` back to `available` or `occupied` until the room is Ready.
+- **Clean then inspect**: the lead (or a supervisor) marks a clean `completed`. That does not set `lastCleanedAt` on a vacant room and does not make it Ready. The system opens one `inspection` (`followsTaskId` points at the clean; lead is the housekeeping department supervisor, not the attendant; `source` is copied). A second open inspection on the room is not created. Passing the inspection (`completed`) requires `housekeeping.task.assign` or `housekeeping.task.complete`, or the inspection lead when they were not the lead of `followsTaskId`. The pass sets `lastCleanedAt` and does not change room `status`. Failing it (`failed`, notes required) opens a reclean: `stayover` if the room is occupied, `deep-clean` if that was the followed task, otherwise `checkout`, led by the previous clean’s lead when known. Deleting the last open task on a vacant room is refused. Completing an occupied clean sets `lastCleanedAt` and opens a spot-check that does not block the desk.
 - **SLA**: every work record has `dueAt` = trigger/create time + property `taskSlaDefaults.dueMinutes` for that module/`typeKey`. Snapshot; later default edits do not rewrite open work. Seeded defaults: checkout 45, stayover 180, emergency WO 120, restock 480, putaway 120, preventive 1440. A scheduled maintenance order is the exception: `dueAt` is the chosen maintenance date.
 - **G3**: percent of **completed** housekeeping + maintenance + inventory tasks in the period with `completedAt <= dueAt`. Skipped/cancelled excluded.
 - **Templates**: reusable checklists per property + module + `typeKey` (optional `roomTypeId` for housekeeping). At create, snapshot steps onto the work record as `{ id, label, isComplete }[]`. Putaway may seed checklist from PO lines (item + qty).
 - **Front-desk request**: a receptionist with `housekeeping.task.request` files a task for a room (`source: front_desk`) with type, priority, optional schedule, and a required note. No lead or helpers. Status stays `pending`. A supervisor assigns it from the unassigned board. This key does not open templates, SLA, edit, or complete.
 - **Auto-create**:
-  - Reservation checkout → housekeeping `checkout` task (open checkout task is what blocks “room ready”; room status is not changed to dirty/cleaning).
-  - Reservation check-in → housekeeping `stayover` task.
+  - Reservation checkout → housekeeping `checkout` task. The room becomes `available` and stays not Ready until that clean is finished and its inspection is passed.
+  - Reservation check-in → housekeeping `stayover` task. The room stays `occupied`.
+  - Maintenance order `completed` with a `roomId` → `stayover` if the room is occupied, otherwise `checkout` (`source: maintenance`). The order does not set the room back to `available`.
   - `inventoryItems.currentQuantity <= reorderPoint` → inventory `restock` task (`suggestedQuantity = reorderQuantity`). Completing restock does **not** create a purchase order.
   - Purchase order status `received` → inventory `putaway` task. Completing putaway does not change PO status beyond `received`.
   - Asset `nextMaintenanceDate` due → maintenance preventive work order; completing updates `lastMaintenanceDate` / `nextMaintenanceDate`.
-- **Uniqueness (open work only)**: one checkout task per room; one stayover per room per calendar day; one restock per inventory item; one putaway per received PO; one preventive work order per asset.
+- **Uniqueness (open work only)**: one checkout task per room; one stayover per room per calendar day; one inspection per room; one restock per inventory item; one putaway per received PO; one preventive work order per asset.
 - **Duration**: `estimatedDuration` / `actualDuration` on housekeeping are productivity-only; they do not post Hours.
 - **Notifications**: in-app this phase.
 - **Boards**: unassigned (no lead), mine (current user’s linked staff), overdue (`dueAt` passed, not completed). Maintenance also has **due soon** (open scheduled order inside `reminderDays`, including overdue).
-- **Permissions**: `housekeeping.task.*` (`read | request | assign | update | complete`), `maintenance.order.*`, `inventory.task.*` with `read | assign | update | complete`. Staff: read/update assigned rows; complete only if lead. Supervisors: assign and complete any in module. Receptionist: read and request only (unassigned task, no staff). Do not gate these screens on `system.admin`.
+- **Permissions**: `housekeeping.task.*` (`read | request | assign | update | complete`), `maintenance.order.*`, `inventory.task.*` with `read | assign | update | complete`. Housekeeping staff: read/update; mark a clean completed only as lead. They do not hold `housekeeping.task.complete`. Passing or failing an inspection needs assign/complete, or the inspection lead when that person did not clean the room. Supervisors: assign and complete any in module, including their own inspection. Receptionist: read and request only (unassigned task, no staff). Do not gate these screens on `system.admin`.
 
 
 
@@ -350,7 +353,7 @@ Organizational billing is the inbox and calendar for standing property obligatio
   - `Property` 1:N `staffs`, `Room`, `InventoryItem`, `Asset`.
   - User 1:1 Staff globally (optional). Staff `managerId` self-FK (direct reports).
   - `Reservation` links `Room`, `Guest`, and yields `JournalEntries`.
-  - `HousekeepingTask` + `MaintenanceOrder` + `InventoryTask` share `taskAssignments` (lead + helpers). Room readiness is inferred from open housekeeping tasks; room status is not `dirty`/`cleaning`.
+  - `HousekeepingTask` + `MaintenanceOrder` + `InventoryTask` share `taskAssignments` (lead + helpers). An inspection may point at the clean it judges (`followsTaskId`). A vacant room is Ready only when no housekeeping task on it is open; the supervisor’s inspection pass is the release. Room status is not `dirty`/`cleaning`.
   - `MaintenanceOrder` 1:N `maintenanceOrderParts` (purchased/used items; optional `inventoryItemId`).
   - `restaurantMenuItems` consume `restaurantInventoryItems` via `recipes` / `recipeLines` (cost on ingredient change; deduct on settle). Older recipe lines may still reference hotel `inventoryItems`. Restaurant POS requires an open restaurant shift. Beverages use `beverageRecipeLines` / float stock independently.
   - Department shift → Employee (default on onboard). Rotation → ordered on/off segments and one active staff phase (`anchorAt`). Roster day (Cover) → who should attend; a rotation occurrence also stores the span. Shift (Attendance Tracker or ad-hoc) → Hours on End shift / Finalize. A long duty is one session (`clockInAt` / `clockOutAt`).

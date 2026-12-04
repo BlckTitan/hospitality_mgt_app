@@ -30,6 +30,15 @@ type ReservationPayment = {
   evidence?: PaymentEvidence | null;
 };
 
+type StaySettlement = {
+  stayCharge: number;
+  deposit: number;
+  counterReceived: number;
+  covered: number;
+  balance: number;
+  depositCoversStay: boolean;
+};
+
 const STATUS_LABEL: Record<string, { bg: string; text: string }> = {
   pending: { bg: 'bg-yellow-600', text: 'Pending' },
   confirmed: { bg: 'bg-blue-600', text: 'Confirmed' },
@@ -115,6 +124,7 @@ export function ReservationLifecycleActions({
   totalAmount,
   paidTotal = 0,
   depositAmount = 0,
+  settlement,
   currency,
   layout = 'full',
   rowActions,
@@ -124,6 +134,8 @@ export function ReservationLifecycleActions({
   totalAmount: number;
   paidTotal?: number;
   depositAmount?: number;
+  /** Deposit, desk cash, and balance after they have been reconciled. */
+  settlement?: StaySettlement;
   currency?: string;
   layout?: 'full' | 'compact';
   /** Table row: edit/delete (and similar) sharing the line under the primary action. */
@@ -138,9 +150,12 @@ export function ReservationLifecycleActions({
 
   const [busy, setBusy] = useState(false);
   const [collecting, setCollecting] = useState<'check-in' | 'check-out' | null>(null);
-  const credited = Math.max(paidTotal, depositAmount);
-  const remaining = Math.max(0, totalAmount - credited);
-  const [amount, setAmount] = useState(remaining);
+  const stayCharge = settlement?.stayCharge ?? totalAmount;
+  const deposit = settlement?.deposit ?? depositAmount;
+  const deskCash = settlement?.counterReceived ?? paidTotal;
+  const balance = settlement?.balance ?? Math.max(0, Math.round((stayCharge - deposit - deskCash) * 100) / 100);
+  const depositCoversStay = settlement?.depositCoversStay ?? deposit + 0.009 >= stayCharge;
+  const [amount, setAmount] = useState(balance);
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [cashAttested, setCashAttested] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -172,15 +187,37 @@ export function ReservationLifecycleActions({
   };
 
   const startCollecting = (kind: 'check-in' | 'check-out') => {
-    setAmount(remaining);
+    setAmount(balance);
     setMethod('cash');
     setCashAttested(false);
     setReceiptFile(null);
     setCollecting(kind);
   };
 
+  const checkIn = () => {
+    if (balance <= 0.009) {
+      if (!confirm('The deposit covers this stay, so no cash is taken at check-in. Extra nights are added on the retainer list.')) return;
+      void run(() => checkInReservation({ reservationId, amountCollected: 0, ...desk.userArgs }));
+      return;
+    }
+    startCollecting('check-in');
+  };
+
+  const checkOut = () => {
+    if (balance <= 0.009) {
+      if (!confirm('Nothing is due for this stay. Check out?')) return;
+      void run(() => checkOutReservation({ reservationId, amountCollected: 0, ...desk.userArgs }));
+      return;
+    }
+    startCollecting('check-out');
+  };
+
   const submitCollection = async () => {
     const collected = Number.isFinite(amount) ? amount : 0;
+    if (collected > balance + 0.009) {
+      toast.error('Cash collected cannot be more than the balance still due for this stay.');
+      return;
+    }
     if (collected > 0) {
       if (method === 'cash' && !cashAttested) {
         toast.error('Confirm cash was received and counted');
@@ -263,9 +300,15 @@ export function ReservationLifecycleActions({
             body={
               <div>
                 <div className="mb-3 text-sm text-gray-700">
-                  <p className="mb-0"><strong>Total:</strong> {formatPropertyMoney(totalAmount, currency)}</p>
-                  <p className="mb-0"><strong>Paid:</strong> {formatPropertyMoney(credited, currency)}</p>
-                  <p className="mb-0"><strong>Balance:</strong> {formatPropertyMoney(remaining, currency)}</p>
+                  <p className="mb-0"><strong>Stay:</strong> {formatPropertyMoney(stayCharge, currency)}</p>
+                  <p className="mb-0"><strong>Deposit:</strong> {formatPropertyMoney(deposit, currency)}</p>
+                  <p className="mb-0"><strong>Cash at desk:</strong> {formatPropertyMoney(deskCash, currency)}</p>
+                  <p className="mb-0"><strong>Balance:</strong> {formatPropertyMoney(balance, currency)}</p>
+                  <p className="mt-2 mb-0 text-gray-600">
+                    {collecting === 'check-in'
+                      ? 'Collect only the balance. The deposit is already counted, so it is not taken again.'
+                      : 'This balance is what the deposit and desk cash do not cover. Extra nights from the retainer list are included here.'}
+                  </p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-sm">
@@ -273,9 +316,17 @@ export function ReservationLifecycleActions({
                     <input
                       type="number"
                       min={0}
+                      max={balance}
                       step="0.01"
                       value={Number.isFinite(amount) ? amount : 0}
-                      onChange={(event) => setAmount(Number(event.target.value))}
+                      onChange={(event) => {
+                        const next = Number(event.target.value);
+                        if (!Number.isFinite(next)) {
+                          setAmount(0);
+                          return;
+                        }
+                        setAmount(Math.min(balance, Math.max(0, next)));
+                      }}
                       className="mt-1 w-full rounded border p-2"
                     />
                   </label>
@@ -359,7 +410,7 @@ export function ReservationLifecycleActions({
             size="sm"
             className="px-2"
             disabled={busy || desk.blocked}
-            onClick={() => startCollecting('check-in')}
+            onClick={checkIn}
           >
             Check in
           </Button>
@@ -370,7 +421,7 @@ export function ReservationLifecycleActions({
             size="sm"
             className="px-2"
             disabled={busy || desk.blocked}
-            onClick={() => startCollecting('check-out')}
+            onClick={checkOut}
           >
             Checkout
           </Button>
@@ -410,13 +461,20 @@ export function ReservationLifecycleActions({
           <ReservationStatusBadge status={status} />
         </div>
         <div className="text-sm text-gray-700">
-          <p className="mb-0"><strong>Total:</strong> {formatPropertyMoney(totalAmount, currency)}</p>
-          <p className="mb-0"><strong>Paid:</strong> {formatPropertyMoney(credited, currency)}</p>
-          <p className="mb-0"><strong>Balance:</strong> {formatPropertyMoney(remaining, currency)}</p>
+          <p className="mb-0"><strong>Stay:</strong> {formatPropertyMoney(stayCharge, currency)}</p>
+          <p className="mb-0"><strong>Deposit:</strong> {formatPropertyMoney(deposit, currency)}</p>
+          <p className="mb-0"><strong>Cash at desk:</strong> {formatPropertyMoney(deskCash, currency)}</p>
+          <p className="mb-0"><strong>Balance:</strong> {formatPropertyMoney(balance, currency)}</p>
         </div>
       </div>
       <p className="mt-2 mb-0 text-sm text-gray-600">
-        Status changes only through these actions. Payment over zero needs evidence — cash attestation or a receipt file.
+        {canCheckIn && depositCoversStay
+          ? 'The deposit covers this stay, so check-in does not take cash. Extra nights are added on the retainer list and collected at checkout.'
+          : canCheckIn
+            ? 'Collect only the balance still due. A deposit is not taken again as cash at the desk.'
+            : canCheckOut
+              ? 'Checkout collects only the balance still due. Extra nights added on the retainer list are included in that balance.'
+              : 'Payment over zero needs evidence — cash attestation or a receipt file.'}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {canConfirm && (
@@ -439,7 +497,7 @@ export function ReservationLifecycleActions({
             size="sm"
             className="w-fit px-2"
             disabled={busy || desk.blocked}
-            onClick={() => startCollecting('check-in')}
+            onClick={checkIn}
           >
             Check in
           </Button>
@@ -450,7 +508,7 @@ export function ReservationLifecycleActions({
             size="sm"
             className="w-fit px-2"
             disabled={busy || desk.blocked}
-            onClick={() => startCollecting('check-out')}
+            onClick={checkOut}
           >
             Check out
           </Button>

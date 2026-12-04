@@ -65,6 +65,7 @@ export default function Page() {
         specialRequests={reservation.specialRequests}
         propertyId={reservation.propertyId}
         paidTotal={reservation.paidTotal ?? 0}
+        settlement={reservation.settlement}
         payments={reservation.payments ?? []}
         bookedBy={reservation.bookedBy ?? null}
         checkedInBy={reservation.checkedInBy ?? null}

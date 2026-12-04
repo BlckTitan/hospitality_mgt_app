@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import { localDayBounds, propertyTimeZone } from './lib/billingPeriods';
 import { isShortStay, rangesOverlap, stayCalendarKey } from './lib/stays';
+import { housekeepingSaleGate } from './lib/taskAssignment';
 
 const BLOCKING_STATUSES = new Set(['pending', 'confirmed', 'checked-in']);
 const SOLD_STATUSES = new Set(['confirmed', 'checked-in', 'checked-out']);
@@ -173,7 +174,8 @@ export const getOccupancyCalendar = query({
         const hk = hkByRoom.get(room._id) ?? [];
         const maintenanceDays = maintenanceDaysByRoom.get(room._id);
         const structurallyBlocked = room.status === 'out-of-order' || room.status === 'maintenance';
-        const hasOpenCheckout = hk.some((task) => task.taskType === 'checkout');
+        const gate = housekeepingSaleGate(room.status, hk);
+        const hasOpenCheckout = gate.hasOpenCheckout;
 
         if (room.isActive && !structurallyBlocked) {
           availableNights += daysInMonth;
@@ -212,7 +214,7 @@ export const getOccupancyCalendar = query({
           if (day.isToday && (kind === 'occupied' || dayUse.some((row) => row.status === 'checked-in'))) {
             occupiedToday += 1;
           }
-          if (day.isToday && hasOpenCheckout) notReadyToday += 1;
+          if (day.isToday && !gate.isReady) notReadyToday += 1;
 
           return {
             dateKey: day.dateKey,
@@ -231,7 +233,8 @@ export const getOccupancyCalendar = query({
           floor: room.floor,
           status: room.status,
           isActive: room.isActive,
-          isReady: !hasOpenCheckout,
+          isReady: gate.isReady,
+          housekeepingPhase: gate.housekeepingPhase,
           roomType: roomType
             ? { _id: roomType._id, name: roomType.name }
             : null,

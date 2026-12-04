@@ -27,12 +27,23 @@ interface RoomProps {
   createdAt: number;
   updatedAt: number;
   isReady?: boolean;
+  housekeepingPhase?: 'ready' | 'dirty' | 'awaiting-inspection';
   hasOpenHousekeeping?: boolean;
   roomType?: {
     _id: string;
     name: string;
     baseRate: number;
   };
+}
+
+function housekeepingBadge(row: { status: string; housekeepingPhase?: string; isReady?: boolean }) {
+  const phase = row.housekeepingPhase ?? (row.isReady === false ? 'dirty' : 'ready');
+  if (row.status === 'occupied' && phase === 'dirty') return { label: 'Not serviced', className: 'bg-amber-600' };
+  if (row.status === 'occupied' && phase === 'awaiting-inspection') return { label: 'Spot-check', className: 'bg-sky-700' };
+  if (row.status === 'occupied' && phase === 'ready') return { label: 'Serviced', className: 'bg-green-600' };
+  if (phase === 'awaiting-inspection') return { label: 'Awaiting inspection', className: 'bg-sky-700' };
+  if (phase === 'dirty') return { label: 'Not ready', className: 'bg-amber-600' };
+  return { label: 'Ready', className: 'bg-green-600' };
 }
 
 const Rooms = ({ currentPropertyId }: { currentPropertyId: Id<"properties"> }) => {
@@ -101,15 +112,16 @@ const Rooms = ({ currentPropertyId }: { currentPropertyId: Id<"properties"> }) =
       render: (value, row) => getStatusBadge(row.status)
     },
     {
-      label: 'Ready',
-      key: 'isReady',
-      render: (value, row) => (
-        <p
-          className={`w-fit h-fit px-2 py-1 text-white rounded-sm ${row.isReady ? 'bg-green-600' : 'bg-amber-600'}`}
-        >
-          {row.isReady ? 'Ready' : 'Not ready'}
-        </p>
-      )
+      label: 'Housekeeping',
+      key: 'housekeepingPhase',
+      render: (_value, row) => {
+        const badge = housekeepingBadge(row);
+        return (
+          <p className={`w-fit h-fit px-2 py-1 text-white rounded-sm ${badge.className}`}>
+            {badge.label}
+          </p>
+        );
+      }
     },
     {
       label: 'Last Cleaned',

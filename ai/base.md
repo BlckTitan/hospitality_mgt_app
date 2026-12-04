@@ -107,6 +107,7 @@ interface Room {
   roomNumber: string;
   floor: number;
   status: 'available' | 'occupied' | 'out-of-order' | 'maintenance';
+  /** Set when a vacant-room inspection is passed, or when an occupied clean is completed. */
   lastCleanedAt?: Date;
   notes?: string;
   isActive: boolean;
@@ -159,6 +160,7 @@ interface Reservation {
   numberOfGuests: number;
   rate: number;
   totalAmount: number;
+  /** Booking deposit. Desk cash is a separate payment and is not added here. */
   depositAmount: number;
   status: 'pending' | 'confirmed' | 'checked-in' | 'checked-out' | 'cancelled';
   source: 'direct' | 'ota' | 'walk-in' | 'phone' | 'other';
@@ -207,9 +209,11 @@ interface HousekeepingTask {
   propertyId: string;
   roomId: string;
   taskType: 'checkout' | 'stayover' | 'deep-clean' | 'inspection';
-  status: 'pending' | 'in-progress' | 'completed' | 'skipped';
+  status: 'pending' | 'in-progress' | 'completed' | 'skipped' | 'failed';
   priority: 'low' | 'medium' | 'high' | 'urgent';
-  source: 'manual' | 'front_desk' | 'reservation_checkout' | 'reservation_stayover';
+  source: 'manual' | 'front_desk' | 'reservation_checkout' | 'reservation_stayover' | 'maintenance';
+  /** Clean this inspection is judging. */
+  followsTaskId?: string;
   reservationId?: string;
   templateId?: string;
   createdBy?: string;

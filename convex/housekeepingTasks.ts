@@ -2,17 +2,23 @@ import { mutation, query, MutationCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import {
+  actorIsLead,
   addHelper,
   assignLeadAndHelpers,
-  assertCanComplete,
   assertCanStart,
   canAssign,
+  canCompleteAsSupervisor,
   createHousekeepingWork,
   enrichAssignments,
+  inspectionReleaseRefusal,
   isOpenStatus,
   linkedStaffForUser,
   listAssignments,
   MODULE_PERMS,
+  openHousekeepingTasksForRoom,
+  queueInspectionAfterHousekeeping,
+  recleanAfterFailedInspection,
+  releaseRoomAfterInspection,
   setLead,
 } from './lib/taskAssignment';
 import { Id } from './_generated/dataModel';
@@ -30,6 +36,7 @@ const statusValidator = v.union(
   v.literal('in-progress'),
   v.literal('completed'),
   v.literal('skipped'),
+  v.literal('failed'),
 );
 const priorityValidator = v.union(
   v.literal('low'),
@@ -349,14 +356,50 @@ export const updateHousekeepingTask = mutation({
       if (args.status === 'in-progress' && existingTask.status !== 'in-progress') {
         assertCanStart({ auth, module: 'housekeeping', assignments, staffId: linked?._id ?? null });
       }
+      const nextType = args.taskType ?? existingTask.taskType;
       if (args.status === 'completed' && existingTask.status !== 'completed') {
-        await requirePermission(ctx, MODULE_PERMS.housekeeping.complete, existingTask.propertyId);
-        assertCanComplete({ auth, module: 'housekeeping', assignments, staffId: linked?._id ?? null });
-        if (!assignments.some((row) => row.role === 'lead') && !canAssign(auth, 'housekeeping')) {
-          return { success: false, message: 'A lead must be assigned before completion' };
+        if (nextType === 'inspection') {
+          const refusal = await inspectionReleaseRefusal(ctx, {
+            auth,
+            assignments,
+            staffId: linked?._id ?? null,
+            followsTaskId: existingTask.followsTaskId,
+            failing: false,
+          });
+          if (refusal) return { success: false, message: refusal };
+        } else {
+          const supervisor = canCompleteAsSupervisor(auth, 'housekeeping');
+          if (!supervisor && !actorIsLead(assignments, linked?._id ?? null)) {
+            return { success: false, message: 'Only the lead or a supervisor can mark this room cleaned' };
+          }
+          if (!assignments.some((row) => row.role === 'lead') && !supervisor) {
+            return { success: false, message: 'A lead must be assigned before the room can be marked cleaned' };
+          }
+        }
+      }
+      if (args.status === 'failed') {
+        if (nextType !== 'inspection') {
+          return { success: false, message: 'Only an inspection can be failed' };
+        }
+        const refusal = await inspectionReleaseRefusal(ctx, {
+          auth,
+          assignments,
+          staffId: linked?._id ?? null,
+          followsTaskId: existingTask.followsTaskId,
+          failing: true,
+        });
+        if (refusal) return { success: false, message: refusal };
+        if (!(args.notes ?? existingTask.notes)?.trim()) {
+          return { success: false, message: 'Notes are required when an inspection fails' };
         }
       }
       if (args.status === 'skipped') {
+        if (nextType === 'inspection') {
+          return {
+            success: false,
+            message: 'Pass the inspection to release the room, or fail it with a note to send it back for cleaning',
+          };
+        }
         if (!canAssign(auth, 'housekeeping')) {
           return { success: false, message: 'Only a supervisor can skip a task' };
         }
@@ -413,10 +456,6 @@ export const updateHousekeepingTask = mutation({
         updateData.completedAt = now;
         const startTime = args.startedAt || existingTask.startedAt || now;
         updateData.actualDuration = Math.round((now - startTime) / (1000 * 60));
-        const completedType = args.taskType ?? existingTask.taskType;
-        if (completedType === 'checkout') {
-          await ctx.db.patch(existingTask.roomId, { lastCleanedAt: now, updatedAt: now });
-        }
       } else if (args.completedAt !== undefined) {
         updateData.completedAt = args.completedAt;
       }
@@ -432,7 +471,21 @@ export const updateHousekeepingTask = mutation({
       }
 
       await ctx.db.patch(args.taskId, updateData);
-      return { success: true, message: 'Housekeeping task updated successfully' };
+      const wasOpen = existingTask.status === 'pending' || existingTask.status === 'in-progress';
+      let message = 'Housekeeping task updated successfully';
+      const roomId = args.roomId ?? existingTask.roomId;
+      const finished = { ...existingTask, roomId, taskType: nextType };
+      if (wasOpen && (args.status === 'completed' || args.status === 'skipped') && nextType !== 'inspection') {
+        message = await queueInspectionAfterHousekeeping(ctx, finished, auth.user._id, args.status === 'completed');
+      }
+      if (wasOpen && args.status === 'completed' && nextType === 'inspection') {
+        message = await releaseRoomAfterInspection(ctx, finished);
+      }
+      if (wasOpen && args.status === 'failed' && nextType === 'inspection') {
+        await recleanAfterFailedInspection(ctx, finished, auth.user._id);
+        message = 'Inspection failed. The room went back for cleaning.';
+      }
+      return { success: true, message };
     } catch (error) {
       console.log(`Failed to update housekeeping task: ${error}`);
       return { success: false, message: error instanceof Error ? error.message : 'Failed to update housekeeping task' };
@@ -452,6 +505,19 @@ export const deleteHousekeepingTask = mutation({
     try {
       if (existingTask.status === 'in-progress' || existingTask.status === 'completed') {
         return { success: false, message: 'Cannot delete in-progress or completed tasks' };
+      }
+      if (existingTask.status === 'pending') {
+        const room = await ctx.db.get(existingTask.roomId);
+        if (room && room.status !== 'occupied') {
+          const open = await openHousekeepingTasksForRoom(ctx, existingTask.roomId);
+          const others = open.filter((task) => task._id !== existingTask._id);
+          if (others.length === 0) {
+            return {
+              success: false,
+              message: 'This task is keeping the room off sale. Mark it cleaned so a supervisor can inspect it, or pass the inspection to release the room.',
+            };
+          }
+        }
       }
       const assignments = await listAssignments(ctx, { housekeepingTaskId: args.taskId });
       for (const row of assignments) {
