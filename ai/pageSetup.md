@@ -278,12 +278,12 @@ This document outlines which entities should have dedicated pages and the data f
 
 **Create booking UX:**
 - Search existing guests (`searchGuests`: name search index + phone/email match) or **New guest** (first/last + optional email/phone)
-- Stay kind: **Overnight** (dates, nightly rate) or **Short stay** (start time, 1–7 hours). Short-stay total comes from `shortStayRates` for that room type and length. The server rejects a length with no price, a room reserved overnight on that day, and a vacant room that is not housekeeping-ready. The room label says “not ready” or “awaiting inspection”. Check-in of either stay kind uses that same gate. A future overnight booking does not.
+- Stay kind: **Overnight** (dates, nightly rate; the server sets the total to rate × nights) or **Short stay** (start time, 1–7 hours). Short-stay total comes from `shortStayRates` for that room type and length. A discount is a lower nightly rate. The total field is calculated. The server rejects a length with no price, a room reserved overnight on that day, and a vacant room that is not housekeeping-ready. The room label says “not ready” or “awaiting inspection”. Check-in of either stay kind uses that same gate. A future overnight booking does not.
 - Check-in cannot be before today for a receptionist: overnight uses the calendar day, and a short stay cannot start before midnight today (property timezone on the server). An administrator (`isAdministratorAtProperty`) may create a stay whose check-in is already in the past. Check-out must still be after check-in.
 - Overnight form can mark **May extend**
 - One submit → `createReservation` with either `guestId` or `newGuest`; server sets `bookedByUserId` from the receptionist on the desk
 - An administrator is not a receptionist. The reservation dropdown lists every active receptionist at the property, on duty or not. Administrators are left out. The administrator picks one; that person is recorded on the booking
-- Deposit cannot be more than the stay charge. When the deposit covers the stay, check-in does not take cash. The list shows Deposit and Balance beside the stay total. Balance is the stay charge minus the booking deposit minus cash already taken at the desk.
+- Deposit cannot be more than the room charge. When the deposit covers the room charge and nothing incidental is due, check-in does not take cash. The list shows Deposit and Balance beside the stay total. Balance is the room charge plus food-and-beverage incidentals, minus the booking deposit, minus completed desk payments. A negative balance is shown as a credit. Checkout of an overnight guest uses the balance after unused nights are released.
 - Optional deep link `?guest_id=` from Guests **Book stay**
 - List shows Stay: Overnight, or Short plus hours
 
@@ -436,7 +436,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 **Data Fetching:**
 - `listSellableBeverages`, `listBarsForPos`, `listStayReservationsForPos`, `getOrder`
 - Mutations: `createOrder`, `addLine`, `voidLine`, `voidOrder`, `setRoomContext`, `settleOrder`, `markOpenTab`
-- Room charge writes `payments` on the beverage Order and a Reservation `fnb_room_charge` payment, and still adds that amount to `depositAmount`. Lodging balance removes room-charge payments, so a bar tab is not treated as a room deposit or as cash at the desk. Note: payment method key may still say `fnb_room_charge` until a rename migration.
+- Room charge writes `payments` on the beverage Order and a Reservation `fnb_room_charge` payment. It does not change `depositAmount`. The folio balance adds that incidental to the room charge, so the guest pays it at checkout. It is not desk cash and it is not lodging revenue. Note: payment method key may still say `fnb_room_charge` until a rename migration.
 
 **Rendering Strategy: SSR** — live Convex subscriptions.
 
@@ -1719,7 +1719,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Data Fetching:**
 - Properties via `listAccessibleProperties` (auth `propertyIds` only; do not use `getAllProperties`, which needs `properties.read`)
 - Summaries are tabs. P&L / RevPAR is listed when the user has `reports.financial.read`. Other tabs appear only if the module read key is present; the active tab’s query runs:
-  - P&L / RevPAR: `getFinancialReport` (`reports.financial.read`) — day / week / month / year via `cashPeriod`; rooms + Beverages revenue + Restaurant revenue (`restaurantRevenue`), expenses by category, occupancy, ADR, RevPAR, TRevPAR, GOP, GOPPAR
+  - P&L / RevPAR: `getFinancialReport` (`reports.financial.read`) — day / week / month / year via `cashPeriod`; earned room nights and short stays, plus Beverages revenue and Restaurant revenue (`restaurantRevenue`). On-the-books room revenue is separate and is not in the total. Expenses by category, occupancy, ADR, RevPAR, TRevPAR, GOP, GOPPAR. Spec: `ai/dashboard.md`
   - Rooms: `getRoomsSnapshot` (`rooms.read` or `reservations.read`) — occupancy counts; today’s arrivals / departures / in-house (max 5 each)
   - Front desk reminders (`getDeskReminders`, on `/admin/room-management` and `/admin/room-management/reservation`): short stays ending within an hour, and retainer follow-ups for checked-in overnight guests. The lodging overview itself requires `reports.read`.
   - Housekeeping: `getHousekeepingSnapshot` (`housekeeping.task.read`) — open / overdue / unassigned; up to 5 overdue titles

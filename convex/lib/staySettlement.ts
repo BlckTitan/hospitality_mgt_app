@@ -4,9 +4,6 @@ import { Doc } from '../_generated/dataModel';
 /** Ignore sub-cent differences when comparing money. */
 export const MONEY_EPSILON = 0.009;
 
-/** Legacy check-in copied desk cash into depositAmount in the same mutation. */
-const FOLD_WINDOW_MS = 60_000;
-
 const ROOM_CHARGE_TYPES = new Set(['fnb_room_charge', 'restaurant_room_charge']);
 
 export function roundMoney(amount: number): number {
@@ -17,6 +14,7 @@ export function roundMoney(amount: number): number {
 export type LodgingPayment = {
   amount: number;
   paymentType?: string;
+  status?: string;
   paidAt?: number;
   /**
    * false: desk cash recorded on its own, not copied into depositAmount.
@@ -26,17 +24,19 @@ export type LodgingPayment = {
 };
 
 export type StaySettlement = {
-  /** Charge for the current length of stay. */
+  /** Agreed room charge for the current length of stay. */
   stayCharge: number;
+  /** Food and beverage posted to the room. Collected at checkout, not a deposit. */
+  incidentals: number;
   /** Money paid before arrival. Desk cash is not included again. */
   deposit: number;
-  /** Cash, card, or transfer taken at the desk. Counted once. */
+  /** Completed cash, card, or transfer taken at the desk. Counted once. */
   counterReceived: number;
   /** Deposit plus desk collections. */
   covered: number;
-  /** Still owed for this stay length. */
+  /** Room charge plus incidentals, minus deposit and desk collections. Negative is a credit due. */
   balance: number;
-  /** The booking deposit already pays the current stay, so check-in takes no cash. */
+  /** The booking deposit already pays the room charge, and nothing incidental is due. */
   depositCoversStay: boolean;
 };
 
@@ -52,9 +52,14 @@ function isDeskPayment(payment: LodgingPayment): boolean {
   return !payment.paymentType || payment.paymentType === 'reservation';
 }
 
+function isCompleted(payment: LodgingPayment): boolean {
+  return payment.status == null || payment.status === 'completed';
+}
+
 /**
  * Older check-ins stored the same cash in depositAmount and in a payment.
  * Checkout cash was only a payment. New payments set includedInDeposit to false.
+ * A missing flag folds when the payment sits closer to check-in than to checkout.
  */
 function paymentFoldedIntoDeposit(
   payment: LodgingPayment,
@@ -65,10 +70,18 @@ function paymentFoldedIntoDeposit(
   if (payment.includedInDeposit === false) return false;
   if (payment.includedInDeposit === true) return true;
   if (checkedInAt == null || payment.paidAt == null) return false;
-  const fromCheckIn = Math.abs(payment.paidAt - checkedInAt);
-  if (fromCheckIn > FOLD_WINDOW_MS) return false;
   if (checkedOutAt == null) return true;
-  return fromCheckIn <= Math.abs(payment.paidAt - checkedOutAt);
+  return Math.abs(payment.paidAt - checkedInAt) <= Math.abs(payment.paidAt - checkedOutAt);
+}
+
+export function incidentalTotal(payments: LodgingPayment[]): number {
+  let total = 0;
+  for (const payment of payments) {
+    if (!isCompleted(payment)) continue;
+    if (!ROOM_CHARGE_TYPES.has(payment.paymentType ?? '')) continue;
+    total = roundMoney(total + Math.max(0, payment.amount));
+  }
+  return total;
 }
 
 export function reconcileStay(input: StayMoneyInput): StaySettlement {
@@ -79,6 +92,7 @@ export function reconcileStay(input: StayMoneyInput): StaySettlement {
   let roomCharges = 0;
 
   for (const payment of input.payments) {
+    if (!isCompleted(payment)) continue;
     const amount = roundMoney(Math.max(0, payment.amount));
     if (amount <= 0) continue;
     if (ROOM_CHARGE_TYPES.has(payment.paymentType ?? '')) {
@@ -92,13 +106,14 @@ export function reconcileStay(input: StayMoneyInput): StaySettlement {
     }
   }
 
-  const deposit = roundMoney(Math.max(0, storedDeposit - roomCharges - folded));
+  const deposit = roundMoney(Math.max(0, storedDeposit - folded));
   const covered = roundMoney(deposit + counter);
-  const balance = roundMoney(Math.max(0, stayCharge - covered));
-  const depositCoversStay = deposit + MONEY_EPSILON >= stayCharge;
+  const balance = roundMoney(stayCharge + roomCharges - covered);
+  const depositCoversStay = deposit + MONEY_EPSILON >= stayCharge && roomCharges <= MONEY_EPSILON;
 
   return {
     stayCharge,
+    incidentals: roomCharges,
     deposit,
     counterReceived: counter,
     covered,
@@ -145,6 +160,11 @@ export function collectionRefusal(amount: number, settlement: StaySettlement, wh
   if (!Number.isFinite(amount) || amount < -MONEY_EPSILON) return 'Amount collected cannot be negative';
   if (amount <= MONEY_EPSILON) return null;
   if (settlement.balance <= MONEY_EPSILON) {
+    if (settlement.balance < -MONEY_EPSILON) {
+      return when === 'check-out'
+        ? 'This stay has a credit. Check out without taking more money.'
+        : 'This stay is already covered. Check in without taking cash.';
+    }
     return when === 'check-in'
       ? 'This stay is already covered by the deposit. Check in without taking cash. Extra nights are added on the retainer list and collected at checkout.'
       : 'Nothing is due. The deposit and cash already taken cover this stay.';

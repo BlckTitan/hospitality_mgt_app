@@ -15,6 +15,7 @@ interface FormInputProps{
     inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']
     step?: number | string
     disabled?: boolean
+    readOnly?: boolean
 }
 
 export default function InputComponent({
@@ -29,6 +30,7 @@ export default function InputComponent({
   inputMode,
   step,
   disabled,
+  readOnly,
 }: FormInputProps) {
   return (
     <Field id={id} label={label} widthClass={fieldWidthClass(inputWidth)}>
@@ -40,6 +42,7 @@ export default function InputComponent({
         inputMode={inputMode}
         step={step}
         disabled={disabled}
+        readOnly={readOnly}
         {...register}
       />
       {error && <span className="text-red-500 text-sm">{error.message}</span>}

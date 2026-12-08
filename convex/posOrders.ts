@@ -211,12 +211,6 @@ async function applyRoomChargeToReservation(
     createdAt: args.now,
   });
 
-  const nextDeposit = (reservation.depositAmount ?? 0) + args.amount;
-  await ctx.db.patch(args.reservationId, {
-    depositAmount: nextDeposit,
-    updatedAt: args.now,
-  });
-
   return { success: true as const };
 }
 

@@ -90,8 +90,8 @@ Money: format with the selected property’s `currency` (same pattern as invento
 
 **Revenue**
 
-- Rooms: overlapping nights of `confirmed` / `checked-in` / `checked-out` **overnight** reservations in the period. Nightly amount is `rate` when `rate > 0`, otherwise `totalAmount / stay nights`. Short stays are excluded from sold nights.
-- Short stays: `totalAmount` of `confirmed` / `checked-in` / `checked-out` reservations with `stayKind: "short"` whose clock interval overlaps the period (`shortStayRevenue`). Not part of ADR or sold nights.
+- Rooms: earned nights of `checked-in` / `checked-out` **overnight** stays. A night earns when it is inside the actual stay and is today or earlier. The nightly amount is the agreed rate: `totalAmount / nights` when that total was discounted, otherwise `rate`. Early checkout is recognized on the shortened stay. Short stays are excluded from sold nights. `onTheBooksRevenue` is confirmed nights from today forward, plus future nights of a guest already in house. It is not part of total revenue, ADR, or RevPAR.
+- Short stays: the package `totalAmount` once, on the property-local arrival date, for stays that are checked in or checked out and whose arrival day is today or earlier (`shortStayRevenue`). A visit that crosses midnight is not counted again in the next period. Not part of ADR or sold nights.
 - Beverages: settled beverage POS `orders.totalAmount` (plus `amountPaid` on `open_tab`) whose `openedAtDateKey` is in `[start, end)` property-local keys. Stock-implied `userStockLogs.salesValue` is **not** included (avoids double count); it remains on the bar hub as control.
 - Restaurant: settled / open_tab `restaurantOrders` totals (`restaurantRevenue`) — do not merge with beverage `orders`.
 - Total revenue = rooms + short stays + Beverages (POS) + Restaurant.
@@ -101,10 +101,11 @@ Money: format with the selected property’s `currency` (same pattern as invento
 - `expenses` in the period (`by_propertyId_expenseDate`), summed by category: Billing (`utilities`), Inventory (`supplies`), Payroll (`staff`), Maintenance, Other.
 - GOP = total revenue − total expenses.
 
-**Room inventory (current, not historical)**
+**Room inventory**
 
-- Sellable rooms = active rooms whose status is not `out-of-order` or `maintenance`.
-- Available room nights = sellable rooms × period nights.
+- Past dates: every active room.
+- Today and later: active rooms whose status is not `out-of-order` or `maintenance`.
+- Available room nights = the sum of that count across the period. `sellableRooms` on the response is still the count sellable today.
 - Occupancy = rooms sold nights / available room nights.
 - ADR = room revenue / rooms sold nights.
 - RevPAR = room revenue / available room nights.

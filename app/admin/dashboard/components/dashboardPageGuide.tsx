@@ -13,12 +13,12 @@ const SECTIONS: GuideSection[] = [
   {
     id: 'occupancy',
     title: 'Occupancy',
-    body: 'Overnight nights sold divided by nights you could have sold. Rooms out of order or in maintenance are left out, and a short stay is not a sold night. Available nights use rooms that are sellable now, so a room taken out of service today is left out of earlier dates too.',
+    body: 'Nights a guest has already stayed, divided by nights you could have sold. A confirmed booking that has not checked in is on the books, not occupied. A short stay is not a sold night. Past dates count every active room. Rooms out of order or in maintenance are left out of today and later dates.',
   },
   {
     id: 'adr',
     title: 'ADR',
-    body: 'The average price of a sold night.',
+    body: 'The average agreed price of a night the guest kept. A discount is a lower nightly rate, so this matches the folio.',
   },
   {
     id: 'revpar',

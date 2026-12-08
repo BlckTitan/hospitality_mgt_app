@@ -3,7 +3,8 @@ import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { tryRequirePermission } from './lib/rbac';
 import { localDayBounds, propertyTimeZone } from './lib/billingPeriods';
-import { addDateKey, DAY_MS, eachOvernightNightKey, isShortStay, overnightNightCount, utcDateKey } from './lib/stays';
+import { eachLodgingPosting, roomSellsOnDate } from './lib/lodgingRevenue';
+import { addDateKey, DAY_MS, isShortStay, utcDateKey } from './lib/stays';
 import { staffDisplayName } from './lib/shiftHelpers';
 
 const ROW_CAP = 4000;
@@ -25,6 +26,7 @@ type Grain = 'day' | 'week' | 'month' | 'year';
 type DayStat = {
   roomRevenue: number;
   shortStayRevenue: number;
+  onTheBooks: number;
   soldNights: number;
   collected: number;
 };
@@ -37,7 +39,7 @@ type RoomStat = {
 };
 
 function emptyDay(): DayStat {
-  return { roomRevenue: 0, shortStayRevenue: 0, soldNights: 0, collected: 0 };
+  return { roomRevenue: 0, shortStayRevenue: 0, onTheBooks: 0, soldNights: 0, collected: 0 };
 }
 
 function emptyRoom(): RoomStat {
@@ -212,36 +214,26 @@ async function loadPayments(
   return { rows: kept, truncated: rows.length >= ROW_CAP };
 }
 
-function addNightRevenue(
+function postStay(
   reservation: Doc<'reservations'>,
   startKey: string,
   endKey: string,
   days: Map<string, DayStat>,
   timeZone: string,
-  onNight?: (dateKey: string, nightly: number) => void,
+  todayKey: string,
 ) {
-  const start = utcStart(startKey);
-  const end = utcStart(endKey);
-  if (isShortStay(reservation)) {
-    if (reservation.checkOutDate <= start || reservation.checkInDate >= end) return;
-    const key = utcDateKey(reservation.checkInDate);
-    if (key < startKey || key >= endKey) return;
+  eachLodgingPosting(reservation, timeZone, todayKey, startKey, endKey, (key, amount, kind) => {
     const day = days.get(key);
     if (!day) return;
-    day.shortStayRevenue += reservation.totalAmount;
-    onNight?.(key, reservation.totalAmount);
-    return;
-  }
-  const stayNights = Math.max(1, overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone));
-  const nightly = reservation.rate > 0 ? reservation.rate : reservation.totalAmount / stayNights;
-  for (const key of eachOvernightNightKey(reservation.checkInDate, reservation.checkOutDate, timeZone)) {
-    if (key < startKey || key >= endKey) continue;
-    const day = days.get(key);
-    if (!day) continue;
-    day.roomRevenue += nightly;
-    day.soldNights += 1;
-    onNight?.(key, nightly);
-  }
+    if (kind === 'earned-room') {
+      day.roomRevenue += amount;
+      day.soldNights += 1;
+    } else if (kind === 'earned-short') {
+      day.shortStayRevenue += amount;
+    } else {
+      day.onTheBooks += amount;
+    }
+  });
 }
 
 function dateKeyInRange(ms: number | undefined, timeZone: string, startKey: string, endKey: string) {
@@ -342,32 +334,30 @@ export const getLodgingSummary = query({
 
     for (const reservation of currentStays.rows) {
       if (!COUNTED.has(reservation.status)) continue;
-      if (isShortStay(reservation)) {
-        const key = utcDateKey(reservation.checkInDate);
-        if (key < window.startKey || key >= window.endKey) continue;
+      let earnedNights = 0;
+      let earnedRoom = 0;
+      let earnedShort = 0;
+      eachLodgingPosting(reservation, timeZone, today, window.startKey, window.endKey, (_key, amount, kind) => {
+        if (kind === 'earned-room') {
+          earnedNights += 1;
+          earnedRoom += amount;
+        } else if (kind === 'earned-short') {
+          earnedShort += amount;
+        }
+      });
+      if (earnedNights > 0) {
+        stays += 1;
+        bumpRoom(reservation, earnedNights, earnedRoom, false);
+      } else if (earnedShort > 0) {
         stays += 1;
         shortStays += 1;
-        bumpRoom(reservation, 0, reservation.totalAmount, true);
-      } else if (reservation.checkInDate < utcStart(window.endKey) && reservation.checkOutDate > utcStart(window.startKey)) {
-        const sold = eachOvernightNightKey(
-          reservation.checkInDate,
-          reservation.checkOutDate,
-          timeZone,
-        ).filter((key) => key >= window.startKey && key < window.endKey).length;
-        if (sold === 0) continue;
-        const stayNights = Math.max(
-          1,
-          overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone),
-        );
-        const nightly = reservation.rate > 0 ? reservation.rate : reservation.totalAmount / stayNights;
-        stays += 1;
-        bumpRoom(reservation, sold, nightly * sold, false);
+        bumpRoom(reservation, 0, earnedShort, true);
       }
-      addNightRevenue(reservation, window.startKey, window.endKey, days, timeZone);
+      postStay(reservation, window.startKey, window.endKey, days, timeZone, today);
     }
     for (const reservation of priorStays.rows) {
       if (!COUNTED.has(reservation.status)) continue;
-      addNightRevenue(reservation, window.priorStartKey, window.priorEndKey, priorDays, timeZone);
+      postStay(reservation, window.priorStartKey, window.priorEndKey, priorDays, timeZone, today);
     }
 
     const staffCollected = new Map<string, number>();
@@ -515,22 +505,29 @@ export const getLodgingSummary = query({
     const sumDays = (source: Map<string, DayStat>) => {
       let roomRevenue = 0;
       let shortStayRevenue = 0;
+      let onTheBooks = 0;
       let soldNights = 0;
       let collected = 0;
       for (const day of source.values()) {
         roomRevenue += day.roomRevenue;
         shortStayRevenue += day.shortStayRevenue;
+        onTheBooks += day.onTheBooks;
         soldNights += day.soldNights;
         collected += day.collected;
       }
-      return { roomRevenue, shortStayRevenue, soldNights, collected };
+      return { roomRevenue, shortStayRevenue, onTheBooks, soldNights, collected };
     };
     const currentTotals = sumDays(days);
     const priorTotals = sumDays(priorDays);
-    const nightCount = dates.length;
-    const priorNightCount = priorDates.length;
-    const available = sellableRooms * nightCount;
-    const priorAvailable = sellableRooms * priorNightCount;
+    const roomsOpenOn = (dateKey: string) => {
+      let open = 0;
+      for (const room of rooms) {
+        if (roomSellsOnDate(room, dateKey, today)) open += 1;
+      }
+      return open;
+    };
+    const available = dates.reduce((sum, key) => sum + roomsOpenOn(key), 0);
+    const priorAvailable = priorDates.reduce((sum, key) => sum + roomsOpenOn(key), 0);
     const occupancyRate = available === 0 ? 0 : (currentTotals.soldNights / available) * 100;
     const priorOccupancy = priorAvailable === 0 ? 0 : (priorTotals.soldNights / priorAvailable) * 100;
     const lodgingRevenue = currentTotals.roomRevenue + currentTotals.shortStayRevenue;
@@ -552,14 +549,11 @@ export const getLodgingSummary = query({
         if (!dateKey.startsWith(key)) continue;
         rolled.roomRevenue += day.roomRevenue;
         rolled.shortStayRevenue += day.shortStayRevenue;
+        rolled.onTheBooks += day.onTheBooks;
         rolled.soldNights += day.soldNights;
         rolled.collected += day.collected;
       }
       return rolled;
-    };
-    const nightsInBucket = (key: string, sourceDates: string[]) => {
-      if (args.grain !== 'year') return 1;
-      return sourceDates.filter((dateKey) => dateKey.startsWith(key)).length;
     };
 
     const maxRevenue = Math.max(
@@ -570,10 +564,12 @@ export const getLodgingSummary = query({
       const current = roll(days, key);
       const priorKey = priorBucketKeys[index];
       const prior = priorKey ? roll(priorDays, priorKey) : emptyDay();
-      const bucketNights = nightsInBucket(key, dates);
-      const priorBucketNights = priorKey ? nightsInBucket(priorKey, priorDates) : 0;
-      const bucketAvailable = sellableRooms * bucketNights;
-      const priorBucketAvailable = sellableRooms * priorBucketNights;
+      const bucketDates = dates.filter((dateKey) => (args.grain === 'year' ? dateKey.startsWith(key) : dateKey === key));
+      const priorBucketDates = priorKey
+        ? priorDates.filter((dateKey) => (args.grain === 'year' ? dateKey.startsWith(priorKey) : dateKey === priorKey))
+        : [];
+      const bucketAvailable = bucketDates.reduce((sum, dateKey) => sum + roomsOpenOn(dateKey), 0);
+      const priorBucketAvailable = priorBucketDates.reduce((sum, dateKey) => sum + roomsOpenOn(dateKey), 0);
       const bucketOccupancy = bucketAvailable === 0 ? 0 : (current.soldNights / bucketAvailable) * 100;
       const priorBucketOccupancy =
         priorBucketAvailable === 0 ? 0 : (prior.soldNights / priorBucketAvailable) * 100;
@@ -582,6 +578,7 @@ export const getLodgingSummary = query({
         label: bucketLabel(args.grain, key),
         roomRevenue: round2(current.roomRevenue),
         shortStayRevenue: round2(current.shortStayRevenue),
+        onTheBooks: round2(current.onTheBooks),
         lodgingRevenue: round2(revenue),
         collected: round2(current.collected),
         soldNights: current.soldNights,
@@ -625,7 +622,7 @@ export const getLodgingSummary = query({
         dateKey,
         label: `${WEEKDAYS[(new Date(utcStart(dateKey)).getUTCDay() + 6) % 7]} ${dateKey}`,
         lodgingRevenue: round2(lodgingOf(day)),
-        occupancyRate: sellableRooms === 0 ? 0 : (day.soldNights / sellableRooms) * 100,
+        occupancyRate: roomsOpenOn(dateKey) === 0 ? 0 : (day.soldNights / roomsOpenOn(dateKey)) * 100,
         soldNights: day.soldNights,
         collected: round2(day.collected),
       }))
@@ -644,7 +641,9 @@ export const getLodgingSummary = query({
         lodgingRevenue += lodgingOf(stat);
         soldNights += stat.soldNights;
       }
-      const availableNights = sellableRooms * occurrences;
+      const availableNights = dates
+        .filter((dateKey) => (new Date(utcStart(dateKey)).getUTCDay() + 6) % 7 === index)
+        .reduce((sum, dateKey) => sum + roomsOpenOn(dateKey), 0);
       return {
         day,
         occurrences,
@@ -680,6 +679,7 @@ export const getLodgingSummary = query({
 
     const closed = [];
     let shiftTruncated = false;
+    const shiftCollections = await collectionsByShift(ctx, closedShifts, timeZone);
     for (const shift of closedShifts) {
       const linked = await reservationsOnShift(ctx, shift._id);
       if (linked.truncated) shiftTruncated = true;
@@ -693,7 +693,7 @@ export const getLodgingSummary = query({
         if (isShortStay(row)) shortStayBookings += 1;
         else overnightBookings += 1;
       }
-      const collected = await collectionsForShift(ctx, shift, timeZone);
+      const collected = shiftCollections.get(shift._id) ?? emptyTill();
       const staffDoc = shift.employeeId ? await ctx.db.get(shift.employeeId) : null;
       const byUser = !staffDoc && shift.userId
         ? await ctx.db.query('staffs').withIndex('by_userId', (q) => q.eq('userId', shift.userId)).first()
@@ -744,6 +744,7 @@ export const getLodgingSummary = query({
         totals: {
           roomRevenue: round2(currentTotals.roomRevenue),
           shortStayRevenue: round2(currentTotals.shortStayRevenue),
+          onTheBooks: round2(currentTotals.onTheBooks),
           lodgingRevenue: round2(lodgingRevenue),
           collected: round2(currentTotals.collected),
           soldNights: currentTotals.soldNights,
@@ -835,35 +836,75 @@ async function reservationsOnShift(ctx: QueryCtx, shiftId: Id<'shifts'>) {
   };
 }
 
-async function collectionsForShift(ctx: QueryCtx, shift: Doc<'shifts'>, timeZone: string) {
-  const empty = { total: 0, cash: 0, card: 0, transfer: 0, other: 0 };
-  if (!shift.userId) return empty;
-  const bounds = shift.clockInAt != null && shift.clockOutAt != null
-    ? { start: shift.clockInAt, end: shift.clockOutAt + 1, dateKey: null as string | null }
-    : {
-        start: utcStart(shift.shiftDate) - TZ_PAD_MS,
-        end: utcStart(addDateKey(shift.shiftDate, 1)) + TZ_PAD_MS,
-        dateKey: shift.shiftDate,
-      };
+type Till = { total: number; cash: number; card: number; transfer: number; other: number };
+
+function emptyTill(): Till {
+  return { total: 0, cash: 0, card: 0, transfer: 0, other: 0 };
+}
+
+function addTill(till: Till, row: Doc<'payments'>) {
+  till.total += row.amount;
+  if (row.paymentMethod === 'cash') till.cash += row.amount;
+  else if (row.paymentMethod === 'card') till.card += row.amount;
+  else if (row.paymentMethod === 'bank_transfer') till.transfer += row.amount;
+  else till.other += row.amount;
+}
+
+function paidDuringShift(paidAt: number, shift: Doc<'shifts'>, timeZone: string): boolean {
+  if (shift.clockInAt != null && shift.clockOutAt != null) {
+    return paidAt >= shift.clockInAt && paidAt <= shift.clockOutAt;
+  }
+  return localDayBounds(paidAt, timeZone).dateKey === shift.shiftDate;
+}
+
+function pickLegacyShift(candidates: Doc<'shifts'>[], paidAt: number): Doc<'shifts'> | null {
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+  const started = candidates.filter((shift) => shift.clockInAt != null && shift.clockInAt <= paidAt);
+  const pool = started.length > 0 ? started : candidates;
+  return [...pool].sort((a, b) => (b.clockInAt ?? 0) - (a.clockInAt ?? 0))[0];
+}
+
+/** Each reservation payment is added to one closed shift. A stamped shift id wins. Older payments go to the one shift that was open. */
+async function collectionsByShift(ctx: QueryCtx, shifts: Doc<'shifts'>[], timeZone: string) {
+  const totals = new Map<Id<'shifts'>, Till>();
+  for (const shift of shifts) totals.set(shift._id, emptyTill());
+  if (shifts.length === 0) return totals;
+
+  let start = Number.POSITIVE_INFINITY;
+  let end = 0;
+  for (const shift of shifts) {
+    const windowStart = shift.clockInAt ?? utcStart(shift.shiftDate) - TZ_PAD_MS;
+    const windowEnd = shift.clockOutAt != null
+      ? shift.clockOutAt + 1
+      : utcStart(addDateKey(shift.shiftDate, 1)) + TZ_PAD_MS;
+    if (windowStart < start) start = windowStart;
+    if (windowEnd > end) end = windowEnd;
+  }
   const rows = await ctx.db
     .query('payments')
     .withIndex('by_propertyId_and_paidAt', (q) =>
-      q.eq('propertyId', shift.propertyId).gte('paidAt', bounds.start).lt('paidAt', bounds.end),
+      q.eq('propertyId', shifts[0].propertyId).gte('paidAt', start).lt('paidAt', end),
     )
     .take(ROW_CAP);
-  const totals = { ...empty };
+
+  const seen = new Set<string>();
   for (const row of rows) {
-    if (row.paymentType !== 'reservation' || row.status !== 'completed' || row.createdBy !== shift.userId) {
-      continue;
+    if (row.paymentType !== 'reservation' || row.status !== 'completed' || row.paidAt == null) continue;
+    if (row.shiftId && totals.has(row.shiftId)) {
+      addTill(totals.get(row.shiftId)!, row);
+      seen.add(row._id);
     }
-    if (row.paidAt == null) continue;
-    if (bounds.dateKey && localDayBounds(row.paidAt, timeZone).dateKey !== bounds.dateKey) continue;
-    if (bounds.dateKey == null && (row.paidAt < shift.clockInAt! || row.paidAt > shift.clockOutAt!)) continue;
-    totals.total += row.amount;
-    if (row.paymentMethod === 'cash') totals.cash += row.amount;
-    else if (row.paymentMethod === 'card') totals.card += row.amount;
-    else if (row.paymentMethod === 'bank_transfer') totals.transfer += row.amount;
-    else totals.other += row.amount;
+  }
+  for (const row of rows) {
+    if (seen.has(row._id) || row.shiftId) continue;
+    if (row.paymentType !== 'reservation' || row.status !== 'completed' || row.paidAt == null) continue;
+    const candidates = shifts.filter(
+      (shift) => shift.userId && row.createdBy === shift.userId && paidDuringShift(row.paidAt!, shift, timeZone),
+    );
+    const winner = pickLegacyShift(candidates, row.paidAt);
+    if (!winner) continue;
+    addTill(totals.get(winner._id)!, row);
   }
   return totals;
 }

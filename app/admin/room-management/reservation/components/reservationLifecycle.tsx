@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import { ReactNode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MdCancel } from 'react-icons/md';
@@ -32,12 +32,18 @@ type ReservationPayment = {
 
 type StaySettlement = {
   stayCharge: number;
+  incidentals?: number;
   deposit: number;
   counterReceived: number;
   covered: number;
   balance: number;
   depositCoversStay: boolean;
 };
+
+function dueLabel(balance: number, currency?: string) {
+  if (balance < -0.009) return formatPropertyMoney(Math.abs(balance), currency);
+  return formatPropertyMoney(balance, currency);
+}
 
 const STATUS_LABEL: Record<string, { bg: string; text: string }> = {
   pending: { bg: 'bg-yellow-600', text: 'Pending' },
@@ -151,9 +157,22 @@ export function ReservationLifecycleActions({
   const [busy, setBusy] = useState(false);
   const [collecting, setCollecting] = useState<'check-in' | 'check-out' | null>(null);
   const stayCharge = settlement?.stayCharge ?? totalAmount;
+  const incidentals = settlement?.incidentals ?? 0;
   const deposit = settlement?.deposit ?? depositAmount;
   const deskCash = settlement?.counterReceived ?? paidTotal;
-  const balance = settlement?.balance ?? Math.max(0, Math.round((stayCharge - deposit - deskCash) * 100) / 100);
+  const balance = settlement
+    ? settlement.balance
+    : Math.max(0, Math.round((stayCharge + incidentals - deposit - deskCash) * 100) / 100);
+  const preview = useQuery(
+    api.reservations.previewCheckout,
+    status === 'checked-in' ? { reservationId } : 'skip',
+  );
+  const quoted = preview?.success ? preview.data : null;
+  const dueStay = collecting === 'check-out' && quoted ? quoted.totalAmount : stayCharge;
+  const dueIncidentals = collecting === 'check-out' && quoted ? quoted.settlement.incidentals : incidentals;
+  const dueDeposit = collecting === 'check-out' && quoted ? quoted.settlement.deposit : deposit;
+  const dueCash = collecting === 'check-out' && quoted ? quoted.settlement.counterReceived : deskCash;
+  const dueBalance = collecting === 'check-out' && quoted ? quoted.settlement.balance : balance;
   const depositCoversStay = settlement?.depositCoversStay ?? deposit + 0.009 >= stayCharge;
   const [amount, setAmount] = useState(balance);
   const [method, setMethod] = useState<PaymentMethod>('cash');
@@ -204,17 +223,27 @@ export function ReservationLifecycleActions({
   };
 
   const checkOut = () => {
-    if (balance <= 0.009) {
-      if (!confirm('Nothing is due for this stay. Check out?')) return;
+    const due = quoted?.settlement.balance ?? balance;
+    if (due < -0.009) {
+      if (!confirm(`This stay has a credit of ${formatPropertyMoney(Math.abs(due), currency)}. Check out without taking cash?`)) return;
       void run(() => checkOutReservation({ reservationId, amountCollected: 0, ...desk.userArgs }));
       return;
     }
-    startCollecting('check-out');
+    if (due <= 0.009) {
+      if (!confirm(quoted?.shortened ? 'Leaving early settles this stay. Nothing is due. Check out?' : 'Nothing is due for this stay. Check out?')) return;
+      void run(() => checkOutReservation({ reservationId, amountCollected: 0, ...desk.userArgs }));
+      return;
+    }
+    setAmount(due);
+    setMethod('cash');
+    setCashAttested(false);
+    setReceiptFile(null);
+    setCollecting('check-out');
   };
 
   const submitCollection = async () => {
     const collected = Number.isFinite(amount) ? amount : 0;
-    if (collected > balance + 0.009) {
+    if (collected > dueBalance + 0.009) {
       toast.error('Cash collected cannot be more than the balance still due for this stay.');
       return;
     }
@@ -300,14 +329,19 @@ export function ReservationLifecycleActions({
             body={
               <div>
                 <div className="mb-3 text-sm text-gray-700">
-                  <p className="mb-0"><strong>Stay:</strong> {formatPropertyMoney(stayCharge, currency)}</p>
-                  <p className="mb-0"><strong>Deposit:</strong> {formatPropertyMoney(deposit, currency)}</p>
-                  <p className="mb-0"><strong>Cash at desk:</strong> {formatPropertyMoney(deskCash, currency)}</p>
-                  <p className="mb-0"><strong>Balance:</strong> {formatPropertyMoney(balance, currency)}</p>
+                  <p className="mb-0"><strong>Stay:</strong> {formatPropertyMoney(dueStay, currency)}</p>
+                  {dueIncidentals > 0.009 ? (
+                    <p className="mb-0"><strong>Incidentals:</strong> {formatPropertyMoney(dueIncidentals, currency)}</p>
+                  ) : null}
+                  <p className="mb-0"><strong>Deposit:</strong> {formatPropertyMoney(dueDeposit, currency)}</p>
+                  <p className="mb-0"><strong>Cash at desk:</strong> {formatPropertyMoney(dueCash, currency)}</p>
+                  <p className="mb-0"><strong>{dueBalance < -0.009 ? 'Credit' : 'Balance'}:</strong> {dueLabel(dueBalance, currency)}</p>
                   <p className="mt-2 mb-0 text-gray-600">
                     {collecting === 'check-in'
                       ? 'Collect only the balance. The deposit is already counted, so it is not taken again.'
-                      : 'This balance is what the deposit and desk cash do not cover. Extra nights from the retainer list are included here.'}
+                      : quoted?.shortened
+                        ? 'The guest is leaving early, so unused nights are released and the room charge is the nights kept.'
+                        : 'This balance is the room charge plus incidentals, minus the deposit and desk cash.'}
                   </p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -316,7 +350,7 @@ export function ReservationLifecycleActions({
                     <input
                       type="number"
                       min={0}
-                      max={balance}
+                      max={Math.max(0, dueBalance)}
                       step="0.01"
                       value={Number.isFinite(amount) ? amount : 0}
                       onChange={(event) => {
@@ -462,9 +496,12 @@ export function ReservationLifecycleActions({
         </div>
         <div className="text-sm text-gray-700">
           <p className="mb-0"><strong>Stay:</strong> {formatPropertyMoney(stayCharge, currency)}</p>
+          {incidentals > 0.009 ? (
+            <p className="mb-0"><strong>Incidentals:</strong> {formatPropertyMoney(incidentals, currency)}</p>
+          ) : null}
           <p className="mb-0"><strong>Deposit:</strong> {formatPropertyMoney(deposit, currency)}</p>
           <p className="mb-0"><strong>Cash at desk:</strong> {formatPropertyMoney(deskCash, currency)}</p>
-          <p className="mb-0"><strong>Balance:</strong> {formatPropertyMoney(balance, currency)}</p>
+          <p className="mb-0"><strong>{balance < -0.009 ? 'Credit' : 'Balance'}:</strong> {dueLabel(balance, currency)}</p>
         </div>
       </div>
       <p className="mt-2 mb-0 text-sm text-gray-600">

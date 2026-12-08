@@ -412,9 +412,10 @@ export function FormComponent({
       >
         <InputComponent
           id='totalAmount'
-          label={`Total Amount (${currency}) *`}
+          label={`Total amount (${currency})`}
           type='number'
           inputWidth='w-1/2'
+          readOnly
           register={register('totalAmount', { valueAsNumber: true, required: true })}
           error={errors.totalAmount}
         />
@@ -429,7 +430,7 @@ export function FormComponent({
         />
       </div>
       <p className="-mt-2 mb-4 text-xs text-gray-500">
-        Deposit is money already paid for this stay. It is not collected again at check-in. Extra nights are added on the retainer list and collected at checkout.
+        The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for the room. Food and beverage charged to the room is collected at checkout.
       </p>
 
       <div

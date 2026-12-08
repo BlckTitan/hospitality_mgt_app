@@ -305,7 +305,7 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
           />
         </div>
         <p className="text-xs text-slate-500">
-          Room revenue {money(data.totals.roomRevenue)} · short stays {money(data.totals.shortStayRevenue)} · {data.totals.stays} stays
+          Room revenue {money(data.totals.roomRevenue)} · short stays {money(data.totals.shortStayRevenue)} · on the books {money(data.totals.onTheBooks)} · {data.totals.stays} stays
           {data.sellableRooms > 0 ? ` · ${data.sellableRooms} sellable rooms` : ''}
         </p>
       </div>
@@ -394,7 +394,7 @@ function ShiftClose({ data, money }: { data: SummaryData; money: (amount: number
     <section className="flex flex-col gap-3">
       <p className="text-sm text-slate-600">
         Finalized front-office shifts that ended on {data.anchor}. Booked value is the full price of stays they sold.
-        Collected is reservation money they took. {shifts.closed.length} closed
+        Collected is reservation money taken on that shift. Each payment is counted once. {shifts.closed.length} closed
         {shifts.closed.length === 1 ? '' : ' shifts'} · booked {money(shifts.bookingRevenue)} · collected {money(shifts.collected)}.
       </p>
       {shifts.openCount > 0 && (

@@ -672,9 +672,10 @@ goToList("/admin/room-management/reservation");
         ) : (
           <InputComponent
             id="totalAmount"
-            label={`Total Amount (${currency}) *`}
+            label={`Total amount (${currency})`}
             type="number"
             inputWidth="w-1/2"
+            readOnly
             register={register("totalAmount", { valueAsNumber: true, required: true })}
             error={errors.totalAmount}
           />
@@ -690,7 +691,7 @@ goToList("/admin/room-management/reservation");
         />
       </div>
       <p className="-mt-1 mb-4 text-xs text-gray-500">
-        Deposit is money already paid for this stay. When it covers the full stay, check-in does not take cash again. If the guest stays longer, add the nights on the retainer list and collect the difference at checkout.
+        The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for this stay. When it covers the room charge, check-in does not take cash again. Food and beverage charged to the room is collected at checkout.
       </p>
 
       <div

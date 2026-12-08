@@ -111,11 +111,11 @@ A short stay is the same mutation with `stayKind: "short"`, a clock `checkInDate
 
 A receptionist cannot create a stay that already started. Overnight check-in is compared as a calendar day; a short stay cannot start before midnight today in the property timezone. An administrator can. The form skips that check when desk mode is `admin`, and `createReservation` enforces the same rule with `isAdministratorAtProperty`. Check-out must still be after check-in.
 
-When a checked-in overnight guest may stay longer, the desk marks `mayExtend` or waits for the property reminder window (`retainerReminderDays`, default today and tomorrow). `getDeskReminders` lists deposit, desk cash, balance, and the last follow-up. The receptionist sets the new length with − and +, then chooses Extend stay. `extendOvernightStay` adds that many nights (1–30) at the nightly rate and records the follow-up as extending. The guest is not extended automatically. The extra charge is collected at checkout.
+When a checked-in overnight guest may stay longer, the desk marks `mayExtend` or waits for the property reminder window (`retainerReminderDays`, default today and tomorrow). `getDeskReminders` lists deposit, desk cash, balance, and the last follow-up. The receptionist sets the new length with − and +, then chooses Extend stay. `extendOvernightStay` adds that many nights (1–30) at the agreed nightly rate and records the follow-up as extending. The guest is not extended automatically. The extra charge is collected at checkout. The server stores the overnight total as rate × nights. The desk edits the rate; the total follows.
 
 **Step 3: Payment Processing**
 
-John pays a $200 deposit toward the $405 stay. That money is stored only on the reservation as `depositAmount: $200`. It is not also inserted as a payment. Check-in may collect at most the unpaid balance ($205). That desk collection is a **Payment** (`paymentType: "reservation"`, `includedInDeposit: false`) and does not increase `depositAmount`. If the deposit had covered the whole stay, check-in would take no cash.
+John pays a $200 deposit toward the $405 stay. That money is stored only on the reservation as `depositAmount: $200`. It is not also inserted as a payment. Check-in may collect at most the unpaid room balance ($205). That desk collection is a **Payment** (`paymentType: "reservation"`, `status: "completed"`, `includedInDeposit: false`, `shiftId` of the open front-office shift) and does not increase `depositAmount`. If the deposit had covered the whole room charge, check-in would take no cash. A bar or restaurant charge posted to the room is a separate incidental payment. It increases the checkout balance and does not increase the deposit. Older check-ins that copied the same cash into `depositAmount` and a payment are folded when that payment is closer to check-in than to checkout, so the cash counts once.
 
 **Step 4: Check-In Day Arrives**
 
@@ -153,10 +153,10 @@ John orders room service on July 16th. The system:
 
 **Step 6: Checkout**
 
-On July 18th, John checks out:
+On July 18th, John checks out. If he had left on July 17, `checkOutDate` would move to noon that day and `totalAmount` would drop to two nights ($270). The unused night is released. Money already paid above the new charge is a credit, and checkout still completes.
 1. **Reservation** updated: `status: "checked-out"`, `checkedOutAt: 2024-07-18 11:00:00`
-2. Final payment processed: Remaining balance ($205) charged to card
-3. **Payment** record created: `paymentId: 3002`, `amount: $205`, `referenceType: "Reservation"`, `referenceId: 10001`
+2. Final payment processed: Remaining balance (room charge + incidentals − deposit − desk cash) charged to card
+3. **Payment** record created: `paymentId: 3002`, `amount` equal to that balance, `referenceType: "Reservation"`, `referenceId: 10001`, `shiftId` of the shift that took it
 4. **Room** updated: `status: "available"` (room status is not set to dirty/cleaning). The room is not ready to sell.
 5. **HousekeepingTask** created for checkout cleaning (`source: reservation_checkout`, high priority). Lead is the housekeeping department supervisor. Front desk cannot check a guest in while this task, or the inspection that follows it, is open.
 

@@ -8,14 +8,9 @@ import { EXPENSE_CATEGORIES } from './lib/postCashOutflow';
 import { isSystemExpenseCategory } from './lib/expenseCategoryCatalog';
 import { sumPosGuestRevenue } from './posOrders';
 import { sumRestaurantGuestRevenue } from './restaurantOrders';
-import { eachOvernightNightKey, isShortStay, overnightNightCount } from './lib/stays';
+import { countAvailableRoomNights, eachDateKey, eachLodgingPosting, roomSellsOnDate } from './lib/lodgingRevenue';
 
 const DAY_MS = 86_400_000;
-const COUNTED_RESERVATION_STATUSES = new Set(['confirmed', 'checked-in', 'checked-out']);
-
-function periodNights(start: number, end: number): number {
-  return Math.max(0, Math.round((end - start) / DAY_MS));
-}
 
 export const getRoomsSnapshot = query({
   args: { propertyId: v.id('properties') },
@@ -395,9 +390,10 @@ export const getFinancialReport = query({
     await requirePermission(ctx, 'reports.financial.read', args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
-    const nights = periodNights(args.start, args.end);
     const startKey = localDayBounds(args.start, timeZone).dateKey;
     const endKey = localDayBounds(args.end, timeZone).dateKey;
+    const todayKey = localDayBounds(Date.now(), timeZone).dateKey;
+    const nights = eachDateKey(startKey, endKey).length;
 
     const rooms = await ctx.db
       .query('rooms')
@@ -407,7 +403,7 @@ export const getFinancialReport = query({
     const sellableRooms = activeRooms.filter(
       (room) => room.status !== 'out-of-order' && room.status !== 'maintenance',
     ).length;
-    const availableRoomNights = sellableRooms * nights;
+    const availableRoomNightsCount = countAvailableRoomNights(rooms, startKey, endKey, todayKey);
 
     const lookbackStart = args.start - 90 * DAY_MS;
     const arrivingInWindow = await ctx.db
@@ -441,28 +437,18 @@ export const getFinancialReport = query({
     let roomsSoldNights = 0;
     let roomRevenue = 0;
     let shortStayRevenue = 0;
+    let onTheBooksRevenue = 0;
     for (const reservation of reservationById.values()) {
-      if (!COUNTED_RESERVATION_STATUSES.has(reservation.status)) continue;
-      if (isShortStay(reservation)) {
-        if (reservation.checkOutDate > args.start && reservation.checkInDate < args.end) {
-          shortStayRevenue += reservation.totalAmount;
+      eachLodgingPosting(reservation, timeZone, todayKey, startKey, endKey, (_key, amount, kind) => {
+        if (kind === 'earned-room') {
+          roomRevenue += amount;
+          roomsSoldNights += 1;
+        } else if (kind === 'earned-short') {
+          shortStayRevenue += amount;
+        } else {
+          onTheBooksRevenue += amount;
         }
-        continue;
-      }
-      const sold = eachOvernightNightKey(
-        reservation.checkInDate,
-        reservation.checkOutDate,
-        timeZone,
-      ).filter((key) => key >= startKey && key < endKey).length;
-      if (sold === 0) continue;
-      roomsSoldNights += sold;
-      const stayNights = Math.max(
-        1,
-        overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone),
-      );
-      roomRevenue += reservation.rate > 0
-        ? reservation.rate * sold
-        : (reservation.totalAmount * sold) / stayNights;
+      });
     }
 
     const stockLogs = await ctx.db
@@ -566,11 +552,11 @@ export const getFinancialReport = query({
 
     const totalRevenue = roomRevenue + shortStayRevenue + fnbRevenue + restaurantRevenue;
     const gop = totalRevenue - totalExpenses;
-    const occupancyRate = availableRoomNights === 0 ? 0 : (roomsSoldNights / availableRoomNights) * 100;
+    const occupancyRate = availableRoomNightsCount === 0 ? 0 : (roomsSoldNights / availableRoomNightsCount) * 100;
     const adr = roomsSoldNights === 0 ? 0 : roomRevenue / roomsSoldNights;
-    const revpar = availableRoomNights === 0 ? 0 : roomRevenue / availableRoomNights;
-    const trevpar = availableRoomNights === 0 ? 0 : totalRevenue / availableRoomNights;
-    const goppar = availableRoomNights === 0 ? 0 : gop / availableRoomNights;
+    const revpar = availableRoomNightsCount === 0 ? 0 : roomRevenue / availableRoomNightsCount;
+    const trevpar = availableRoomNightsCount === 0 ? 0 : totalRevenue / availableRoomNightsCount;
+    const goppar = availableRoomNightsCount === 0 ? 0 : gop / availableRoomNightsCount;
     const gopMargin = totalRevenue === 0 ? 0 : (gop / totalRevenue) * 100;
     const laborCostPct = totalRevenue === 0 ? 0 : (laborCost / totalRevenue) * 100;
 
@@ -579,7 +565,7 @@ export const getFinancialReport = query({
       data: {
         nights,
         sellableRooms,
-        availableRoomNights,
+        availableRoomNights: availableRoomNightsCount,
         roomsSoldNights,
         occupancyRate,
         adr,
@@ -590,6 +576,7 @@ export const getFinancialReport = query({
         laborCostPct,
         roomRevenue,
         shortStayRevenue,
+        onTheBooksRevenue,
         fnbRevenue,
         fnbQtySold,
         fnbRevenueSource: countedDates.size > 0 ? ('bar' as const) : ('pos' as const),
@@ -608,10 +595,6 @@ export const getFinancialReport = query({
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
-function dateKeyFromUtcMs(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
 function mondayIndexFromDateKey(dateKey: string): number {
   // ISO date at noon UTC → Sun=0…Sat=6, then shift so Mon=0…Sun=6
   return (new Date(`${dateKey}T12:00:00.000Z`).getUTCDay() + 6) % 7;
@@ -627,6 +610,7 @@ function emptyWeekBuckets() {
     total: 0,
     roomsSoldNights: 0,
     weekdayOccurrences: 0,
+    availableNights: 0,
     occupancyRate: 0,
     barQty: 0,
     foodSales: 0,
@@ -663,6 +647,7 @@ export const getSalesByDayOfWeek = query({
     const timeZone = propertyTimeZone(property);
     const startKey = localDayBounds(args.start, timeZone).dateKey;
     const endKey = localDayBounds(args.end, timeZone).dateKey;
+    const todayKey = localDayBounds(Date.now(), timeZone).dateKey;
     const buckets = emptyWeekBuckets();
 
     const rooms = await ctx.db
@@ -670,14 +655,16 @@ export const getSalesByDayOfWeek = query({
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
       .collect();
     const sellableRooms = rooms.filter(
-      (room) =>
-        room.isActive && room.status !== 'out-of-order' && room.status !== 'maintenance',
+      (room) => room.isActive && room.status !== 'out-of-order' && room.status !== 'maintenance',
     ).length;
 
-    // Count how many times each weekday falls in the selected property-local period.
     let dayKey = startKey;
     while (dayKey < endKey) {
-      buckets[mondayIndexFromDateKey(dayKey)].weekdayOccurrences += 1;
+      const bucket = buckets[mondayIndexFromDateKey(dayKey)];
+      bucket.weekdayOccurrences += 1;
+      for (const room of rooms) {
+        if (roomSellsOnDate(room, dayKey, todayKey)) bucket.availableNights += 1;
+      }
       dayKey = shiftDateKey(dayKey, 1);
     }
 
@@ -714,34 +701,19 @@ export const getSalesByDayOfWeek = query({
     );
 
     for (const reservation of reservationById.values()) {
-      if (!COUNTED_RESERVATION_STATUSES.has(reservation.status)) continue;
-      if (isShortStay(reservation)) {
-        if (reservation.checkOutDate > args.start && reservation.checkInDate < args.end) {
-          const key = dateKeyFromUtcMs(reservation.checkInDate);
-          if (key >= startKey && key < endKey) {
-            buckets[mondayIndexFromDateKey(key)].shortStay += reservation.totalAmount;
-          }
-        }
-        continue;
-      }
-      const stayNights = Math.max(
-        1,
-        overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone),
-      );
-      const nightly =
-        reservation.rate > 0 ? reservation.rate : reservation.totalAmount / stayNights;
-
-      for (const key of eachOvernightNightKey(reservation.checkInDate, reservation.checkOutDate, timeZone)) {
-        if (key < startKey || key >= endKey) continue;
+      eachLodgingPosting(reservation, timeZone, todayKey, startKey, endKey, (key, amount, kind) => {
         const bucket = buckets[mondayIndexFromDateKey(key)];
-        bucket.rooms += nightly;
-        bucket.roomsSoldNights += 1;
-      }
+        if (kind === 'earned-room') {
+          bucket.rooms += amount;
+          bucket.roomsSoldNights += 1;
+        } else if (kind === 'earned-short') {
+          bucket.shortStay += amount;
+        }
+      });
     }
 
     for (const bucket of buckets) {
-      const available = sellableRooms * bucket.weekdayOccurrences;
-      bucket.occupancyRate = available === 0 ? 0 : (bucket.roomsSoldNights / available) * 100;
+      bucket.occupancyRate = bucket.availableNights === 0 ? 0 : (bucket.roomsSoldNights / bucket.availableNights) * 100;
     }
 
     const stockLogs = await ctx.db
@@ -899,6 +871,7 @@ export const getRevenueExpenditureTrend = query({
     const timeZone = propertyTimeZone(property);
     const startKey = localDayBounds(args.start, timeZone).dateKey;
     const endKey = localDayBounds(args.end, timeZone).dateKey;
+    const todayKey = localDayBounds(Date.now(), timeZone).dateKey;
     const bucketKeys = listTrendBucketKeys(startKey, endKey, args.grain);
     const points = bucketKeys.map((key) => ({ key, revenue: 0, expenditure: 0 }));
     const byKey = new Map(points.map((point) => [point.key, point]));
@@ -945,24 +918,9 @@ export const getRevenueExpenditureTrend = query({
     );
 
     for (const reservation of reservationById.values()) {
-      if (!COUNTED_RESERVATION_STATUSES.has(reservation.status)) continue;
-      if (isShortStay(reservation)) {
-        if (reservation.checkOutDate > args.start && reservation.checkInDate < args.end) {
-          const checkInKey = localDayBounds(reservation.checkInDate, timeZone).dateKey;
-          const key = checkInKey >= startKey && checkInKey < endKey ? checkInKey : startKey;
-          add(key, 'revenue', reservation.totalAmount);
-        }
-        continue;
-      }
-      const stayNights = Math.max(
-        1,
-        overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone),
-      );
-      const nightly = reservation.rate > 0 ? reservation.rate : reservation.totalAmount / stayNights;
-      for (const key of eachOvernightNightKey(reservation.checkInDate, reservation.checkOutDate, timeZone)) {
-        if (key < startKey || key >= endKey) continue;
-        add(key, 'revenue', nightly);
-      }
+      eachLodgingPosting(reservation, timeZone, todayKey, startKey, endKey, (key, amount, kind) => {
+        if (kind === 'earned-room' || kind === 'earned-short') add(key, 'revenue', amount);
+      });
     }
 
     const stockLogs = await ctx.db

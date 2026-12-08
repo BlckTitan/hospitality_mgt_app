@@ -1485,6 +1485,8 @@ export default defineSchema({
     status: v.string(), // pending, completed, failed, refunded
     // False when reservation desk cash is stored only on this payment, not also on depositAmount.
     includedInDeposit: v.optional(v.boolean()),
+    // Front-office shift that took a reservation payment. Older rows omit it.
+    shiftId: v.optional(v.id("shifts")),
     paidAt: v.optional(v.number()),
     createdBy: v.id("users"),
     createdAt: v.number(),

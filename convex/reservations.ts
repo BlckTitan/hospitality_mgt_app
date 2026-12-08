@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { internalMutation, mutation, query, MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requirePermission, tryRequirePermission, AuthContext, isAdministratorAtProperty } from './lib/rbac';
@@ -24,7 +24,8 @@ import {
   stayCalendarKey,
   stayKindOf,
 } from './lib/stays';
-import { collectionRefusal, depositAboveStay, loadStaySettlement, reconcileStay } from './lib/staySettlement';
+import { agreedNightly, overnightTotal, shortenOvernightToDeparture } from './lib/lodgingRevenue';
+import { collectionRefusal, depositAboveStay, incidentalTotal, loadStaySettlement, reconcileStay, roundMoney } from './lib/staySettlement';
 
 function generateConfirmationNumber(timestamp: number): string {
   const date = new Date(timestamp);
@@ -388,9 +389,14 @@ export const createReservation = mutation({
         durationHours = priced.hours;
       } else {
         checkOutDate = overnightCheckoutInstant(checkOutDate, timeZone);
-        if (overnightNightCount(args.checkInDate, checkOutDate, timeZone) < 1) {
+        const nights = overnightNightCount(args.checkInDate, checkOutDate, timeZone);
+        if (nights < 1) {
           return { success: false, message: 'Check-out date must be after check-in date' };
         }
+        if (!Number.isFinite(rate) || rate < 0) {
+          return { success: false, message: 'Nightly rate cannot be negative' };
+        }
+        totalAmount = overnightTotal(rate, nights);
       }
 
       const depositError = depositAboveStay(args.depositAmount, totalAmount);
@@ -555,6 +561,7 @@ async function recordReservationPayment(
     amount: number;
     paymentMethod: 'cash' | 'card' | 'bank_transfer' | 'other';
     createdBy: Id<'users'>;
+    shiftId?: Id<'shifts'>;
   } & PaymentEvidenceInput,
 ): Promise<{ paymentId: Id<'payments'> } | { error: string } | null> {
   if (!Number.isFinite(args.amount) || args.amount <= 0) return null;
@@ -575,6 +582,7 @@ async function recordReservationPayment(
     createdBy: args.createdBy,
     createdAt: now,
     includedInDeposit: false,
+    ...(args.shiftId ? { shiftId: args.shiftId } : {}),
   });
 
   if (args.paymentMethod === 'cash') {
@@ -693,9 +701,14 @@ export const updateReservation = mutation({
         durationHours = priced.hours;
       } else {
         checkOutDate = overnightCheckoutInstant(checkOutDate, timeZone);
-        if (overnightNightCount(args.checkInDate, checkOutDate, timeZone) < 1) {
+        const nights = overnightNightCount(args.checkInDate, checkOutDate, timeZone);
+        if (nights < 1) {
           return { success: false, message: 'Check-out date must be after check-in date' };
         }
+        if (!Number.isFinite(rate) || rate < 0) {
+          return { success: false, message: 'Nightly rate cannot be negative' };
+        }
+        totalAmount = overnightTotal(rate, nights);
       }
 
       const depositError = depositAboveStay(
@@ -830,6 +843,7 @@ export const checkInReservation = mutation({
       amount,
       paymentMethod,
       createdBy: duty.operator.userId,
+      ...(duty.operator.shiftId ? { shiftId: duty.operator.shiftId } : {}),
       cashAttested: args.cashAttested,
       evidenceStorageId: args.evidenceStorageId,
       evidenceFileName: args.evidenceFileName,
@@ -858,6 +872,51 @@ export const checkInReservation = mutation({
   },
 });
 
+/** Balance if this checked-in overnight guest checked out now, after unused nights are released. */
+export const previewCheckout = query({
+  args: { reservationId: v.id('reservations') },
+  handler: async (ctx, args) => {
+    const reservation = await ctx.db.get(args.reservationId);
+    if (!reservation) return { success: false as const, data: null };
+    const allowed = await tryRequirePermission(ctx, 'reservations.read', reservation.propertyId);
+    if (!allowed) return { success: false as const, data: null };
+    const property = await ctx.db.get(reservation.propertyId);
+    const timeZone = propertyTimeZone(property);
+    const now = Date.now();
+    const stayed = reservation.status === 'checked-in' && !isShortStay(reservation)
+      ? shortenOvernightToDeparture({
+          checkInDate: reservation.checkInDate,
+          checkOutDate: reservation.checkOutDate,
+          checkedOutAt: now,
+          rate: reservation.rate,
+          totalAmount: reservation.totalAmount,
+          timeZone,
+        })
+      : null;
+    const payments = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) =>
+        q.eq('referenceType', 'Reservation').eq('referenceId', reservation._id),
+      )
+      .collect();
+    const settlement = reconcileStay({
+      totalAmount: stayed?.totalAmount ?? reservation.totalAmount,
+      depositAmount: reservation.depositAmount,
+      checkedInAt: reservation.checkedInAt,
+      checkedOutAt: reservation.status === 'checked-in' ? now : reservation.checkedOutAt,
+      payments,
+    });
+    return {
+      success: true as const,
+      data: {
+        shortened: stayed?.shortened ?? false,
+        totalAmount: stayed?.totalAmount ?? reservation.totalAmount,
+        settlement,
+      },
+    };
+  },
+});
+
 export const checkOutReservation = mutation({
   args: {
     reservationId: v.id('reservations'),
@@ -880,9 +939,44 @@ export const checkOutReservation = mutation({
 
     const now = Date.now();
     const amount = args.amountCollected ?? 0;
-    const settlement = await loadStaySettlement(ctx, reservation);
+    const property = await ctx.db.get(reservation.propertyId);
+    const timeZone = propertyTimeZone(property);
+    const stayed = isShortStay(reservation)
+      ? null
+      : shortenOvernightToDeparture({
+          checkInDate: reservation.checkInDate,
+          checkOutDate: reservation.checkOutDate,
+          checkedOutAt: now,
+          rate: reservation.rate,
+          totalAmount: reservation.totalAmount,
+          timeZone,
+        });
+    const payments = await ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) =>
+        q.eq('referenceType', 'Reservation').eq('referenceId', reservation._id),
+      )
+      .collect();
+    const settlement = reconcileStay({
+      totalAmount: stayed?.totalAmount ?? reservation.totalAmount,
+      depositAmount: reservation.depositAmount,
+      checkedInAt: reservation.checkedInAt,
+      checkedOutAt: now,
+      payments,
+    });
     const refused = collectionRefusal(amount, settlement, 'check-out');
-    if (refused) return { success: false, message: refused };
+    if (refused) {
+      if (stayed?.shortened) {
+        const due = settlement.balance < -0.009
+          ? `a credit of ${Math.abs(settlement.balance)}`
+          : `${settlement.balance} still due`;
+        return {
+          success: false,
+          message: `Leaving early sets the room charge to ${stayed.totalAmount}, with ${due}. Collect that balance.`,
+        };
+      }
+      return { success: false, message: refused };
+    }
     const paymentMethod = args.paymentMethod ?? 'cash';
     const posted = await recordReservationPayment(ctx, {
       propertyId: reservation.propertyId,
@@ -890,6 +984,7 @@ export const checkOutReservation = mutation({
       amount,
       paymentMethod,
       createdBy: duty.operator.userId,
+      ...(duty.operator.shiftId ? { shiftId: duty.operator.shiftId } : {}),
       cashAttested: args.cashAttested,
       evidenceStorageId: args.evidenceStorageId,
       evidenceFileName: args.evidenceFileName,
@@ -904,6 +999,9 @@ export const checkOutReservation = mutation({
     await ctx.db.patch(args.reservationId, {
       status: 'checked-out',
       checkedOutAt: now,
+      ...(stayed?.shortened
+        ? { checkOutDate: stayed.checkOutDate, totalAmount: stayed.totalAmount, rate: stayed.rate }
+        : {}),
       checkedOutByUserId: duty.operator.userId,
       ...(duty.operator.staffId ? { checkedOutByEmployeeId: duty.operator.staffId } : {}),
       ...(duty.operator.shiftId ? { checkedOutShiftId: duty.operator.shiftId } : {}),
@@ -995,7 +1093,7 @@ export const extendOvernightStay = mutation({
     const property = await ctx.db.get(reservation.propertyId);
     const timeZone = propertyTimeZone(property);
     const nights = Math.max(1, overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone));
-    const nightly = reservation.rate > 0 ? reservation.rate : reservation.totalAmount / nights;
+    const nightly = agreedNightly(reservation.totalAmount, reservation.rate, nights);
     const checkOutDate = overnightCheckoutAfterNights(reservation.checkOutDate, args.extraNights, timeZone);
     const conflict = await bookingConflict(ctx, {
       roomId: reservation.roomId,
@@ -1010,7 +1108,8 @@ export const extendOvernightStay = mutation({
     const now = Date.now();
     await ctx.db.patch(args.reservationId, {
       checkOutDate,
-      totalAmount: nightly * (nights + args.extraNights),
+      rate: roundMoney(nightly),
+      totalAmount: roundMoney(nightly * (nights + args.extraNights)),
       retainerFollowUp: 'extending',
       retainerFollowedUpAt: now,
       retainerFollowedUpByUserId: duty.operator.userId,
@@ -1021,6 +1120,102 @@ export const extendOvernightStay = mutation({
       success: true,
       message: `Stay extended to ${nights + args.extraNights} nights. The extra charge stays on this retainer and is collected at checkout.`,
     };
+  },
+});
+
+async function repairPropertyLedger(ctx: MutationCtx, propertyId: Id<'properties'>) {
+  const property = await ctx.db.get(propertyId);
+  if (!property) return { shortened: 0, depositsAdjusted: 0 };
+  const timeZone = propertyTimeZone(property);
+  const now = Date.now();
+  let shortened = 0;
+  let depositsAdjusted = 0;
+
+  const checkedOut = await ctx.db
+    .query('reservations')
+    .withIndex('by_propertyId_status', (q) =>
+      q.eq('propertyId', propertyId).eq('status', 'checked-out'),
+    )
+    .collect();
+    for (const reservation of checkedOut) {
+      if (isShortStay(reservation) || reservation.checkedOutAt == null) continue;
+      const stayed = shortenOvernightToDeparture({
+        checkInDate: reservation.checkInDate,
+        checkOutDate: reservation.checkOutDate,
+        checkedOutAt: reservation.checkedOutAt,
+        rate: reservation.rate,
+        totalAmount: reservation.totalAmount,
+        timeZone,
+      });
+      if (!stayed.shortened) continue;
+      await ctx.db.patch(reservation._id, {
+        checkOutDate: stayed.checkOutDate,
+        totalAmount: stayed.totalAmount,
+        rate: stayed.rate,
+        updatedAt: now,
+      });
+      shortened += 1;
+    }
+
+    for (const status of ['confirmed', 'checked-in'] as const) {
+      const open = await ctx.db
+        .query('reservations')
+        .withIndex('by_propertyId_status', (q) =>
+          q.eq('propertyId', propertyId).eq('status', status),
+        )
+        .collect();
+      for (const reservation of open) {
+        const stored = reservation.depositAmount ?? 0;
+        if (stored <= 0) continue;
+        const payments = await ctx.db
+          .query('payments')
+          .withIndex('by_reference', (q) =>
+            q.eq('referenceType', 'Reservation').eq('referenceId', reservation._id),
+          )
+          .collect();
+        const incidentals = incidentalTotal(payments);
+        if (incidentals <= 0) continue;
+        const next = roundMoney(Math.max(0, stored - incidentals));
+        if (next === roundMoney(stored)) continue;
+        await ctx.db.patch(reservation._id, { depositAmount: next, updatedAt: now });
+        depositsAdjusted += 1;
+      }
+    }
+
+  return { shortened, depositsAdjusted };
+}
+
+/** Shorten past early departures, and take room charges off the deposit of stays still open. */
+export const repairLodgingLedgers = mutation({
+  args: { propertyId: v.id('properties') },
+  handler: async (ctx, args) => {
+    const auth = await requirePermission(ctx, 'reservations.update', args.propertyId);
+    if (!isAdministratorAtProperty(auth, args.propertyId)) {
+      return { success: false as const, message: 'An administrator repairs the lodging ledger.' };
+    }
+    const property = await ctx.db.get(args.propertyId);
+    if (!property) return { success: false as const, message: 'Property not found.' };
+    const result = await repairPropertyLedger(ctx, args.propertyId);
+    return {
+      success: true as const,
+      message: `Shortened ${result.shortened} early departures. Adjusted ${result.depositsAdjusted} open deposits.`,
+      data: result,
+    };
+  },
+});
+
+export const repairAllLodgingLedgers = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const properties = await ctx.db.query('properties').collect();
+    let shortened = 0;
+    let depositsAdjusted = 0;
+    for (const property of properties) {
+      const result = await repairPropertyLedger(ctx, property._id);
+      shortened += result.shortened;
+      depositsAdjusted += result.depositsAdjusted;
+    }
+    return { properties: properties.length, shortened, depositsAdjusted };
   },
 });
 

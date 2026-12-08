@@ -185,9 +185,9 @@ Represents room bookings/reservations.
 - `retainerFollowUp`: `not-contacted`, `contacted`, `extending`, or `departing`
 - `retainerFollowedUpAt`, `retainerFollowedUpByUserId`, `retainerFollowedUpByEmployeeId`, `retainerNote`: Last follow-up, for the next shift
 - `numberOfGuests`: Number of guests
-- `rate`: Nightly rate, or the short-stay package price
-- `totalAmount`: Total reservation amount. A short stay total is the package price, not nights × rate.
-- `depositAmount`: Booking deposit for this stay. Cash taken at the desk is not added here. On create it cannot exceed `totalAmount`.
+- `rate`: Agreed nightly rate, or the short-stay package price. A discount is a lower rate.
+- `totalAmount`: Overnight total is `rate` × nights, set by the server. A short stay total is the package price. Early checkout reduces this to the nights the guest kept.
+- `depositAmount`: Booking deposit for the room. Desk cash is a payment, not added here. Food and beverage charged to the room is an incidental on the folio, not part of this deposit. On create it cannot exceed `totalAmount`.
 - `status`: Status (pending, confirmed, checked-in, checked-out, cancelled)
 - `source`: Booking source (direct, OTA, walk-in, phone, other)
 - `specialRequests`: Special requests/notes
@@ -201,7 +201,11 @@ Represents room bookings/reservations.
 
 A **short stay** is a day-use visit of 1–7 hours. It does not take the night, does not add a sold night, and uses the room type’s package price for that length. A room with a pending, confirmed, or checked-in overnight reservation is closed to short stays on every reserved night (check-in inclusive, check-out exclusive), including the morning before an evening arrival. While that overnight guest is still checked in, the checkout morning is closed too. After checkout, a short stay and an overnight check-in both wait until the vacant room has no open housekeeping task. That means the checkout clean is finished and a supervisor has passed the inspection. A future overnight booking does not wait.
 
-A **retainer** is not a separate stay. It is a checked-in overnight guest whose checkout falls inside the property’s `retainerReminderDays` window (default 1, so today and tomorrow), or who is marked `mayExtend` and checks out within 7 days. The desk records follow-up, sets the new length with − and +, then chooses Extend stay. `extendOvernightStay` adds 1–30 nights at the nightly rate. The stay does not extend by itself. Balance is the stay charge minus the booking deposit minus desk cash (`paymentType: "reservation"`, `includedInDeposit: false`). A deposit that already covers the booked stay is not collected again at check-in. Extra nights show on this balance and are collected at checkout.
+A **retainer** is not a separate stay. It is a checked-in overnight guest whose checkout falls inside the property’s `retainerReminderDays` window (default 1, so today and tomorrow), or who is marked `mayExtend` and checks out within 7 days. The desk records follow-up, sets the new length with − and +, then chooses Extend stay. `extendOvernightStay` adds 1–30 nights at the agreed nightly rate (the folio total spread across the nights when that total was discounted). The stay does not extend by itself. Balance is the room charge plus incidentals, minus the booking deposit, minus completed desk payments (`paymentType: "reservation"`, `status: "completed"`, `includedInDeposit: false`). A negative balance is a credit due. A deposit that already covers the room charge is not collected again at check-in. Extra nights and room charges show on this balance and are collected at checkout.
+
+Checkout of an overnight stay sets `checkOutDate` to noon on the property-local departure date and recomputes `totalAmount` for the nights kept. Leaving on the arrival date still earns that night. `repairLodgingLedgers` (administrator, `reservations.update`) shortens past early departures the same way, and subtracts existing room-charge payments from `depositAmount` on confirmed and checked-in stays. Checked-out deposits are left as settled.
+
+Earned room revenue counts a night only when the stay is checked in or checked out, the night is inside the actual stay, and the night is today or earlier. The amount is the agreed nightly rate (`totalAmount` / nights). Confirmed nights from today onward, and future nights of a checked-in stay, are on the books and are excluded from lodging revenue, occupancy, ADR, and RevPAR. A confirmed stay whose arrival date has passed with no check-in earns nothing. A short stay earns its full charge once, on the property-local arrival date.
 
 ---
 
@@ -1399,26 +1403,26 @@ These metrics assess how effectively core hospitality assets (rooms, seats, serv
 #### Revenue Per Available Room (RevPAR)
 - **Calculation**: `Total Room Revenue / Total Available Rooms` OR `ADR × Occupancy Rate`
 - **Data Sources**: 
-  - `Reservation.totalAmount` (summed for period) for room revenue
-  - `Room` count (where `isActive = true`) for available rooms
-  - `Reservation.status IN ('checked-in', 'checked-out')` for rooms sold
+  - Earned room charge: agreed nightly amount for nights already stayed (`checked-in` or `checked-out`, night ≤ today)
+  - Available rooms: active rooms on past dates; today and later also exclude `out-of-order` and `maintenance`
+  - Rooms sold: those earned nights, not confirmed future nights and not short stays
 - **Available For**: Daily, Monthly, Yearly
 - **Persona Access**: Hotel Owners/General Managers, Finance Teams, Front Office Leads
 
 #### Occupancy Rate
 - **Calculation**: `(Total Rooms Sold / Total Available Rooms) × 100`
 - **Data Sources**:
-  - `Reservation` records with `status IN ('checked-in', 'checked-out')` for rooms sold
-  - `Room` count (where `isActive = true`) for available rooms
-  - `Reservation.checkInDate` and `checkOutDate` for date range filtering
+  - Earned nights of `checked-in` and `checked-out` overnight stays, through today
+  - Active rooms, with current out-of-order and maintenance status applied only from today forward
+  - `checkOutDate` after an early checkout, which drops the unused nights
 - **Available For**: Daily, Monthly, Yearly
 - **Persona Access**: Hotel Owners/General Managers, Finance Teams, Front Office Leads
 
 #### Average Daily Rate (ADR)
 - **Calculation**: `Total Room Revenue / Total Rooms Sold`
 - **Data Sources**:
-  - `Reservation.totalAmount` (summed) for total room revenue
-  - `Reservation` count (where `status IN ('checked-in', 'checked-out')`) for rooms sold
+  - Earned room revenue (agreed nightly rate × nights stayed)
+  - Earned room nights, not a count of reservation documents
 - **Available For**: Daily, Monthly, Yearly
 - **Persona Access**: Hotel Owners/General Managers, Finance Teams, Front Office Leads
 

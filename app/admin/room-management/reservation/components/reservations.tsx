@@ -208,7 +208,13 @@ const Reservations = ({ propertyId, timeZone }: { propertyId: string; timeZone?:
       label: 'Balance',
       key: 'settlement',
       render: (_value, row) => (
-        <span>{formatPropertyMoney(row.settlement?.balance ?? Math.max(0, row.totalAmount - (row.depositAmount ?? 0)), currency)}</span>
+        <span>
+          {(() => {
+            const due = row.settlement?.balance ?? Math.max(0, row.totalAmount - (row.depositAmount ?? 0));
+            if (due < -0.009) return `Credit ${formatPropertyMoney(Math.abs(due), currency)}`;
+            return formatPropertyMoney(due, currency);
+          })()}
+        </span>
       )
     },
     {

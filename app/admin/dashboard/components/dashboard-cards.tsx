@@ -123,6 +123,9 @@ export function FinancialReportCard({
   if ('shortStayRevenue' in data) {
     reportRows.push({ section: 'Revenue', line: 'Short stays', amount: money(data.shortStayRevenue) });
   }
+  if ('onTheBooksRevenue' in data && data.onTheBooksRevenue > 0) {
+    reportRows.push({ section: 'Revenue', line: 'On the books', amount: money(data.onTheBooksRevenue) });
+  }
   reportRows.push({ section: 'Revenue', line: 'Beverages', amount: money(data.fnbRevenue) });
   if ('restaurantRevenue' in data && data.restaurantRevenue !== undefined) {
     reportRows.push({ section: 'Revenue', line: 'Restaurant', amount: money(data.restaurantRevenue) });
@@ -281,6 +284,12 @@ export function FinancialReportCard({
                 <tr className="border-t">
                   <td className="p-2">Short stays</td>
                   <td className="p-2 text-right">{money(data.shortStayRevenue)}</td>
+                </tr>
+              )}
+              {'onTheBooksRevenue' in data && data.onTheBooksRevenue > 0 && (
+                <tr className="border-t">
+                  <td className="p-2">On the books</td>
+                  <td className="p-2 text-right">{money(data.onTheBooksRevenue)}</td>
                 </tr>
               )}
               <tr className="border-t">
