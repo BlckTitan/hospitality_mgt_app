@@ -6,6 +6,7 @@ import PaginationComponent from '../../../../../shared/pagination';
 import { TableColumn } from '../../../../../shared/table';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
+import { formatPayrollMoney, PayrollStatus } from '../../components/payrollFormat';
 
 type PayrollRow = {
   _id: string;
@@ -38,14 +39,26 @@ export default function Payrolls({ propertyId }: { propertyId: string }) {
       key: 'payDate',
       render: (value) => formatDate(value as number),
     },
-    { label: 'Status', key: 'statusLabel' },
-    { label: 'Gross', key: 'totalGrossPay' },
-    { label: 'Net', key: 'totalNetPay' },
+    {
+      label: 'Status',
+      key: 'statusLabel',
+      render: (_value, row) => <PayrollStatus status={row.status} label={row.statusLabel} />,
+    },
+    {
+      label: 'Gross',
+      key: 'totalGrossPay',
+      render: (value) => formatPayrollMoney(value as number, response?.country),
+    },
+    {
+      label: 'Net',
+      key: 'totalNetPay',
+      render: (value) => formatPayrollMoney(value as number, response?.country),
+    },
     {
       label: 'Action',
       key: '_id',
       render: (_value, row) => (
-        <a href={`/admin/payroll-management/payroll/view?payroll_id=${row._id}`}>
+        <a className="text-sky-700 hover:underline" href={`/admin/payroll-management/payroll/view?payroll_id=${row._id}`}>
           Open
         </a>
       ),

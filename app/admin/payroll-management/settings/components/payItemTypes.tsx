@@ -68,7 +68,7 @@ export default function PayItemTypes({
     <section className="mb-6">
       <h4>Pay item types</h4>
       <p className="text-sm text-gray-600 mb-2">
-        Reusable earnings and deductions added on Prepare pay (e.g. Housing, PAYE, Transport).
+        Custom earnings and deductions added on Prepare pay. Nigeria PAYE, employee pension, and employer pension come from the country pack and are not deducted as a percent of total gross.
       </p>
       <ul>
         {payItemTypes.map((row) => (

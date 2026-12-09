@@ -267,6 +267,64 @@ export async function seedPayrollForProperty(
   return settingsId;
 }
 
+function isLegacyPaye(params: unknown): boolean {
+  if (!params || typeof params !== "object") return true;
+  const record = params as Record<string, unknown>;
+  if (typeof record.rentReliefRate === "number") return false;
+  const bands = record.bands as Array<{ upTo?: number | null }> | undefined;
+  return !bands?.length || bands[0]?.upTo === 300000 || typeof record.reliefMin === "number";
+}
+
+/** Refresh statutory rows from the code pack. Custom rows and admin deactivations are left alone. */
+export async function syncStatutoryComponents(
+  ctx: MutationCtx,
+  propertyId: Id<"properties">,
+  country: string,
+) {
+  const pack = resolveJurisdictionPack(country);
+  const now = Date.now();
+  for (const component of pack.components) {
+    const existing = await ctx.db
+      .query("payItemTypes")
+      .withIndex("by_propertyId_code", (q) => q.eq("propertyId", propertyId).eq("code", component.code))
+      .first();
+    if (!existing) {
+      await ctx.db.insert("payItemTypes", {
+        propertyId,
+        code: component.code,
+        name: component.name,
+        kind: component.kind,
+        source: "statutory",
+        calculation: component.calculation,
+        formulaKey: component.formulaKey,
+        params: component.params,
+        defaultAmount: component.defaultAmount,
+        defaultRate: component.defaultRate,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+      continue;
+    }
+    if (existing.source !== "statutory") continue;
+    const stalePaye = component.formulaKey === "ng_paye" && isLegacyPaye(existing.params);
+    const stalePension =
+      component.formulaKey === "ng_pension_employee" && existing.formulaKey !== "ng_pension_employee";
+    const staleEmployer = component.formulaKey === "ng_pension_employer" && existing.kind !== "employer";
+    if (!stalePaye && !stalePension && !staleEmployer) continue;
+    await ctx.db.patch(existing._id, {
+      name: component.name,
+      kind: component.kind,
+      calculation: component.calculation,
+      formulaKey: component.formulaKey,
+      params: component.params,
+      defaultAmount: component.defaultAmount,
+      defaultRate: component.defaultRate,
+      updatedAt: now,
+    });
+  }
+}
+
 export function applyPayItemType(args: {
   calculation: "flat" | "percent_of_gross" | "pack_formula";
   formulaKey?: string;

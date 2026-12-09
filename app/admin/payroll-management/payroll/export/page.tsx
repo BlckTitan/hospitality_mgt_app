@@ -40,22 +40,62 @@ function ExportInner() {
       </div>
         <BackLink />
       </header>
-      {payroll.data.exports.length === 0 && <p>No payment files yet. Use Download payment files on the Payroll.</p>}
-      {payroll.data.exports.map((file) => (
-        <div key={file._id} className="mb-3">
-          <p>{file.format === 'cash_sheet' ? 'Cash / mobile pay list' : 'Bank file'} — {file.status}</p>
-          {file.content && (
-            <button
-              type="button"
-              onClick={() => download(`${file.format}-${payrollId}.csv`, file.content ?? '')}
-            >
-              Download CSV
-            </button>
-          )}
-          {file.content && <pre className="mt-2 p-2 bg-gray-50 overflow-x-auto">{file.content}</pre>}
-        </div>
-      ))}
-      <a href={`/admin/payroll-management/payroll/view?payroll_id=${payrollId}`}>Back to Payroll</a>
+      {payroll.data.exports.length === 0 && (
+        <p className="text-slate-600">No payment files yet. Use Download payment files on the payroll.</p>
+      )}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {payroll.data.exports.map((file) => {
+          const title = file.format === 'cash_sheet' ? 'Cash and mobile pay' : 'Bank file';
+          const rows = (file.content ?? '').split('\n').filter(Boolean);
+          const [header, ...body] = rows;
+          return (
+            <section key={file._id} className="rounded-lg border border-slate-200 p-4">
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <div>
+                  <h2 className="font-semibold text-slate-900">{title}</h2>
+                  <p className="text-sm text-slate-500 capitalize">{file.status.replace('_', ' ')} · {Math.max(body.length, 0)} people</p>
+                </div>
+                {file.content && (
+                  <button
+                    type="button"
+                    className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white"
+                    onClick={() => download(`${file.format}-${payrollId}.csv`, file.content ?? '')}
+                  >
+                    Download CSV
+                  </button>
+                )}
+              </div>
+              {header && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-slate-500">
+                        {header.split(',').map((cell) => (
+                          <th key={cell} className="py-1 pr-3 font-medium">{cell}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {body.map((line) => (
+                        <tr key={line} className="border-t border-slate-100">
+                          {line.split(',').map((cell, index) => (
+                            <td key={`${line}-${index}`} className="py-1 pr-3">{cell}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      <p className="mt-4">
+        <a className="text-sky-700 hover:underline" href={`/admin/payroll-management/payroll/view?payroll_id=${payrollId}`}>
+          Back to payroll
+        </a>
+      </p>
     </div>
   );
 }

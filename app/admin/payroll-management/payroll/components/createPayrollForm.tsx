@@ -64,7 +64,7 @@ export function FormComponent({
               <input type="hidden" {...register('payCycleId')} />
               <p className="mb-0">
                 {defaultCycle
-                  ? `${defaultCycle.name} (${defaultCycle.frequency})`
+                  ? `${defaultCycle.name} (${defaultCycle.frequency}). People with no cycle use the default.`
                   : 'No Pay cycle yet. Save one in Payroll settings.'}
               </p>
             </>

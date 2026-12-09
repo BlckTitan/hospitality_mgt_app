@@ -292,11 +292,13 @@ export default function StaffViewComponent() {
                       { label: 'Type', value: (item) => item.payType },
                       { label: 'Salary', value: (item) => item.baseSalary ?? '' },
                       { label: 'Hourly', value: (item) => item.hourlyRate ?? '' },
+                      { label: 'Housing', value: (item) => item.housingAllowance ?? '' },
+                      { label: 'Transport', value: (item) => item.transportAllowance ?? '' },
                     ]}
                   />
                 </div>
                 <table className='w-full text-sm border'>
-                  <thead><tr className='bg-slate-50'><th className='p-2 text-left'>From</th><th className='p-2 text-left'>Type</th><th className='p-2 text-left'>Salary</th><th className='p-2 text-left'>Hourly</th></tr></thead>
+                  <thead><tr className='bg-slate-50'><th className='p-2 text-left'>From</th><th className='p-2 text-left'>Type</th><th className='p-2 text-left'>Salary</th><th className='p-2 text-left'>Hourly</th><th className='p-2 text-left'>Housing</th><th className='p-2 text-left'>Transport</th></tr></thead>
                   <tbody>
                     {staffData.payHistory.map((item) => (
                       <tr key={item._id} className='border-t'>
@@ -304,6 +306,8 @@ export default function StaffViewComponent() {
                         <td className='p-2'>{item.payType}</td>
                         <td className='p-2'>{item.baseSalary ?? '—'}</td>
                         <td className='p-2'>{item.hourlyRate ?? '—'}</td>
+                        <td className='p-2'>{item.housingAllowance ?? '—'}</td>
+                        <td className='p-2'>{item.transportAllowance ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -98,6 +98,9 @@ export function FormComponent(props: {
   payType?: string;
   paymentMethod?: string;
   hourlyRate?: number;
+  housingAllowance?: number;
+  transportAllowance?: number;
+  annualRent?: number;
   taxId?: string;
   bankName?: string;
   accountName?: string;
@@ -160,6 +163,13 @@ export function FormComponent(props: {
   const [hourlyRate, setHourlyRate] = useState(
     props.hourlyRate === undefined || props.hourlyRate === null ? "" : String(props.hourlyRate),
   );
+  const [housingAllowance, setHousingAllowance] = useState(
+    props.housingAllowance ? String(props.housingAllowance) : "",
+  );
+  const [transportAllowance, setTransportAllowance] = useState(
+    props.transportAllowance ? String(props.transportAllowance) : "",
+  );
+  const [annualRent, setAnnualRent] = useState(props.annualRent ? String(props.annualRent) : "");
   const [baseSalary, setBaseSalary] = useState(
     props.salary === undefined || props.salary === null ? "" : String(props.salary),
   );
@@ -251,6 +261,9 @@ export function FormComponent(props: {
           payType: payType as "hourly" | "salary" | "mixed",
           baseSalary: baseSalary ? Number(baseSalary) : undefined,
           hourlyRate: hourlyRate ? Number(hourlyRate) : undefined,
+          housingAllowance: housingAllowance ? Number(housingAllowance) : 0,
+          transportAllowance: transportAllowance ? Number(transportAllowance) : 0,
+          annualRent: annualRent ? Number(annualRent) : 0,
           paymentMethod: paymentMethod as "bank" | "cash" | "mobile_money" | "check",
           taxId: taxId || undefined,
           bankName: bankName || undefined,
@@ -573,6 +586,24 @@ export function FormComponent(props: {
               Hourly rate
               <input className="border rounded p-2" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} />
               {payErrors.hourlyRate && <span className="text-red-500 text-sm">{payErrors.hourlyRate}</span>}
+            </label>
+          </div>
+          <p className="text-sm text-slate-600 mb-2">
+            Housing and transport are pensionable and paid each period. Annual rent is used only for Nigeria rent relief.
+            Overtime is not pensionable.
+          </p>
+          <div className={fieldRowClassName}>
+            <label className="flex flex-col text-sm w-full lg:w-1/3">
+              Housing allowance
+              <input className="border rounded p-2" value={housingAllowance} onChange={(e) => setHousingAllowance(e.target.value)} />
+            </label>
+            <label className="flex flex-col text-sm w-full lg:w-1/3">
+              Transport allowance
+              <input className="border rounded p-2" value={transportAllowance} onChange={(e) => setTransportAllowance(e.target.value)} />
+            </label>
+            <label className="flex flex-col text-sm w-full lg:w-1/3">
+              Annual rent
+              <input className="border rounded p-2" value={annualRent} onChange={(e) => setAnnualRent(e.target.value)} />
             </label>
           </div>
           <div className={fieldRowClassName}>

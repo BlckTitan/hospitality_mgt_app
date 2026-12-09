@@ -523,6 +523,7 @@ export const getFinancialReport = query({
     const customTotals = new Map<string, number>();
     let totalExpenses = 0;
     for (const row of expenses) {
+      if (row.sourceType === "Payroll") continue;
       totalExpenses += row.amount;
       if (isSystemExpenseCategory(row.category)) {
         expenseByCategory[row.category] += row.amount;
@@ -545,13 +546,13 @@ export const getFinancialReport = query({
         .collect();
       for (const run of runs) {
         if (run.payDate >= args.start && run.payDate < args.end) {
-          laborCost += run.totalNetPay;
+          laborCost += run.totalGrossPay + (run.totalEmployerCost ?? 0);
         }
       }
     }
 
     const totalRevenue = roomRevenue + shortStayRevenue + fnbRevenue + restaurantRevenue;
-    const gop = totalRevenue - totalExpenses;
+    const gop = totalRevenue - totalExpenses - laborCost;
     const occupancyRate = availableRoomNightsCount === 0 ? 0 : (roomsSoldNights / availableRoomNightsCount) * 100;
     const adr = roomsSoldNights === 0 ? 0 : roomRevenue / roomsSoldNights;
     const revpar = availableRoomNightsCount === 0 ? 0 : roomRevenue / availableRoomNightsCount;

@@ -6,12 +6,29 @@
 export type PackComponent = {
   code: string;
   name: string;
-  kind: "earning" | "allowance" | "deduction";
+  kind: "earning" | "allowance" | "deduction" | "employer";
   calculation: "flat" | "percent_of_gross" | "pack_formula";
   formulaKey?: string;
   params?: Record<string, unknown>;
   defaultAmount?: number;
   defaultRate?: number;
+};
+
+/** Nigeria Tax Act 2025 Fourth Schedule, cumulative caps, in force 1 Jan 2026. */
+export const NG_PAYE_BANDS: Array<{ upTo: number | null; rate: number }> = [
+  { upTo: 800_000, rate: 0 },
+  { upTo: 3_000_000, rate: 0.15 },
+  { upTo: 12_000_000, rate: 0.18 },
+  { upTo: 25_000_000, rate: 0.21 },
+  { upTo: 50_000_000, rate: 0.23 },
+  { upTo: null, rate: 0.25 },
+];
+
+export const NG_PAYE_PARAMS: Record<string, unknown> = {
+  bands: NG_PAYE_BANDS,
+  rentReliefRate: 0.2,
+  rentReliefCap: 500_000,
+  minimumWageAnnual: 70_000 * 12,
 };
 
 export type PackHoliday = { month: number; day: number; name: string; isPaid: boolean };
@@ -77,25 +94,23 @@ const NG_PACK: JurisdictionPack = {
       kind: "deduction",
       calculation: "pack_formula",
       formulaKey: "ng_paye",
-      params: {
-        bands: [
-          { upTo: 300000, rate: 0.07 },
-          { upTo: 600000, rate: 0.11 },
-          { upTo: 1100000, rate: 0.15 },
-          { upTo: 1600000, rate: 0.19 },
-          { upTo: 3200000, rate: 0.21 },
-          { upTo: null, rate: 0.24 },
-        ],
-        reliefRate: 0.01,
-        reliefMin: 200000,
-      },
+      params: NG_PAYE_PARAMS,
     },
     {
       code: "210002",
       name: "Employee pension",
       kind: "deduction",
-      calculation: "percent_of_gross",
+      calculation: "pack_formula",
+      formulaKey: "ng_pension_employee",
       defaultRate: 0.08,
+    },
+    {
+      code: "210003",
+      name: "Employer pension",
+      kind: "employer",
+      calculation: "pack_formula",
+      formulaKey: "ng_pension_employer",
+      defaultRate: 0.1,
     },
   ],
   timeOffTypes: [
@@ -129,18 +144,30 @@ export function resolveJurisdictionPack(country?: string | null): JurisdictionPa
   return GENERIC_PACK;
 }
 
-/** Annual PAYE from Nigerian bands, then convert to a period amount. */
+/**
+ * Period PAYE under the Nigeria Tax Act 2025.
+ * Chargeable income is annual gross minus employee pension and rent relief.
+ * Earnings at or below the minimum wage are exempt. The old consolidated relief allowance is not applied.
+ */
 export function calculateNgPaye(
   periodGross: number,
-  periodsPerYear: number,
-  params?: Record<string, unknown>
+  periodsPerYearCount: number,
+  params?: Record<string, unknown>,
+  periodEmployeePension = 0,
+  annualRent = 0,
 ): number {
-  const annual = periodGross * periodsPerYear;
-  const bands = (params?.bands as Array<{ upTo: number | null; rate: number }>) ?? [];
-  const reliefRate = typeof params?.reliefRate === "number" ? params.reliefRate : 0.01;
-  const reliefMin = typeof params?.reliefMin === "number" ? params.reliefMin : 200000;
-  const relief = Math.max(annual * reliefRate, reliefMin);
-  let taxable = Math.max(0, annual - relief);
+  const periods = periodsPerYearCount > 0 ? periodsPerYearCount : 1;
+  const annual = periodGross * periods;
+  const minimumWageAnnual =
+    typeof params?.minimumWageAnnual === "number" ? params.minimumWageAnnual : 70_000 * 12;
+  if (annual <= minimumWageAnnual) return 0;
+  const bands =
+    (params?.bands as Array<{ upTo: number | null; rate: number }> | undefined) ?? NG_PAYE_BANDS;
+  const rentRate = typeof params?.rentReliefRate === "number" ? params.rentReliefRate : 0.2;
+  const rentCap = typeof params?.rentReliefCap === "number" ? params.rentReliefCap : 500_000;
+  const rentRelief = annualRent > 0 ? Math.min(annualRent * rentRate, rentCap) : 0;
+  const pensionRelief = Math.max(0, periodEmployeePension) * periods;
+  let taxable = Math.max(0, annual - pensionRelief - rentRelief);
   let tax = 0;
   let previous = 0;
   for (const band of bands) {
@@ -151,7 +178,7 @@ export function calculateNgPaye(
     previous = cap;
     if (taxable <= 0) break;
   }
-  return roundMoney(tax / periodsPerYear);
+  return roundMoney(tax / periods);
 }
 
 export function periodsPerYear(frequency: PayFrequency): number {

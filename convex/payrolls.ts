@@ -1,16 +1,9 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/rbac";
-import { postCashOutflow } from "./lib/postCashOutflow";
-import {
-  applyPayItemType,
-  overlapWorkingDays,
-  periodFromSchedule,
-  roundMoney,
-  startOfUtcDay,
-  workingDaysInclusive,
-} from "./lib/payrollHelpers";
+import { computePayrollLine, eachUtcDay, type CompRate } from "./lib/payrollCalc";
+import { periodFromSchedule, roundMoney, startOfUtcDay, syncStatutoryComponents } from "./lib/payrollHelpers";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -20,22 +13,14 @@ const STATUS_LABEL: Record<string, string> = {
   paid: "Paid",
 };
 
-function staffPayType(staff: Doc<"staffs">): "hourly" | "salary" | "mixed" {
-  return staff.payType ?? "salary";
-}
-
-async function currentCompensation(ctx: { db: any }, employeeId: Id<"staffs">) {
-  const rows: Doc<"payHistory">[] = await ctx.db
-    .query("payHistory")
-    .withIndex("by_employeeId", (q: any) => q.eq("employeeId", employeeId))
-    .collect();
-  return rows.find((row) => row.effectiveTo === undefined) ?? null;
-}
-
 export const listPayrolls = query({
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
     await requirePermission(ctx, "payroll.run.read", args.propertyId);
+    const settings = await ctx.db
+      .query("payrollSettings")
+      .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
+      .first();
     const rows = await ctx.db
       .query("payrolls")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -43,6 +28,7 @@ export const listPayrolls = query({
     rows.sort((a, b) => b.payPeriodEnd - a.payPeriodEnd);
     return {
       success: true,
+      country: settings?.country,
       data: rows.map((row) => ({ ...row, statusLabel: STATUS_LABEL[row.status] ?? row.status })),
     };
   },
@@ -83,11 +69,16 @@ export const getPayroll = query({
       .withIndex("by_payrollId", (q) => q.eq("payrollId", run._id))
       .collect();
     const schedule = await ctx.db.get(run.payCycleId);
+    const settings = await ctx.db
+      .query("payrollSettings")
+      .withIndex("by_propertyId", (q) => q.eq("propertyId", run.propertyId))
+      .first();
     return {
       success: true,
       data: {
         ...run,
         statusLabel: STATUS_LABEL[run.status] ?? run.status,
+        country: settings?.country,
         schedule,
         staffPay,
         exports,
@@ -135,6 +126,7 @@ export const startPayroll = mutation({
       totalGrossPay: 0,
       totalDeductions: 0,
       totalNetPay: 0,
+      totalEmployerCost: 0,
       createdBy: auth.user._id,
       createdAt: now,
       updatedAt: now,
@@ -197,15 +189,16 @@ export const preparePay = mutation({
       .query("payrollSettings")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", run.propertyId))
       .first();
+    if (settings) await syncStatutoryComponents(ctx, run.propertyId, settings.country);
     const otMultiplier = settings?.overtimeMultiplier ?? 1.5;
+    const dailyLimit = settings?.regularHoursLimitDaily ?? 8;
+    const schedule = await ctx.db.get(run.payCycleId);
     const cutoff = startOfUtcDay(run.payDate) - run.cutoffDaysBeforePayDate * 24 * 60 * 60 * 1000;
 
-    const staffs = (
-      await ctx.db
-        .query("staffs")
-        .withIndex("by_propertyId", (q) => q.eq("propertyId", run.propertyId))
-        .collect()
-    ).concat((await ctx.db.query("staffs").collect()).filter((s) => !s.propertyId));
+    const staffs = await ctx.db
+      .query("staffs")
+      .withIndex("by_propertyId", (q) => q.eq("propertyId", run.propertyId))
+      .collect();
 
     const hours = await ctx.db
       .query("hours")
@@ -221,15 +214,41 @@ export const preparePay = mutation({
         q.eq("propertyId", run.propertyId).eq("isActive", true)
       )
       .collect();
+    const rules = await ctx.db
+      .query("extraPayRules")
+      .withIndex("by_propertyId", (q) => q.eq("propertyId", run.propertyId))
+      .collect();
+    const calendars = await ctx.db
+      .query("holidayCalendars")
+      .withIndex("by_propertyId", (q) => q.eq("propertyId", run.propertyId))
+      .collect();
+    const holidayDates = new Set<number>();
+    for (const calendar of calendars) {
+      const holidays = await ctx.db
+        .query("holidays")
+        .withIndex("by_holidayCalendarId", (q) => q.eq("holidayCalendarId", calendar._id))
+        .collect();
+      for (const holiday of holidays) {
+        const day = startOfUtcDay(holiday.date);
+        if (day >= run.payPeriodStart && day <= run.payPeriodEnd) holidayDates.add(day);
+      }
+    }
 
-    const periodDays = workingDaysInclusive(run.payPeriodStart, run.payPeriodEnd);
     let totalGross = 0;
     let totalDed = 0;
     let totalNet = 0;
+    let totalEmployer = 0;
     const now = Date.now();
 
+    const onThisCycle = (staff: Doc<"staffs">) => {
+      if (staff.propertyId !== run.propertyId) return false;
+      if (staff.payCycleId) return staff.payCycleId === run.payCycleId;
+      if (settings?.defaultPayCycleId) return settings.defaultPayCycleId === run.payCycleId;
+      return schedule?.isDefault === true;
+    };
+
     for (const staff of staffs) {
-      const payType = staffPayType(staff);
+      if (!onThisCycle(staff)) continue;
       const approvedHours = hours.filter(
         (h) =>
           h.employeeId === staff._id &&
@@ -247,101 +266,55 @@ export const preparePay = mutation({
           l.endDate >= run.payPeriodStart &&
           (l.approvedAt ?? l.updatedAt) <= cutoff
       );
-
-      const hasHours = approvedHours.length > 0;
-      const hasUnpaid = approvedLeave.length > 0;
-      const active = staff.employmentStatus === "active" || staff.employmentStatus === "employed";
-      if (!active && !hasHours && !hasUnpaid) continue;
-
-      let unpaidDays = 0;
+      const hourDates = new Set(approvedHours.map((row) => startOfUtcDay(row.workDate)));
+      const unpaidDays: number[] = [];
+      const paidLeaveDays: Array<{ day: number; countsTowardOvertime: boolean }> = [];
+      const seenPaid = new Set<number>();
       for (const entry of approvedLeave) {
         const type = await ctx.db.get(entry.timeOffTypeId);
-        if (type && !type.paid) {
-          unpaidDays += overlapWorkingDays(run.payPeriodStart, run.payPeriodEnd, entry.startDate, entry.endDate);
+        const start = Math.max(startOfUtcDay(entry.startDate), startOfUtcDay(run.payPeriodStart));
+        const end = Math.min(startOfUtcDay(entry.endDate), startOfUtcDay(run.payPeriodEnd));
+        if (end < start) continue;
+        for (const day of eachUtcDay(start, end)) {
+          if (!type?.paid) unpaidDays.push(day);
+          else if (!hourDates.has(day) && !seenPaid.has(day)) {
+            seenPaid.add(day);
+            paidLeaveDays.push({ day, countsTowardOvertime: type.countsTowardOvertime });
+          }
         }
       }
 
-      const compensation = await currentCompensation(ctx, staff._id);
-      const hourlyRate = compensation?.hourlyRate ?? staff.hourlyRate ?? 0;
-      const baseSalary = compensation?.baseSalary ?? staff.baseSalary ?? staff.salary ?? 0;
+      const hasHours = approvedHours.length > 0;
+      const hasLeave = unpaidDays.length > 0 || paidLeaveDays.length > 0;
+      const active = staff.employmentStatus === "active" || staff.employmentStatus === "employed";
+      if (!active && !hasHours && !hasLeave) continue;
 
-      let regularHours = approvedHours.reduce((sum, h) => sum + h.regularHours, 0);
-      let overtimeHours = approvedHours.reduce((sum, h) => sum + h.overtimeHours, 0);
-      if (payType === "hourly" && approvedHours.length === 0) {
-        regularHours = 0;
-        overtimeHours = 0;
-      }
-
-      let regularPay = 0;
-      let overtimePay = 0;
-      if (payType === "hourly") {
-        regularPay = regularHours * hourlyRate;
-        overtimePay = overtimeHours * hourlyRate * otMultiplier;
-      } else {
-        const paidFraction = Math.max(0, (periodDays - unpaidDays) / periodDays);
-        regularPay = baseSalary * paidFraction;
-        if (payType === "mixed") {
-          overtimePay = overtimeHours * hourlyRate * otMultiplier;
-        }
-      }
-      regularPay = roundMoney(regularPay);
-      overtimePay = roundMoney(overtimePay);
-
-      const lineId = await ctx.db.insert("staffPay", {
-        payrollId: run._id,
-        employeeId: staff._id,
-        payHistoryIdUsed: compensation?._id,
-        payTypeUsed: payType,
-        hourlyRateUsed: hourlyRate || undefined,
-        baseSalaryUsed: baseSalary || undefined,
-        overtimeMultiplierUsed: otMultiplier,
-        regularHours,
-        overtimeHours,
-        regularPay,
-        overtimePay,
-        grossPay: 0,
-        totalDeductions: 0,
-        netPay: 0,
-        createdAt: now,
-        updatedAt: now,
-      });
-
-      const items: Array<{ kind: any; code: string; label: string; amount: number }> = [
-        { kind: "earning", code: "BASIC", label: "Basic pay", amount: regularPay },
-      ];
-      if (overtimePay > 0) {
-        items.push({ kind: "overtime", code: "OT", label: "Overtime", amount: overtimePay });
-      }
-
-      let gross = regularPay + overtimePay;
+      const historyRows = await ctx.db
+        .query("payHistory")
+        .withIndex("by_employeeId", (q) => q.eq("employeeId", staff._id))
+        .collect();
+      const history: CompRate[] = historyRows.map((row) => ({
+        id: row._id,
+        payType: row.payType,
+        baseSalary: row.baseSalary,
+        hourlyRate: row.hourlyRate,
+        housingAllowance: row.housingAllowance,
+        transportAllowance: row.transportAllowance,
+        effectiveFrom: row.effectiveFrom,
+        effectiveTo: row.effectiveTo,
+      }));
+      const fallback: CompRate = {
+        payType: staff.payType ?? "salary",
+        baseSalary: staff.baseSalary ?? staff.salary ?? 0,
+        hourlyRate: staff.hourlyRate ?? 0,
+        housingAllowance: staff.housingAllowance ?? 0,
+        transportAllowance: staff.transportAllowance ?? 0,
+        effectiveFrom: run.payPeriodStart,
+      };
       const overrides = await ctx.db
         .query("staffPayItems")
         .withIndex("by_employeeId", (q) => q.eq("employeeId", staff._id))
         .collect();
-
-      for (const component of components) {
-        const override = overrides.find((o) => o.payItemTypeId === component._id);
-        if (override && !override.isEnabled) continue;
-        const amount = applyPayItemType({
-          calculation: component.calculation,
-          formulaKey: component.formulaKey,
-          params: component.params as Record<string, unknown> | undefined,
-          amount: override?.amount,
-          rate: override?.rate,
-          defaultAmount: component.defaultAmount,
-          defaultRate: component.defaultRate,
-          gross,
-          frequency: run.payFrequency,
-        });
-        if (amount === 0) continue;
-        items.push({
-          kind: component.kind === "deduction" ? "deduction" : component.kind === "allowance" ? "allowance" : "earning",
-          code: component.code,
-          label: component.name,
-          amount,
-        });
-      }
-
       const approvedLiabilities = (
         await ctx.db
           .query("staffLiabilities")
@@ -350,46 +323,89 @@ export const preparePay = mutation({
           )
           .collect()
       ).filter(
-        (l) =>
-          l.propertyId === run.propertyId &&
-          l.remainingAmount > 0 &&
-          !l.includedInPayrollId &&
-          !l.deductedPayrollId,
+        (row) =>
+          row.propertyId === run.propertyId &&
+          row.remainingAmount > 0 &&
+          !row.includedInPayrollId &&
+          !row.deductedPayrollId,
       );
 
-      for (const liability of approvedLiabilities) {
-        const code = liability.kind === "cash_shortage" ? "CASH_SHORT" : "STOCK_SHORT";
-        const label =
-          liability.kind === "cash_shortage" ? "Cash shortage recovery" : "Stock shortage recovery";
-        items.push({
-          kind: "deduction",
-          code,
-          label,
-          amount: roundMoney(liability.remainingAmount),
-        });
-      }
+      const line = computePayrollLine({
+        history,
+        fallback,
+        periodStart: run.payPeriodStart,
+        periodEnd: run.payPeriodEnd,
+        frequency: run.payFrequency,
+        hours: approvedHours.map((row) => ({
+          workDate: row.workDate,
+          regularHours: row.regularHours,
+          overtimeHours: row.overtimeHours,
+          clockInTime: row.clockInTime,
+          clockOutTime: row.clockOutTime,
+        })),
+        unpaidDays,
+        paidLeaveDays,
+        annualRent: staff.annualRent ?? 0,
+        dailyLimit,
+        weeklyLimit: settings?.regularHoursLimitWeekly,
+        fallbackOtMultiplier: otMultiplier,
+        rules,
+        holidayDates,
+        components: components.map((row) => ({
+          id: row._id,
+          code: row.code,
+          name: row.name,
+          kind: row.kind,
+          calculation: row.calculation,
+          formulaKey: row.formulaKey,
+          params: row.params as Record<string, unknown> | undefined,
+          defaultAmount: row.defaultAmount,
+          defaultRate: row.defaultRate,
+        })),
+        overrides: overrides.map((row) => ({
+          payItemTypeId: row.payItemTypeId,
+          amount: row.amount,
+          rate: row.rate,
+          isEnabled: row.isEnabled,
+        })),
+        liabilities: approvedLiabilities.map((row) => ({
+          kind: row.kind,
+          remainingAmount: row.remainingAmount,
+        })),
+      });
 
-      let deductions = 0;
-      let finalGross = 0;
-      for (const item of items) {
+      const lineId = await ctx.db.insert("staffPay", {
+        payrollId: run._id,
+        employeeId: staff._id,
+        payHistoryIdUsed: line.payHistoryIdUsed,
+        payTypeUsed: line.payTypeUsed,
+        hourlyRateUsed: line.hourlyRateUsed,
+        baseSalaryUsed: line.baseSalaryUsed,
+        overtimeMultiplierUsed: line.overtimeMultiplierUsed,
+        regularHours: line.regularHours,
+        overtimeHours: line.overtimeHours,
+        regularPay: line.regularPay,
+        overtimePay: line.overtimePay,
+        pensionablePay: line.pensionablePay,
+        employerCost: line.employerCost,
+        grossPay: line.grossPay,
+        totalDeductions: line.totalDeductions,
+        netPay: line.netPay,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      for (const item of line.items) {
         await ctx.db.insert("payItems", {
           staffPayId: lineId,
+          payItemTypeId: item.payItemTypeId,
           kind: item.kind,
           code: item.code,
           label: item.label,
           amount: item.amount,
           createdAt: now,
         });
-        if (item.kind === "deduction") deductions += item.amount;
-        else finalGross += item.amount;
       }
-      const net = roundMoney(finalGross - deductions);
-      await ctx.db.patch(lineId, {
-        grossPay: roundMoney(finalGross),
-        totalDeductions: roundMoney(deductions),
-        netPay: net,
-        updatedAt: now,
-      });
 
       for (const liability of approvedLiabilities) {
         await ctx.db.patch(liability._id, {
@@ -408,9 +424,10 @@ export const preparePay = mutation({
         });
       }
 
-      totalGross += finalGross;
-      totalDed += deductions;
-      totalNet += net;
+      totalGross += line.grossPay;
+      totalDed += line.totalDeductions;
+      totalNet += line.netPay;
+      totalEmployer += line.employerCost;
     }
 
     await ctx.db.patch(run._id, {
@@ -419,6 +436,7 @@ export const preparePay = mutation({
       totalGrossPay: roundMoney(totalGross),
       totalDeductions: roundMoney(totalDed),
       totalNetPay: roundMoney(totalNet),
+      totalEmployerCost: roundMoney(totalEmployer),
       updatedAt: now,
     });
     return { success: true, message: "Pay prepared" };
@@ -471,6 +489,8 @@ export const approvePayroll = mutation({
             grossPay: line.grossPay,
             totalDeductions: line.totalDeductions,
             netPay: line.netPay,
+            employerCost: line.employerCost ?? 0,
+            pensionablePay: line.pensionablePay ?? 0,
             items: items.map((i) => ({ code: i.code, label: i.label, kind: i.kind, amount: i.amount })),
           },
           generatedAt: now,
@@ -490,13 +510,15 @@ export const approvePayroll = mutation({
       }
     }
 
+    const employerCost = roundMoney(run.totalEmployerCost ?? 0);
+    const labor = roundMoney(run.totalGrossPay + employerCost);
     const journalId = await ctx.db.insert("journalEntries", {
       propertyId: run.propertyId,
       referenceType: "Payroll",
       referenceId: run._id,
       status: "posted",
-      totalDebit: run.totalGrossPay,
-      totalCredit: run.totalGrossPay,
+      totalDebit: labor,
+      totalCredit: labor,
       postedAt: now,
       postedBy: auth.user._id,
       createdAt: now,
@@ -506,24 +528,37 @@ export const approvePayroll = mutation({
       journalEntryId: journalId,
       accountCode: "5100",
       accountName: "Labor expense",
-      debit: run.totalGrossPay,
+      debit: labor,
       credit: 0,
       description: "Payroll labor",
     });
-    await ctx.db.insert("journalEntryLines", {
-      journalEntryId: journalId,
-      accountCode: "2100",
-      accountName: "Employee deductions payable",
-      debit: 0,
-      credit: run.totalDeductions,
-    });
-    await ctx.db.insert("journalEntryLines", {
-      journalEntryId: journalId,
-      accountCode: "2110",
-      accountName: "Wages payable",
-      debit: 0,
-      credit: run.totalNetPay,
-    });
+    if (run.totalDeductions > 0) {
+      await ctx.db.insert("journalEntryLines", {
+        journalEntryId: journalId,
+        accountCode: "2100",
+        accountName: "Employee deductions payable",
+        debit: 0,
+        credit: run.totalDeductions,
+      });
+    }
+    if (employerCost > 0) {
+      await ctx.db.insert("journalEntryLines", {
+        journalEntryId: journalId,
+        accountCode: "2120",
+        accountName: "Employer pension payable",
+        debit: 0,
+        credit: employerCost,
+      });
+    }
+    if (run.totalNetPay > 0) {
+      await ctx.db.insert("journalEntryLines", {
+        journalEntryId: journalId,
+        accountCode: "2110",
+        accountName: "Wages payable",
+        debit: 0,
+        credit: run.totalNetPay,
+      });
+    }
 
     await ctx.db.patch(run._id, {
       status: "approved",
@@ -591,34 +626,66 @@ export const downloadPaymentFiles = mutation({
   },
 });
 
-function payrollExpenseDescription(run: Doc<"payrolls">) {
-  const start = new Date(run.payPeriodStart).toISOString().slice(0, 10);
-  const end = new Date(run.payPeriodEnd).toISOString().slice(0, 10);
-  return `Payroll ${start} – ${end}`;
-}
-
-async function postPayrollExpense(
-  ctx: Parameters<typeof postCashOutflow>[0],
+async function settlePayrollWages(
+  ctx: MutationCtx,
   run: Doc<"payrolls">,
-  createdBy: Id<"users">,
-  expenseDate: number,
+  userId: Id<"users">,
+  paidAt: number,
 ) {
-  if (run.totalNetPay <= 0) {
-    return null;
+  if (run.totalNetPay <= 0) return run.settlementJournalId;
+  const existing = await ctx.db
+    .query("journalEntries")
+    .withIndex("by_reference", (q) => q.eq("referenceType", "PayrollPayment").eq("referenceId", run._id))
+    .first();
+  let journalId = existing?._id ?? run.settlementJournalId;
+  if (!journalId) {
+    journalId = await ctx.db.insert("journalEntries", {
+      propertyId: run.propertyId,
+      referenceType: "PayrollPayment",
+      referenceId: run._id,
+      status: "posted",
+      totalDebit: run.totalNetPay,
+      totalCredit: run.totalNetPay,
+      postedAt: paidAt,
+      postedBy: userId,
+      createdAt: paidAt,
+      updatedAt: paidAt,
+    });
+    await ctx.db.insert("journalEntryLines", {
+      journalEntryId: journalId,
+      accountCode: "2110",
+      accountName: "Wages payable",
+      debit: run.totalNetPay,
+      credit: 0,
+      description: "Wages paid",
+    });
+    await ctx.db.insert("journalEntryLines", {
+      journalEntryId: journalId,
+      accountCode: "1000",
+      accountName: "Cash",
+      debit: 0,
+      credit: run.totalNetPay,
+    });
   }
-  return await postCashOutflow(ctx, {
-    propertyId: run.propertyId,
-    sourceType: "Payroll",
-    sourceId: run._id,
-    amount: run.totalNetPay,
-    category: "staff",
-    description: payrollExpenseDescription(run),
-    vendor: "Payroll",
-    paymentMethod: "bank_transfer",
-    paymentType: "payroll",
-    createdBy,
-    expenseDate,
-  });
+  const existingPayment = await ctx.db
+    .query("payments")
+    .withIndex("by_reference", (q) => q.eq("referenceType", "Payroll").eq("referenceId", run._id))
+    .first();
+  if (!existingPayment) {
+    await ctx.db.insert("payments", {
+      propertyId: run.propertyId,
+      paymentType: "payroll",
+      referenceType: "Payroll",
+      referenceId: run._id,
+      amount: run.totalNetPay,
+      paymentMethod: "mixed",
+      status: "completed",
+      paidAt,
+      createdBy: userId,
+      createdAt: Date.now(),
+    });
+  }
+  return journalId;
 }
 
 export const markAsPaid = mutation({
@@ -627,18 +694,24 @@ export const markAsPaid = mutation({
     const run = await ctx.db.get(args.payrollId);
     if (!run) return { success: false, message: "Payroll not found" };
     const auth = await requirePermission(ctx, "payroll.run.mark_paid", run.propertyId);
-    if (run.status === "paid" && run.expenseId) {
+    if (run.approvedBy && auth.user._id === run.approvedBy) {
+      return {
+        success: false,
+        message: "The approver cannot mark this payroll as paid. Another user must release payment.",
+      };
+    }
+    if (run.status === "paid" && (run.settlementJournalId || run.totalNetPay <= 0)) {
       return { success: true, message: "Payroll already marked as paid" };
     }
     if (run.status !== "processed" && run.status !== "approved" && run.status !== "paid") {
       return { success: false, message: "Download payment files (or approve) before Mark as paid" };
     }
     const now = Date.now();
-    const posted = await postPayrollExpense(ctx, run, auth.user._id, run.paidAt ?? now);
+    const settlementJournalId = await settlePayrollWages(ctx, run, auth.user._id, run.paidAt ?? now);
     await ctx.db.patch(run._id, {
       status: "paid",
       paidAt: run.paidAt ?? now,
-      expenseId: posted?.expenseId ?? run.expenseId,
+      settlementJournalId,
       updatedAt: now,
     });
     return { success: true, message: "Payroll marked as paid" };
@@ -651,16 +724,11 @@ export const backfillPaidPayrollExpenses = internalMutation({
     const runs = await ctx.db.query("payrolls").collect();
     let posted = 0;
     for (const run of runs) {
-      if (run.status !== "paid" || run.expenseId || run.totalNetPay <= 0) {
-        continue;
-      }
-      const createdBy = run.approvedBy ?? run.createdBy;
-      const result = await postPayrollExpense(ctx, run, createdBy, run.paidAt ?? run.updatedAt);
-      if (result) {
-        await ctx.db.patch(run._id, {
-          expenseId: result.expenseId,
-          updatedAt: Date.now(),
-        });
+      if (run.status !== "paid" || run.settlementJournalId || run.totalNetPay <= 0) continue;
+      const userId = run.createdBy !== run.approvedBy ? run.createdBy : (run.calculatedBy ?? run.createdBy);
+      const settlementJournalId = await settlePayrollWages(ctx, run, userId, run.paidAt ?? run.updatedAt);
+      if (settlementJournalId) {
+        await ctx.db.patch(run._id, { settlementJournalId, updatedAt: Date.now() });
         posted += 1;
       }
     }
@@ -677,12 +745,17 @@ export const getPayslip = query({
     const line = await ctx.db.get(payslip.staffPayId);
     const run = line ? await ctx.db.get(line.payrollId) : null;
     const staff = await ctx.db.get(payslip.employeeId);
+    const settings = await ctx.db
+      .query("payrollSettings")
+      .withIndex("by_propertyId", (q) => q.eq("propertyId", payslip.propertyId))
+      .first();
     return {
       success: true,
       data: {
         payslip,
         line,
         run,
+        country: settings?.country,
         staff: staff
           ? {
               _id: staff._id,

@@ -49,6 +49,7 @@ import type * as lib_fieldText from "../lib/fieldText.js";
 import type * as lib_inventoryStock from "../lib/inventoryStock.js";
 import type * as lib_listSearch from "../lib/listSearch.js";
 import type * as lib_lodgingRevenue from "../lib/lodgingRevenue.js";
+import type * as lib_payrollCalc from "../lib/payrollCalc.js";
 import type * as lib_payrollHelpers from "../lib/payrollHelpers.js";
 import type * as lib_payrollPacks from "../lib/payrollPacks.js";
 import type * as lib_pendingInvites from "../lib/pendingInvites.js";
@@ -167,6 +168,7 @@ declare const fullApi: ApiFromModules<{
   "lib/inventoryStock": typeof lib_inventoryStock;
   "lib/listSearch": typeof lib_listSearch;
   "lib/lodgingRevenue": typeof lib_lodgingRevenue;
+  "lib/payrollCalc": typeof lib_payrollCalc;
   "lib/payrollHelpers": typeof lib_payrollHelpers;
   "lib/payrollPacks": typeof lib_payrollPacks;
   "lib/pendingInvites": typeof lib_pendingInvites;

@@ -6,10 +6,26 @@ import { PayrollPageGuide } from './components/payrollPageGuide';
 import { usePermissions } from '../../../hooks/usePermissions';
 
 const hubLinks = [
-  { href: '/admin/payroll-management/payroll', label: 'Open Payroll' },
-  { href: '/admin/shift-management/hours', label: 'Open Hours' },
-  { href: '/admin/payroll-management/time-off', label: 'Open Time off' },
-  { href: '/admin/payroll-management/settings', label: 'Open Payroll settings' },
+  {
+    href: '/admin/payroll-management/payroll',
+    label: 'Payroll',
+    detail: 'Start a run, prepare pay, approve, and mark it paid.',
+  },
+  {
+    href: '/admin/shift-management/hours',
+    label: 'Hours',
+    detail: 'Approve time before it can be paid. Locked after prepare.',
+  },
+  {
+    href: '/admin/payroll-management/time-off',
+    label: 'Time off',
+    detail: 'Paid leave pays hourly staff. Unpaid leave reduces salary.',
+  },
+  {
+    href: '/admin/payroll-management/settings',
+    label: 'Payroll settings',
+    detail: 'Pay cycle, holidays, premiums, and statutory pay items.',
+  },
 ];
 
 export default function PayrollManagementPage() {
@@ -28,10 +44,15 @@ export default function PayrollManagementPage() {
       {isLoading ? (
         <p>Loading...</p>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {visibleLinks.map((link) => (
-            <Link key={link.href} href={link.href}>
-              {link.label}
+            <Link
+              key={link.href}
+              href={link.href}
+              className="rounded-lg border border-slate-200 p-4 hover:border-slate-400 hover:bg-slate-50"
+            >
+              <span className="block font-semibold text-slate-900">{link.label}</span>
+              <span className="block text-sm text-slate-600 mt-1">{link.detail}</span>
             </Link>
           ))}
         </div>

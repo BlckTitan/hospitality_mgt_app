@@ -23,6 +23,14 @@ Related: [prd.md](./prd.md), [ERD.md](./ERD.md), [schema.ts](./schema.ts), [base
 | Pay history | Pay history with `effectiveFrom` / `effectiveTo`. Prepare pay reads the row effective on each day / period end. Employee rate fields are the current denormalized copy. |
 | Maker ≠ checker | Payroll `createdBy` and last calculator must not equal `approvedBy`. |
 | Hours lock | Prepare pay locks included Hours (`lockedAt`, `lockedByPayrollId`). Edits rejected until the payroll returns to Draft / Recalculate (unlock then relock). |
+| Who is on a run | Staff whose `payCycleId` matches the run. Staff with no cycle are included only on the property’s default cycle. Rows with no `propertyId` are not paid. |
+| Salary proration | Calendar days, including Saturday and Sunday. Unpaid approved time off on a weekend reduces salary. |
+| Paid leave | Hourly: each paid day with no hours row pays `regularHoursLimitDaily` at the rate for that day (overtime only if the type sets `countsTowardOvertime`). Salary and mixed: paid leave does not add pay; salary already covers it. |
+| Premiums | Prepare pay applies active extra pay rules in order: public holiday, weekend, night, then daily and weekly overtime. A premium day is not also daily overtime. Salary does not receive hour premiums. Mixed receives overtime and premiums on top of salary, not straight-time hours. |
+| Rates | Pay history is blended by calendar day. Pay type is the row in force at period end. |
+| Nigeria PAYE | Nigeria Tax Act 2025 Fourth Schedule from 1 Jan 2026. Chargeable income is annual gross minus employee pension and rent relief (20% of annual rent, cap ₦500,000). Minimum wage (₦70,000 × 12) is exempt. The repealed consolidated relief allowance is not used. |
+| Pension | Employee 8% and employer 10% of pensionable pay: straight-time earnings (hourly) or prorated basic salary, plus housing and transport. Overtime and premiums are not pensionable. Employer pension is not deducted from net pay. |
+| Payment posting | Approve accrues labor (gross + employer cost), deductions payable, employer pension payable, and wages payable. Mark as paid debits wages payable and credits cash, and records a payment. It does not create a second labor expense. The approver cannot mark the run paid. Deductions stay payable until remitted. |
 | Staff shortage recovery | Approved `staffLiabilities` (`cash_shortage` / `stock_shortage`) with remaining amount inject deduction Pay items (`CASH_SHORT` / `STOCK_SHORT`) on Prepare pay and are tagged `includedInPayrollId`. Approve payroll sets status `deducted`. Cash collect / waive under Bar Management closes without payroll and is blocked once included in a run. Re-prepare clears prior inclusions for that payroll. Overage on cash-up never creates a staff credit. |
 | User-facing names | Screens, docs, and Convex tables use the names in [User-facing names](#user-facing-names). |
 
@@ -232,7 +240,7 @@ Named, reusable earning or deduction:
 
 - `code` (e.g. `HOUSING`, `PAYE`, `PENSION`)
 - `name`
-- `kind`: `earning` | `allowance` | `deduction`
+- `kind`: `earning` | `allowance` | `deduction` | `employer` (employer cost is not part of gross or net)
 - `source`: `statutory` | `custom`
 - `calculation`: `flat` | `percent_of_gross` | `pack_formula`
 - `formulaKey` (when `pack_formula`, e.g. `ng_paye`)
@@ -253,6 +261,7 @@ Schema table: `payrolls`. Interface: `Payroll`.
 - `calculatedBy` (User) set on Prepare pay
 - `createdBy` / `approvedBy` are **User** ids
 - **Maker ≠ checker**: `approvedBy` must not equal `createdBy` or `calculatedBy`
+- **Approver ≠ payer**: `mark as paid` must not be the same user as `approvedBy`
 - Application-level: only one **open** payroll (`draft` or `calculated`) per property + overlapping period
 - After `approved`, lines and amounts are immutable except via a reversal + new run
 
@@ -308,10 +317,10 @@ Schema table: `paymentFiles`. Interface: `PaymentFile`.
 Enforce in mutations, not only in UI. Buttons: Start payroll → Prepare pay → Recalculate → Approve payroll → Download payment files → Mark as paid.
 
 1. **Start payroll (Draft)** — from a Pay cycle. Reject if another open payroll overlaps the period for the property.
-2. **Prepare pay** — include employees on this Pay cycle who are `active` (or `terminated`/`on-leave` with approved Hours or unpaid Time off) in the period. Pull **unlocked, approved** Hours and **approved** Time off in range **on or before cutoff**. Apply Pay history, unpaid Time off proration, extra pay / OT rules, then Pay item types. Write Staff pay + Pay items; set `staffPayId` and **lock** included Hours. Set `calculatedBy`. Idempotent while `draft` or `calculated`.
-3. **Approve payroll** — reject if `approvedBy === createdBy` or `approvedBy === calculatedBy`. Freeze Staff pay. Create Payslip rows. Create one balanced `JournalEntry`. Status → `approved`. Locked Hours stay locked.
+2. **Prepare pay** — include employees on this Pay cycle (unassigned employees only when this cycle is the property default) who are `active`, or inactive with approved Hours or approved Time off in the period. Pull **unlocked, approved** Hours and **approved** Time off **on or before cutoff**. Blend Pay history by day. Prorate salary and housing/transport on calendar days. Apply extra pay rules, then allowances, employee pension, PAYE, other deductions, and shortages. Employer pension is stored separately. Write Staff pay + Pay items; lock included Hours. Refresh stale statutory pack rows (old PAYE bands, percent-of-gross pension). Set `calculatedBy`. Idempotent while `draft` or `calculated`.
+3. **Approve payroll** — reject if `approvedBy === createdBy` or `approvedBy === calculatedBy`. Freeze Staff pay. Create Payslip rows. Create one balanced accrual `JournalEntry` (labor = gross + employer cost). Status → `approved`. Locked Hours stay locked.
 4. **Download payment files** — generate Payment files (bank/CSV + cash_sheet). Status → `processed`.
-5. **Mark as paid** — record `Payment` (`paymentType = payroll`) and optional bank confirmation `Document`. Status → `paid`.
+5. **Mark as paid** — reject if the user is `approvedBy`. Debit wages payable, credit cash, and record `Payment` (`paymentType = payroll`). Do not insert a second labor expense. Status → `paid`. Tax and pension liabilities stay open until they are remitted.
 
 Recalculate only in `draft` / `calculated`: unlock included Hours, recompute, relock. After Approve payroll, Hours edits stay rejected.
 
@@ -321,17 +330,27 @@ Recalculate only in `draft` / `calculated`: unlock included Hours, recompute, re
 
 Use payroll totals, not invented extras. If the country pack includes **employer** contributions (e.g. employer pension), add matching debit-to-expense and credit-to-payable lines from those Pay items.
 
-Example (employee-only withholdings): gross `45000`, deductions `9000`, net `36000`.
+Example: gross `45000`, employee deductions `9000`, employer pension `4000`, net `36000`.
+
+Approve:
 
 | Account | Debit | Credit |
 |---|---:|---:|
-| Labor expense (by department if accounts exist, else one labor account) | 45000 | |
-| Employee deductions payable (or a single withholdings liability) | | 9000 |
-| Wages payable (or Cash if paid immediately) | | 36000 |
+| 5100 Labor expense | 49000 | |
+| 2100 Employee deductions payable | | 9000 |
+| 2120 Employer pension payable | | 4000 |
+| 2110 Wages payable | | 36000 |
 
-Debits must equal credits. Do not debit a payable for withholdings.
+Mark as paid (net only; deductions are not cleared here):
 
-Labor Cost % for reports: sum Payroll `totalGrossPay` where status is `approved`, `processed`, or `paid` and the period overlaps the report. Draft / Ready to review payrolls are excluded. After posting, GL labor expense and these totals should match; GL is the audit source if they diverge.
+| Account | Debit | Credit |
+|---|---:|---:|
+| 2110 Wages payable | 36000 | |
+| 1000 Cash | | 36000 |
+
+Debits must equal credits. Do not post the net amount again as a labor expense.
+
+Labor cost for reports is `totalGrossPay + totalEmployerCost` where status is `approved`, `processed`, or `paid` and the pay date is in the report. Draft / Ready to review payrolls are excluded. Payroll rows in the expenses table are historical cash duplicates and are left out of expense totals so labor is counted once.
 
 ---
 

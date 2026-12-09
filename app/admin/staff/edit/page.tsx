@@ -66,6 +66,9 @@ export default function Page() {
         payType={response.payType}
         paymentMethod={response.paymentMethod}
         hourlyRate={response.hourlyRate}
+        housingAllowance={response.housingAllowance}
+        transportAllowance={response.transportAllowance}
+        annualRent={response.annualRent}
         taxId={response.taxId}
         bankName={response.bankName}
         accountName={response.accountName}

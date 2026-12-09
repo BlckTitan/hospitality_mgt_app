@@ -132,6 +132,11 @@ export default defineSchema({
     payType: v.optional(v.union(v.literal("hourly"), v.literal("salary"), v.literal("mixed"))),
     baseSalary: v.optional(v.number()),
     hourlyRate: v.optional(v.number()),
+    /** Period amount. With base salary and transport, this is the pensionable package. */
+    housingAllowance: v.optional(v.number()),
+    transportAllowance: v.optional(v.number()),
+    /** Annual rent paid, used only for Nigeria rent relief. */
+    annualRent: v.optional(v.number()),
     payCycleId: v.optional(v.id("payCycles")),
     paymentMethod: v.optional(
       v.union(
@@ -1879,7 +1884,12 @@ export default defineSchema({
     propertyId: v.id("properties"),
     code: v.string(),
     name: v.string(),
-    kind: v.union(v.literal("earning"), v.literal("allowance"), v.literal("deduction")),
+    kind: v.union(
+      v.literal("earning"),
+      v.literal("allowance"),
+      v.literal("deduction"),
+      v.literal("employer"),
+    ),
     source: v.union(v.literal("statutory"), v.literal("custom")),
     calculation: v.union(v.literal("flat"), v.literal("percent_of_gross"), v.literal("pack_formula")),
     formulaKey: v.optional(v.string()),
@@ -1927,6 +1937,8 @@ export default defineSchema({
     payType: v.union(v.literal("hourly"), v.literal("salary"), v.literal("mixed")),
     baseSalary: v.optional(v.number()),
     hourlyRate: v.optional(v.number()),
+    housingAllowance: v.optional(v.number()),
+    transportAllowance: v.optional(v.number()),
     payCycleId: v.optional(v.id("payCycles")),
     effectiveFrom: v.number(),
     effectiveTo: v.optional(v.number()),
@@ -2059,6 +2071,9 @@ export default defineSchema({
     totalGrossPay: v.number(),
     totalDeductions: v.number(),
     totalNetPay: v.number(),
+    /** Employer pension and similar costs. Not part of gross or net. */
+    totalEmployerCost: v.optional(v.number()),
+    settlementJournalId: v.optional(v.id("journalEntries")),
     createdBy: v.id("users"),
     calculatedBy: v.optional(v.id("users")),
     approvedBy: v.optional(v.id("users")),
@@ -2086,6 +2101,8 @@ export default defineSchema({
     regularPay: v.number(),
     overtimePay: v.number(),
     gratuityAmount: v.optional(v.number()),
+    pensionablePay: v.optional(v.number()),
+    employerCost: v.optional(v.number()),
     grossPay: v.number(),
     totalDeductions: v.number(),
     netPay: v.number(),
@@ -2104,7 +2121,8 @@ export default defineSchema({
       v.literal("allowance"),
       v.literal("overtime"),
       v.literal("gratuity"),
-      v.literal("deduction")
+      v.literal("deduction"),
+      v.literal("employer"),
     ),
     code: v.string(),
     label: v.string(),

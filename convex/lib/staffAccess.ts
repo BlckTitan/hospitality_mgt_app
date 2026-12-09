@@ -18,6 +18,9 @@ export const COMPENSATION_FIELDS = [
   "salary",
   "baseSalary",
   "hourlyRate",
+  "housingAllowance",
+  "transportAllowance",
+  "annualRent",
   "payType",
   "paymentMethod",
   "payCycleId",
@@ -181,6 +184,8 @@ export async function writeOpeningPayHistory(
     payType: "hourly" | "salary" | "mixed";
     baseSalary?: number;
     hourlyRate?: number;
+    housingAllowance?: number;
+    transportAllowance?: number;
     payCycleId?: Id<"payCycles">;
     changedBy: Id<"users">;
     effectiveFrom: number;
@@ -192,6 +197,8 @@ export async function writeOpeningPayHistory(
     payType: args.payType,
     baseSalary: args.baseSalary,
     hourlyRate: args.hourlyRate,
+    housingAllowance: args.housingAllowance,
+    transportAllowance: args.transportAllowance,
     payCycleId: args.payCycleId,
     effectiveFrom: args.effectiveFrom,
     changedBy: args.changedBy,
@@ -207,6 +214,8 @@ export async function closeAndInsertPayHistory(
     payType: "hourly" | "salary" | "mixed";
     baseSalary?: number;
     hourlyRate?: number;
+    housingAllowance?: number;
+    transportAllowance?: number;
     payCycleId?: Id<"payCycles">;
     changedBy: Id<"users">;
     effectiveFrom: number;

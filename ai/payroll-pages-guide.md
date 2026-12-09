@@ -13,7 +13,9 @@ Sidebar: **Payroll** → Payroll, Time off, Payroll settings. **Shift Management
 3. Confirm there is a default **Pay cycle**. Add Time-off types, Pay item types, Holidays, and Extra pay rules as needed.
 4. On **Staff**, each person who should be paid needs a `staffs` row (login is optional). New staff are scoped to the current property.
 
-Then the usual cycle is: define department shifts, onboard staff, start/end shift (or finalize an ad-hoc Shift), approve **Hours** / **Time off** → **Start payroll** → **Prepare pay** → someone else **Approve payroll** → **Download payment files** → **Mark as paid**.
+Then the usual cycle is: define department shifts, onboard staff, start/end shift (or finalize an ad-hoc Shift), approve **Hours** / **Time off** → **Start payroll** → **Prepare pay** → someone else **Approve payroll** → **Download payment files** → a user who did not approve **Mark as paid**.
+
+Prepare pay includes only staff on that pay cycle. Nigeria PAYE is the 2026 Fourth Schedule, after 8% employee pension on basic + housing + transport. Employer pension (10%) is a cost, not a deduction from net pay. Salary proration counts every calendar day. Weekend and public-holiday rules are applied when pay is prepared. Mark as paid clears wages payable to cash and does not create another labor expense.
 
 ---
 
