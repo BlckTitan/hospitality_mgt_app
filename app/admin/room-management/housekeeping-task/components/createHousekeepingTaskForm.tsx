@@ -204,7 +204,10 @@ function RequestForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => voi
 function AssignForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => void; onClose?: () => void; propertyId: string }) {
   const createTask = useMutation(api.housekeepingTasks.createHousekeepingTask);
   const roomsResponse = useQuery(api.rooms.getAllRooms, { propertyId: propertyId as Id<'properties'> });
-  const staffList = useQuery(api.housekeepingTasks.listAssignableStaff, { propertyId: propertyId as Id<'properties'> });
+  const staffList = useQuery(api.housekeepingTasks.listAssignableStaff, {
+    propertyId: propertyId as Id<'properties'>,
+    onlyHousekeepers: true,
+  });
   
   const rooms = roomsResponse?.data || [];
 
@@ -268,10 +271,12 @@ function AssignForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => void
     label: `${room.roomNumber}${room.roomType ? ` - ${room.roomType.name}` : ''} (${room.status})`,
   }));
 
-  const staffOptions = (staffList ?? []).map((row) => ({
-    value: row._id,
-    label: `${row.firstName} ${row.lastName}${row.department ? ` (${row.department})` : ''}`,
-  }));
+  const staffOptions = (staffList ?? [])
+    .filter((row) => row.isHousekeeper)
+    .map((row) => ({
+      value: row._id,
+      label: `${row.firstName} ${row.lastName}${row.department ? ` (${row.department})` : ''}`,
+    }));
   const selectedLead = watch('assignedTo');
 
   return (
@@ -309,6 +314,7 @@ function AssignForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => void
               </option>
             ))}
           </select>
+          <p className="text-sm text-gray-600 mt-1">Only housekeepers can be selected.</p>
           {errors.assignedTo && <span className="text-red-500 text-sm">{errors.assignedTo.message}</span>}
         </div>
       </div>
@@ -316,6 +322,9 @@ function AssignForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => void
       <div className="w-full mb-2 lg:mb-4">
         <label className="block mb-2">Helpers (optional)</label>
         <div className="flex flex-col gap-1 max-h-32 overflow-y-auto border rounded p-2">
+          {staffList && staffOptions.length === 0 && (
+            <p className="text-sm text-gray-600">No housekeepers are on staff.</p>
+          )}
           {staffOptions.filter((option) => option.value !== selectedLead).map((option) => (
             <label key={option.value} className="flex items-center gap-2">
               <input type="checkbox" value={option.value} {...register('helperIds')} />

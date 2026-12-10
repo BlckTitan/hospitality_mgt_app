@@ -75,7 +75,12 @@ export function FormComponent({
     setSuppliesReady(true);
   }, [suppliesReady, suppliesResponse]);
   const roomsResponse = useQuery(api.rooms.getAllRooms, { propertyId: propertyId as Id<'properties'> });
-  const staffList = useQuery(api.housekeepingTasks.listAssignableStaff, { propertyId: propertyId as Id<'properties'> });
+  const keepVisibleIds = [assignedTo, ...(helperIds ?? [])].filter((id): id is string => Boolean(id));
+  const staffList = useQuery(api.housekeepingTasks.listAssignableStaff, {
+    propertyId: propertyId as Id<'properties'>,
+    onlyHousekeepers: true,
+    ...(keepVisibleIds.length > 0 ? { includeIds: keepVisibleIds as Id<'staffs'>[] } : {}),
+  });
   
   const rooms = roomsResponse?.data || [];
 
@@ -192,10 +197,17 @@ export function FormComponent({
     label: `${room.roomNumber}${room.roomType ? ` - ${room.roomType.name}` : ''} (${room.status})`,
   }));
 
-  const staffOptions = (staffList ?? []).map((row) => ({
+  const toStaffOption = (row: NonNullable<typeof staffList>[number]) => ({
     value: row._id,
     label: `${row.firstName} ${row.lastName}${row.department ? ` (${row.department})` : ''}`,
-  }));
+  });
+  const housekeeperOptions = (staffList ?? []).filter((row) => row.isHousekeeper).map(toStaffOption);
+  const leadOptions = (staffList ?? [])
+    .filter((row) => row.isHousekeeper || row._id === assignedTo)
+    .map(toStaffOption);
+  const helperOptions = (staffList ?? [])
+    .filter((row) => row.isHousekeeper || (helperIds ?? []).includes(row._id))
+    .map(toStaffOption);
 
   return (
     <>
@@ -261,12 +273,13 @@ export function FormComponent({
               className="w-full border rounded p-2"
             >
               <option value="">Unassigned</option>
-              {staffOptions.map((option) => (
+              {leadOptions.map((option) => (
                 <option key={option.value} value={option.value} selected={option.value === assignedTo}>
                   {option.label}
                 </option>
               ))}
             </select>
+            <p className="text-sm text-gray-600 mt-1">Only housekeepers can be selected.</p>
             {errors.assignedTo && <span className="text-red-500 text-sm">{errors.assignedTo.message}</span>}
           </div>
         </div>
@@ -274,7 +287,10 @@ export function FormComponent({
         <div className="w-full mb-2 lg:mb-4">
           <label className="block mb-2">Helpers (optional)</label>
           <div className="flex flex-col gap-1 max-h-32 overflow-y-auto border rounded p-2">
-            {staffOptions.filter((option) => option.value !== assignedTo).map((option) => (
+            {staffList && housekeeperOptions.length === 0 && (
+              <p className="text-sm text-gray-600">No housekeepers are on staff.</p>
+            )}
+            {helperOptions.filter((option) => option.value !== assignedTo).map((option) => (
               <label key={option.value} className="flex items-center gap-2">
                 <input type="checkbox" value={option.value} {...register('helperIds')} />
                 {option.label}

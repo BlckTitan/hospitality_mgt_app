@@ -1500,6 +1500,8 @@ export const openMissedBarDay = mutation({
     if (priorBooks.length > 0) {
       for (const book of priorBooks) {
         if (already.has(book.beverageId) || !book.isFinalized || book.closingStock <= 0) continue;
+        const beverage = await ctx.db.get(book.beverageId);
+        if (!beverage?.isActive) continue;
         candidates.push({ beverageId: book.beverageId, closingStock: book.closingStock });
       }
     } else {

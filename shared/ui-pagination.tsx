@@ -2,6 +2,7 @@
 
 import { ButtonHTMLAttributes, ReactNode } from 'react'
 import { cn } from '../lib/utils'
+import { PAGE_BLOCK, pageWindow } from './pageWindow'
 
 function PageButton({
   active,
@@ -59,17 +60,78 @@ function Next({
 
 function Item({
   active,
+  disabled,
   onClick,
   children,
 }: {
   active?: boolean
+  disabled?: boolean
   onClick?: () => void
   children?: ReactNode
 }) {
   return (
-    <PageButton active={active} onClick={onClick}>
+    <PageButton active={active} disabled={disabled} onClick={onClick}>
       {children}
     </PageButton>
+  )
+}
+
+export function PageControls({
+  page,
+  pageCount,
+  disabled,
+  onPageChange,
+}: {
+  page: number
+  pageCount: number
+  disabled?: boolean
+  onPageChange: (page: number) => void
+}) {
+  const window = pageWindow(page, pageCount)
+  if (window.numbers.length === 0) return null
+
+  const go = (next: number) => {
+    if (disabled) return
+    const pageNumber = Math.max(1, next)
+    if (pageNumber === window.current) return
+    onPageChange(pageNumber)
+  }
+
+  return (
+    <>
+      {window.showJumps && (
+        <PageButton
+          onClick={() => go(window.current - PAGE_BLOCK)}
+          disabled={disabled || !window.canGoBack}
+          aria-label="Previous 10 pages"
+          title="Previous 10 pages"
+        >
+          {'<<'}
+        </PageButton>
+      )}
+      <Prev onClick={() => go(window.current - 1)} disabled={disabled || !window.canGoBack} />
+      {window.numbers.map((number) => (
+        <Item
+          key={number}
+          active={window.current === number}
+          disabled={disabled}
+          onClick={() => go(number)}
+        >
+          {number}
+        </Item>
+      ))}
+      <Next onClick={() => go(window.current + 1)} disabled={disabled || !window.canGoForward} />
+      {window.showJumps && (
+        <PageButton
+          onClick={() => go(window.current + PAGE_BLOCK)}
+          disabled={disabled || !window.canGoForward}
+          aria-label="Next 10 pages"
+          title="Next 10 pages"
+        >
+          {'>>'}
+        </PageButton>
+      )}
+    </>
   )
 }
 

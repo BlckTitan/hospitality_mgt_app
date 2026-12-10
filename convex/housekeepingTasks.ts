@@ -24,6 +24,7 @@ import {
 import { Id } from './_generated/dataModel';
 import { isActiveStatus } from './lib/staffAccess';
 import { postInventoryTransaction } from './lib/inventoryStock';
+import { isHousekeeperRole } from './lib/shiftHelpers';
 
 const taskTypeValidator = v.union(
   v.literal('checkout'),
@@ -183,8 +184,28 @@ export const getHousekeepingTask = query({
   },
 });
 
+const HOUSEKEEPER_ONLY_MESSAGE = 'Only housekeepers can be assigned to a housekeeping task';
+
+async function assertHousekeeperChoice(
+  ctx: MutationCtx,
+  propertyId: Id<'properties'>,
+  staffId: Id<'staffs'>,
+  alreadyAssigned: boolean,
+): Promise<string | null> {
+  const staff = await ctx.db.get(staffId);
+  if (!staff || staff.propertyId !== propertyId) {
+    return 'Assigned staff must belong to this property';
+  }
+  if (isHousekeeperRole(staff.role) || alreadyAssigned) return null;
+  return HOUSEKEEPER_ONLY_MESSAGE;
+}
+
 export const listAssignableStaff = query({
-  args: { propertyId: v.id('properties') },
+  args: {
+    propertyId: v.id('properties'),
+    onlyHousekeepers: v.optional(v.boolean()),
+    includeIds: v.optional(v.array(v.id('staffs'))),
+  },
   handler: async (ctx, args) => {
     const allowed =
       (await tryRequirePermission(ctx, MODULE_PERMS.housekeeping.read, args.propertyId))
@@ -193,17 +214,24 @@ export const listAssignableStaff = query({
     if (!allowed) {
       throw new Error('Unauthorized');
     }
+    const include = new Set(args.includeIds ?? []);
     const staff = await ctx.db
       .query('staffs')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
       .collect();
     return staff
       .filter((row) => isActiveStatus(row.employmentStatus))
+      .filter((row) => {
+        if (!args.onlyHousekeepers) return true;
+        if (include.has(row._id)) return true;
+        return isHousekeeperRole(row.role);
+      })
       .map((row) => ({
         _id: row._id,
         firstName: row.firstName,
         lastName: row.lastName,
         department: row.department,
+        isHousekeeper: isHousekeeperRole(row.role),
       }));
   },
 });
@@ -225,6 +253,13 @@ export const createHousekeepingTask = mutation({
   handler: async (ctx, args) => {
     const auth = await requirePermission(ctx, MODULE_PERMS.housekeeping.assign, args.propertyId);
     try {
+      const chosenIds = [args.assignedTo, ...(args.helperIds ?? [])].filter(
+        (id): id is Id<'staffs'> => Boolean(id),
+      );
+      for (const staffId of chosenIds) {
+        const refusal = await assertHousekeeperChoice(ctx, args.propertyId, staffId, false);
+        if (refusal) return { success: false, message: refusal };
+      }
       const result = await createHousekeepingWork(ctx, {
         propertyId: args.propertyId,
         roomId: args.roomId,
@@ -414,6 +449,21 @@ export const updateHousekeepingTask = mutation({
         if (room.propertyId !== existingTask.propertyId) {
           return { success: false, message: 'Room does not belong to this property' };
         }
+      }
+
+      const alreadyAssigned = new Set<Id<'staffs'>>(assignments.map((row) => row.staffId));
+      if (existingTask.assignedTo) alreadyAssigned.add(existingTask.assignedTo);
+      const chosenIds = [args.assignedTo, ...(args.helperIds ?? [])].filter(
+        (id): id is Id<'staffs'> => Boolean(id),
+      );
+      for (const staffId of chosenIds) {
+        const refusal = await assertHousekeeperChoice(
+          ctx,
+          existingTask.propertyId,
+          staffId,
+          alreadyAssigned.has(staffId),
+        );
+        if (refusal) return { success: false, message: refusal };
       }
 
       if (args.assignedTo && canAssign(auth, 'housekeeping')) {

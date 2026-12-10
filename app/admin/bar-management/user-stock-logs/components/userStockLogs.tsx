@@ -191,6 +191,7 @@ const UserStockLogs = ({
     const loaded = stockLogData.data ?? [];
     if (!filters?.userId) return loaded;
     return loaded.filter((row) =>
+      row.userId === filters.userId ||
       (row.dutyUsers ?? []).some((person) => person.userId === filters.userId),
     );
   };
@@ -547,7 +548,11 @@ const UserStockLogs = ({
       />
       {groups.length === 0 ? (
         <div className="w-full h-full flex justify-center items-center py-8">
-          {searchTerm.length >= 2 ? 'No matching results were found.' : 'No data available!'}
+          {searchTerm.length >= 2
+            ? 'No matching results were found.'
+            : filters?.userId && barDayLogs.length > 0
+              ? 'This date has a sheet, and the user filter is hiding it. Clear the user filter to see those drinks.'
+              : 'No data available!'}
         </div>
       ) : (
         groups.map((group) => (

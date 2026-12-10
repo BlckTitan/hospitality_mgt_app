@@ -10,7 +10,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
-import Pagination from '../../../../../shared/ui-pagination'
+import Pagination, { PageControls } from '../../../../../shared/ui-pagination'
 import { formatPropertyMoney } from '../../../inventory-management/components/money'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
 import { usePermissions } from '../../../../../hooks/usePermissions'
@@ -1036,22 +1036,10 @@ export default function MyStock() {
         </div>
         {visibleLogs.length > 0 && (
           <Pagination>
-            <Pagination.Prev
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              disabled={safePage === 1}
-            />
-            {Array.from({ length: pageCount }, (_, index) => (
-              <Pagination.Item
-                key={index}
-                active={safePage === index + 1}
-                onClick={() => setCurrentPage(index + 1)}
-              >
-                {index + 1}
-              </Pagination.Item>
-            ))}
-            <Pagination.Next
-              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
-              disabled={safePage >= pageCount}
+            <PageControls
+              page={safePage}
+              pageCount={pageCount}
+              onPageChange={(next) => setCurrentPage(Math.min(pageCount, Math.max(1, next)))}
             />
           </Pagination>
         )}

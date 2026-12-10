@@ -49,8 +49,9 @@ export function RecordMissedDay({
         })
         added += response.added ?? 0
         if (response.success === false) {
-          if (added === 0) toast.error(response.message)
-          else toast.success(response.message)
+          toast.error(
+            added > 0 ? `${response.message} ${added} drinks were opened.` : response.message,
+          )
           return
         }
         if ((response.remaining ?? 0) === 0) {

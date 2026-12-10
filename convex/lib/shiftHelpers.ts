@@ -22,6 +22,7 @@ export type ShiftDepartment = (typeof SHIFT_DEPARTMENTS)[number];
 
 export const ROLE_TO_DEPARTMENT: Record<string, ShiftDepartment> = {
   Housekeeper: "housekeeping",
+  HouseKeeper: "housekeeping",
   "Laundry Attendant": "housekeeping",
   Receptionist: "front-office",
   Griller: "restaurant",
@@ -48,6 +49,12 @@ export function normalizeDepartment(value?: string | null): ShiftDepartment {
 export function departmentFromRole(role?: string | null): ShiftDepartment {
   if (!role) return "other";
   return ROLE_TO_DEPARTMENT[role] ?? "other";
+}
+
+/** Staff job title Housekeeper. Role values differ by capitalization in stored records. */
+export function isHousekeeperRole(role?: string | null): boolean {
+  if (!role) return false;
+  return role.trim().toLowerCase().replace(/[\s_-]+/g, "") === "housekeeper";
 }
 
 export function todayIsoDate(): string {

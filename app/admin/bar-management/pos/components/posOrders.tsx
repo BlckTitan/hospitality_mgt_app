@@ -11,7 +11,8 @@ import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-management/components/money'
-import Pagination from '../../../../../shared/ui-pagination'
+import Pagination, { PageControls } from '../../../../../shared/ui-pagination'
+import { goToPage } from '../../../../../shared/cursorPages'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
 import { collectQueryPages } from '../../../../../lib/tableExport'
 import { ExportBar } from '../../../../../shared/exportBar'
@@ -73,6 +74,7 @@ export default function PosOrders() {
   const [payAmount, setPayAmount] = useState('')
   const [payMethod, setPayMethod] = useState<'cash' | 'card' | 'room_charge' | 'other'>('cash')
   const [busy, setBusy] = useState(false)
+  const [paging, setPaging] = useState(false)
   const { ready, currentPage, setCurrentPage, cursorHistory, setCursorHistory } = useRememberedList(
     `pos-orders:${currentPropertyId}:${status}:${orderType}:${activeCheckId ?? ''}:${searchTerm ?? ''}`,
   )
@@ -163,14 +165,45 @@ export default function PosOrders() {
   const listLoading = !searching && orders === undefined
   const searchLoading = searching && found === undefined
   const searchMessage = searching ? found?.message : undefined
-  const hasNextPage =
-    !searching &&
-    orders !== undefined &&
-    !orders.isDone &&
-    Boolean(orders.continueCursor) &&
-    cursorHistory.length > currentPage
   const pageCount = searching ? searchPageCount : cursorHistory.length
   const showPager = searching ? searchRows.length > 0 : rows.length > 0 || currentPage > 1
+
+  const changePage = async (nextPage: number) => {
+    if (paging) return
+    if (searching) {
+      setCurrentPage(Math.min(Math.max(1, nextPage), Math.max(1, searchPageCount)))
+      return
+    }
+    if (!currentPropertyId) return
+    setPaging(true)
+    try {
+      const result = await goToPage({
+        nextPage,
+        history: cursorHistory,
+        fetchPage: async (cursor) => {
+          const loaded = await convex.query(api.posOrders.listOrders, {
+            propertyId: currentPropertyId,
+            cursor,
+            limit: PAGE_SIZE,
+            ...(status === 'all' ? {} : { status }),
+            ...(orderType === 'all' ? {} : { orderType }),
+            ...(searchTerm ? { searchTerm } : {}),
+          })
+          return {
+            page: Array.isArray(loaded.page) ? loaded.page : null,
+            isDone: loaded.isDone,
+            continueCursor: loaded.continueCursor,
+          }
+        },
+      })
+      setCursorHistory(result.history)
+      setCurrentPage(result.page)
+    } catch {
+      toast.error('Could not load that page')
+    } finally {
+      setPaging(false)
+    }
+  }
 
   const resetPages = () => {
     setCursorHistory([null])
@@ -463,28 +496,13 @@ export default function PosOrders() {
 
       {showPager && (
         <Pagination>
-          <Pagination.Prev
-            onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-            disabled={currentPage === 1}
-          />
-          {Array.from({ length: pageCount }, (_, index) => (
-            <Pagination.Item
-              key={index}
-              active={currentPage === index + 1}
-              onClick={() => setCurrentPage(index + 1)}
-            >
-              {index + 1}
-            </Pagination.Item>
-          ))}
-          <Pagination.Next
-            onClick={() => {
-              if (searching) {
-                if (currentPage < searchPageCount) setCurrentPage((page) => page + 1)
-                return
-              }
-              if (hasNextPage) setCurrentPage((page) => page + 1)
+          <PageControls
+            page={currentPage}
+            pageCount={pageCount}
+            disabled={paging}
+            onPageChange={(next) => {
+              void changePage(next)
             }}
-            disabled={searching ? currentPage >= searchPageCount : !hasNextPage}
           />
         </Pagination>
       )}

@@ -7,7 +7,9 @@ import { collectQueryPages } from '../lib/tableExport';
 import { ExportBar, exportColumnsFromTable, useCanExportReports } from './exportBar';
 import TableComponent, { TableColumn } from './table';
 import Spinner from './spinner';
-import Pagination from './ui-pagination';
+import Pagination, { PageControls } from './ui-pagination';
+import { goToPage } from './cursorPages';
+import { toast } from 'sonner';
 import { FcSearch } from 'react-icons/fc';
 import { useDebounce } from 'use-debounce';
 import { orderedRows } from './alphaSort';
@@ -142,6 +144,7 @@ export default function PaginationComponent({
   );
   const { ready, currentPage, setCurrentPage, cursorHistory, setCursorHistory } = listMemory;
   const [pageCache, setPageCache] = useState<Record<number, any[]>>({});
+  const [paging, setPaging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [query] = useDebounce(searchQuery, 300);
   const debouncedQuery = typeof query === 'string' ? query.trim() : '';
@@ -221,31 +224,51 @@ export default function PaginationComponent({
     });
   }, [response, currentPage]);
 
-  const hasNextPage = pagesClientRows
-    ? activePage < clientPageCount
-    : Boolean(response) &&
-      !response.isDone &&
-      Boolean(response.continueCursor) &&
-      cursorHistory.length > currentPage;
-
-  const handlePageClick = (page: number) => {
-    setCurrentPage(page);
-  };
-
-  const handlePrev = () => {
-    if (activePage > 1) setCurrentPage(activePage - 1);
-  };
-
-  const handleNext = () => {
-    if (hasNextPage) setCurrentPage(activePage + 1);
+  const changePage = async (nextPage: number) => {
+    if (paging) return;
+    if (pagesClientRows) {
+      const last = Math.max(1, clientPageCount);
+      setCurrentPage(Math.min(Math.max(1, nextPage), last));
+      return;
+    }
+    if (!collectionName) return;
+    setPaging(true);
+    try {
+      const result = await goToPage({
+        nextPage,
+        history: cursorHistory,
+        fetchPage: async (cursor) => {
+          const loaded = await convex.query(api.functions.paginated.getPaginatedData, {
+            table: collectionName as PaginatedArgs['table'],
+            limit,
+            ...(cursor ? { cursor } : {}),
+            ...(searchTerm ? { searchTerm } : {}),
+            ...(propertyId ? { propertyId: propertyId as Id<'properties'> } : {}),
+            ...(reservationStatus ? { reservationStatus } : {}),
+          });
+          return {
+            page: Array.isArray(loaded.page) ? loaded.page : null,
+            isDone: loaded.isDone,
+            continueCursor: loaded.continueCursor,
+          };
+        },
+      });
+      if (Object.keys(result.cached).length > 0) {
+        setPageCache((prev) => ({ ...prev, ...result.cached }));
+      }
+      setCursorHistory(result.history);
+      setCurrentPage(result.page);
+    } catch {
+      toast.error('Could not load that page');
+    } finally {
+      setPaging(false);
+    }
   };
 
   const currentData = pagesClientRows
     ? filteredClientRows.slice((activePage - 1) * limit, activePage * limit)
     : pageCache[currentPage] || [];
-  const pageIndexes = pagesClientRows
-    ? Array.from({ length: clientPageCount }, (_, index) => index)
-    : cursorHistory.map((_, index) => index);
+  const knownPageCount = pagesClientRows ? clientPageCount : cursorHistory.length;
   const emptyMessage = (pagesClientRows ? clientQuery : searchTerm)
     ? 'No matching results were found.'
     : (emptyLabel ?? 'No data available!');
@@ -316,17 +339,14 @@ export default function PaginationComponent({
 
       {!isEmpty && (
         <Pagination className="justify-content-left mt-3">
-          <Pagination.Prev onClick={handlePrev} disabled={activePage === 1} />
-          {pageIndexes.map((index) => (
-            <Pagination.Item
-              key={index}
-              active={activePage === index + 1}
-              onClick={() => handlePageClick(index + 1)}
-            >
-              {index + 1}
-            </Pagination.Item>
-          ))}
-          <Pagination.Next onClick={handleNext} disabled={!hasNextPage} />
+          <PageControls
+            page={activePage}
+            pageCount={knownPageCount}
+            disabled={paging}
+            onPageChange={(next) => {
+              void changePage(next);
+            }}
+          />
         </Pagination>
       )}
     </>
