@@ -109,6 +109,11 @@ export function FormComponent({
   const updateReservation = useMutation(api.reservations.updateReservation);
   const currency = usePropertyCurrency(propertyId);
   const roomsResponse = useQuery(api.rooms.getAllRooms, { propertyId: propertyId as Id<'properties'> });
+  const ratesResponse = useQuery(
+    api.roomTypes.listShortStayRates,
+    stayKind === 'short' ? { propertyId: propertyId as Id<'properties'> } : 'skip',
+  );
+  const shortStayRates = ratesResponse?.data || [];
   
   const rooms = roomsResponse?.data || [];
   const [nights, setNights] = useState<number>(1);
@@ -155,10 +160,14 @@ export function FormComponent({
   const watchCheckIn = watch('checkInDate');
   const watchCheckOut = watch('checkOutDate');
   const watchRate = watch('rate');
+  const watchDuration = watch('durationHours');
   const watchRoomId = watch('roomId');
-  const selectedRoom = rooms.find((room: { _id: string; roomType?: { maxOccupancy?: number } }) => room._id === watchRoomId);
+  const selectedRoom = rooms.find((room: { _id: string; roomTypeId?: string; roomType?: { maxOccupancy?: number } }) => room._id === watchRoomId);
   const maxOccupancy = selectedRoom?.roomType?.maxOccupancy;
   maxOccupancyRef.current = typeof maxOccupancy === "number" ? maxOccupancy : undefined;
+  const packagePrice = shortStayRates.find(
+    (rateRow) => rateRow.roomTypeId === selectedRoom?.roomTypeId && rateRow.hours === Number(watchDuration),
+  );
 
   // Calculate nights and total when dates or rate change
   useEffect(() => {
@@ -173,6 +182,15 @@ export function FormComponent({
       }
     }
   }, [stayKind, watchCheckIn, watchCheckOut, watchRate, setValue]);
+
+  useEffect(() => {
+    if (stayKind !== 'short') return;
+    if (ratesResponse === undefined || roomsResponse === undefined || !selectedRoom) return;
+    const amount = packagePrice?.amount ?? 0;
+    setCalculatedTotal(amount);
+    setValue('rate', amount);
+    setValue('totalAmount', amount);
+  }, [stayKind, ratesResponse, roomsResponse, selectedRoom, packagePrice, setValue]);
 
   useEffect(() => {
     if (!watchRoomId || maxOccupancy == null) return;
@@ -370,7 +388,22 @@ export function FormComponent({
         </div>
       )}
 
-      {stayKind !== 'short' && nights > 0 && (
+      {stayKind === 'short' ? (
+        <div className="mb-4 w-full rounded bg-violet-50 p-2">
+          <p className="text-sm text-gray-700">
+            {ratesResponse === undefined || roomsResponse === undefined ? (
+              <>Loading the package price…</>
+            ) : packagePrice ? (
+              <>
+                <strong>{watchDuration} hour{Number(watchDuration) === 1 ? '' : 's'}:</strong>{' '}
+                {formatPropertyMoney(packagePrice.amount, currency)}. This price is set on the room type.
+              </>
+            ) : (
+              <>No price is set for this length. Add it on the room type before saving.</>
+            )}
+          </p>
+        </div>
+      ) : nights > 0 && (
         <div className="w-full mb-4 p-2 bg-blue-50 rounded">
           <p className="text-sm text-gray-700">
             <strong>Nights:</strong> {nights} | <strong>Rate per night:</strong> {formatPropertyMoney(watchRate, currency)} | <strong>Total:</strong> {formatPropertyMoney(calculatedTotal, currency)}
@@ -391,14 +424,18 @@ export function FormComponent({
           error={errors.numberOfGuests}
         />
 
-        <InputComponent
-          id='rate'
-          label={`Rate per Night (${currency}) *`}
-          type='number'
-          inputWidth='w-1/2'
-          register={register('rate', { valueAsNumber: true, required: true })}
-          error={errors.rate}
-        />
+        {stayKind === 'short' ? (
+          <input type="hidden" {...register('rate', { valueAsNumber: true })} />
+        ) : (
+          <InputComponent
+            id='rate'
+            label={`Rate per Night (${currency}) *`}
+            type='number'
+            inputWidth='w-1/2'
+            register={register('rate', { valueAsNumber: true, required: true })}
+            error={errors.rate}
+          />
+        )}
       </div>
       {typeof maxOccupancy === "number" ? (
         <p className="-mt-2 mb-4 text-xs text-gray-500">
@@ -410,15 +447,19 @@ export function FormComponent({
         className='w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-1 
         [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start [&_div]:mb-2 lg:[&_div]:mb-0 mb-2 lg:mb-4'
       >
-        <InputComponent
-          id='totalAmount'
-          label={`Total amount (${currency})`}
-          type='number'
-          inputWidth='w-1/2'
-          readOnly
-          register={register('totalAmount', { valueAsNumber: true, required: true })}
-          error={errors.totalAmount}
-        />
+        {stayKind === 'short' ? (
+          <input type="hidden" {...register('totalAmount', { valueAsNumber: true })} />
+        ) : (
+          <InputComponent
+            id='totalAmount'
+            label={`Total amount (${currency})`}
+            type='number'
+            inputWidth='w-1/2'
+            readOnly
+            register={register('totalAmount', { valueAsNumber: true, required: true })}
+            error={errors.totalAmount}
+          />
+        )}
 
         <InputComponent
           id='depositAmount'
@@ -430,7 +471,9 @@ export function FormComponent({
         />
       </div>
       <p className="-mt-2 mb-4 text-xs text-gray-500">
-        The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for the room. Food and beverage charged to the room is collected at checkout.
+        {stayKind === 'short'
+          ? 'The package price stays fixed for this length. Deposit can be any amount, including more than that price. Money above the package stays on the booking as a credit. Food and beverage charged to the room is collected at checkout.'
+          : 'The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for the room. Food and beverage charged to the room is collected at checkout.'}
       </p>
 
       <div

@@ -104,6 +104,7 @@ const sharedReservationFields = {
     .typeError("Deposit amount must be a number")
     .min(0, "Deposit amount cannot be negative")
     .test("within-stay", "Deposit cannot be more than the stay charge", function (value) {
+      if (this.parent?.stayKind === "short") return true;
       const total = this.parent?.totalAmount;
       if (typeof value !== "number" || !Number.isFinite(value)) return true;
       if (typeof total !== "number" || !Number.isFinite(total)) return true;

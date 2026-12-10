@@ -691,7 +691,9 @@ goToList("/admin/room-management/reservation");
         />
       </div>
       <p className="-mt-1 mb-4 text-xs text-gray-500">
-        The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for this stay. When it covers the room charge, check-in does not take cash again. Food and beverage charged to the room is collected at checkout.
+        {watchStayKind === "short"
+          ? "The package price stays fixed for this length. Deposit can be any amount, including more than that price. Money above the package stays on the booking as a credit. Food and beverage charged to the room is collected at checkout."
+          : "The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for this stay. When it covers the room charge, check-in does not take cash again. Food and beverage charged to the room is collected at checkout."}
       </p>
 
       <div

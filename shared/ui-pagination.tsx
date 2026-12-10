@@ -1,6 +1,7 @@
 'use client'
 
 import { ButtonHTMLAttributes, ReactNode } from 'react'
+import { ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { PAGE_BLOCK, pageWindow } from './pageWindow'
 
@@ -106,7 +107,7 @@ export function PageControls({
           aria-label="Previous 10 pages"
           title="Previous 10 pages"
         >
-          {'<<'}
+          <ChevronsLeft className="h-4 w-4" aria-hidden />
         </PageButton>
       )}
       <Prev onClick={() => go(window.current - 1)} disabled={disabled || !window.canGoBack} />
@@ -128,7 +129,7 @@ export function PageControls({
           aria-label="Next 10 pages"
           title="Next 10 pages"
         >
-          {'>>'}
+          <ChevronsRight className="h-4 w-4" aria-hidden />
         </PageButton>
       )}
     </>

@@ -214,6 +214,11 @@ export function ReservationLifecycleActions({
   };
 
   const checkIn = () => {
+    if (balance < -0.009) {
+      if (!confirm(`The deposit is more than the stay charge, leaving a credit of ${formatPropertyMoney(Math.abs(balance), currency)}. Check in without taking more money?`)) return;
+      void run(() => checkInReservation({ reservationId, amountCollected: 0, ...desk.userArgs }));
+      return;
+    }
     if (balance <= 0.009) {
       if (!confirm('The deposit covers this stay, so no cash is taken at check-in. Extra nights are added on the retainer list.')) return;
       void run(() => checkInReservation({ reservationId, amountCollected: 0, ...desk.userArgs }));

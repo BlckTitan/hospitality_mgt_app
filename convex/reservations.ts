@@ -399,7 +399,7 @@ export const createReservation = mutation({
         totalAmount = overnightTotal(rate, nights);
       }
 
-      const depositError = depositAboveStay(args.depositAmount, totalAmount);
+      const depositError = depositAboveStay(args.depositAmount, totalAmount, undefined, stayKind !== 'short');
       if (depositError) return { success: false, message: depositError };
 
       const now = Date.now();
@@ -715,6 +715,7 @@ export const updateReservation = mutation({
         args.depositAmount,
         totalAmount,
         existingReservation.depositAmount,
+        stayKind !== 'short',
       );
       if (depositError) return { success: false, message: depositError };
 
