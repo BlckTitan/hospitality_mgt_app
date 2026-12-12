@@ -2,6 +2,7 @@ import { mutation, query } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { balanceAt, ensureItemBalances, postInventoryTransaction } from './lib/inventoryStock';
+import { formatVariance, recordNotification } from './lib/notifications';
 
 function todayKey() {
   return new Date().toISOString().slice(0, 10);
@@ -194,6 +195,14 @@ export const postInventoryCount = mutation({
       postedAt: now,
       postedByUserId: auth.user._id,
       netVarianceQty,
+    });
+    const location = await ctx.db.get(count.locationId);
+    await recordNotification(ctx, {
+      propertyId: count.propertyId,
+      kind: 'store_count_posted',
+      title: 'Store count posted',
+      body: `${location?.name ?? 'Storeroom'} count posted. Net variance ${formatVariance(netVarianceQty)}.`,
+      href: '/admin/inventory-management/count',
     });
     return { success: true, message: 'Count posted. On-hand now matches what you counted.', netVarianceQty };
   },

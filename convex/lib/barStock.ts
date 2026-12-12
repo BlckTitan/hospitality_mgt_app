@@ -4,6 +4,7 @@ import { landedCratePurchase, type CratePurchase } from "../../lib/crateCost";
 import { Doc, Id } from "../_generated/dataModel";
 import { localDayBounds, propertyTimeZone } from "./billingPeriods";
 import { ensureBarDayShift } from "./shiftHelpers";
+import { recordNotification } from "./notifications";
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -948,6 +949,14 @@ export async function maybeOpenReorderAlert(
     reorderLevel: args.reorderThreshold,
     alertedAt: Date.now(),
     status: "open",
+  });
+  const beverage = await ctx.db.get(args.beverageId);
+  await recordNotification(ctx, {
+    propertyId: args.propertyId,
+    kind: "low_stock",
+    title: "Low stock",
+    body: `${beverage?.name ?? "A beverage"} is down to ${args.qtyInStore} (reorder at ${args.reorderThreshold}).`,
+    href: "/admin/bar-management/store-inventory",
   });
 }
 

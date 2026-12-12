@@ -6,6 +6,7 @@ import { postCashOutflow } from './lib/postCashOutflow';
 import { currentUsersStaff } from './lib/staffAccess';
 import { postInventoryTransaction, postedPurchaseQtyForLine } from './lib/inventoryStock';
 import { Doc, Id } from './_generated/dataModel';
+import { recordNotification } from './lib/notifications';
 
 async function receiveLinesIntoStock(
   ctx: MutationCtx,
@@ -161,13 +162,14 @@ export const createPurchaseOrder = mutation({
       }
 
       const now = Date.now();
+      const status = args.status === 'received' ? 'confirmed' : args.status;
       const purchaseOrderId = await ctx.db.insert('purchaseOrders', {
         propertyId: args.propertyId,
         supplierId: args.supplierId,
         orderNumber: args.orderNumber,
         orderDate: args.orderDate,
         expectedDeliveryDate: args.expectedDeliveryDate,
-        status: args.status === 'received' ? 'confirmed' : args.status,
+        status,
         subtotal: args.subtotal,
         taxAmount: args.taxAmount,
         shippingAmount: args.shippingAmount,
@@ -176,6 +178,16 @@ export const createPurchaseOrder = mutation({
         createdAt: now,
         updatedAt: now,
       });
+
+      if (status !== 'draft' && status !== 'cancelled') {
+        await recordNotification(ctx, {
+          propertyId: args.propertyId,
+          kind: 'purchase_order_raised',
+          title: 'Purchase order raised',
+          body: `Purchase order ${args.orderNumber} was raised.`,
+          href: '/admin/inventory-management/purchase-order',
+        });
+      }
 
       return { success: true, message: 'Purchase order created successfully', id: purchaseOrderId };
     } catch (error) {
@@ -254,6 +266,20 @@ export const updatePurchaseOrder = mutation({
         if (updated) {
           await maybeCreatePutawayTask(ctx, updated, auth.user._id);
         }
+      }
+
+      if (
+        existingOrder.status === 'draft' &&
+        args.status !== 'draft' &&
+        args.status !== 'cancelled'
+      ) {
+        await recordNotification(ctx, {
+          propertyId: existingOrder.propertyId,
+          kind: 'purchase_order_raised',
+          title: 'Purchase order raised',
+          body: `Purchase order ${args.orderNumber} was raised.`,
+          href: '/admin/inventory-management/purchase-order',
+        });
       }
 
       return { success: true, message: 'Purchase order updated successfully' };

@@ -4,6 +4,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/rbac";
 import { canViewTeamRecords, isFloorServiceOnly, rolesForProperty } from "./lib/staffScope";
 import { issueStockToUser, resolveBeverageUnitCost } from "./lib/barStock";
+import { recordNotification } from "./lib/notifications";
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -221,6 +222,15 @@ export const createStockRequest = mutation({
         status: "pending",
       });
     }
+
+    const itemCount = args.lines.length;
+    await recordNotification(ctx, {
+      propertyId: args.propertyId,
+      kind: "stock_request",
+      title: "Stock request",
+      body: `${itemCount} item${itemCount === 1 ? "" : "s"} requested for ${bar.name}.`,
+      href: "/admin/bar-management/stock-requests",
+    });
 
     return { success: true, message: "Stock request submitted", id: requestId };
   },

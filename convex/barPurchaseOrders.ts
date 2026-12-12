@@ -20,6 +20,7 @@ import {
   purchaseUnitCost,
   resolveBeverageUnitCost,
 } from "./lib/barStock";
+import { recordNotification } from "./lib/notifications";
 
 type DbCtx = QueryCtx | MutationCtx;
 
@@ -558,6 +559,13 @@ export const createBarPurchaseOrder = mutation({
       updatedAt: now,
     });
     await writeLines(ctx, purchaseOrderId, args.propertyId, prepared.lines, now);
+    await recordNotification(ctx, {
+      propertyId: args.propertyId,
+      kind: "purchase_order_raised",
+      title: "Purchase order raised",
+      body: `Bar purchase order ${orderNumber} was raised.`,
+      href: "/admin/bar-management/purchase-orders",
+    });
     return { success: true, message: `Purchase order ${orderNumber} raised`, id: purchaseOrderId };
   },
 });

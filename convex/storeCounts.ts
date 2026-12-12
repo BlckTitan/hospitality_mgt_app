@@ -7,6 +7,7 @@ import {
   maybeOpenReorderAlert,
   propertyDateKey,
 } from "./lib/barStock";
+import { formatVariance, recordNotification } from "./lib/notifications";
 
 export const listStoreCounts = query({
   args: { propertyId: v.id("properties") },
@@ -256,6 +257,14 @@ export const postStoreCount = mutation({
       postedAt: now,
       postedByUserId: auth.user._id,
       netVarianceQty,
+    });
+
+    await recordNotification(ctx, {
+      propertyId: count.propertyId,
+      kind: "store_count_posted",
+      title: "Store count posted",
+      body: `Bar store count posted. Net variance ${formatVariance(netVarianceQty)}.`,
+      href: "/admin/bar-management/store-count",
     });
 
     return {

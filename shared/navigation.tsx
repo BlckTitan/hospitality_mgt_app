@@ -10,6 +10,7 @@ import { RxDashboard, RxCaretDown } from "react-icons/rx";
 import { usePermissions } from '../hooks/usePermissions';
 import { useSignedInName } from '../hooks/useSignedInName';
 import { filterNavByAccess, isPathInSection } from '../lib/route-access';
+import NotificationBell from './notificationBell';
 
 const navItems = [
   {id: 1, href: "/admin/dashboard", label: "Dashboard", icon: <RxDashboard className='text-blue-500'/> },
@@ -169,15 +170,18 @@ export default function Navigation() {
             <Link href="/" className="site_sub_title !text-lg lg:!text-xl font-semibold text-neutral-900 no-underline text-left">
               Hospitality Manager
             </Link>
-            <button
-              type="button"
-              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-md text-neutral-800"
-              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              {menuOpen ? <MdClose className="text-2xl" /> : <MdMenu className="text-2xl" />}
-            </button>
+            <div className="flex items-center gap-1 lg:hidden">
+              <NotificationBell />
+              <button
+                type="button"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-md text-neutral-800"
+                aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}
+              >
+                {menuOpen ? <MdClose className="text-2xl" /> : <MdMenu className="text-2xl" />}
+              </button>
+            </div>
           </div>
 
           <div
@@ -204,7 +208,8 @@ export default function Navigation() {
                 </Show>
               </header>
 
-              <div ref={profileMenuRef} className="relative hidden lg:block shrink-0">
+              <div ref={profileMenuRef} className="relative hidden lg:flex lg:items-center lg:gap-1 shrink-0">
+                <NotificationBell />
                 <Show when="signed-in">
                   <button
                     type="button"

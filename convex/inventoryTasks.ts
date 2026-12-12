@@ -1,6 +1,7 @@
 import { mutation, query } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
+import { recordNotification } from './lib/notifications';
 import {
   addHelper,
   assignLeadAndHelpers,
@@ -156,6 +157,16 @@ export const createInventoryTask = mutation({
       helperIds: args.helperIds,
       assignedBy: auth.user._id,
     });
+    if (args.taskType === 'restock') {
+      const item = await ctx.db.get(args.inventoryItemId);
+      await recordNotification(ctx, {
+        propertyId: args.propertyId,
+        kind: 'stock_request',
+        title: 'Stock request',
+        body: `Restock requested for ${item?.name ?? 'an inventory item'}.`,
+        href: '/admin/inventory-management/tasks',
+      });
+    }
     return { success: true, message: 'Inventory task created', id };
   },
 });

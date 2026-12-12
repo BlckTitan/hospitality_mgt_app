@@ -3,6 +3,7 @@ import { MutationCtx, QueryCtx } from "../_generated/server";
 import { AuthContext, hasGranularPermission } from "./rbac";
 import { isActiveStatus } from "./staffAccess";
 import { normalizeDepartment, ShiftDepartment } from "./shiftHelpers";
+import { recordNotification } from "./notifications";
 
 type DbCtx = QueryCtx | MutationCtx;
 
@@ -651,6 +652,18 @@ export async function createHousekeepingWork(
     assignedBy: args.createdBy,
   });
 
+  const taskLabel =
+    args.taskType === "deep-clean"
+      ? "Deep clean"
+      : args.taskType.charAt(0).toUpperCase() + args.taskType.slice(1);
+  await recordNotification(ctx, {
+    propertyId: args.propertyId,
+    kind: "housekeeping_task",
+    title: "Housekeeping task",
+    body: `Room ${room.roomNumber}: ${taskLabel} is open.`,
+    href: "/admin/room-management/housekeeping-task",
+  });
+
   return { success: true as const, id, message: "Housekeeping task created successfully" };
 }
 
@@ -813,6 +826,13 @@ export async function maybeCreateRestockTask(
     leadId,
     assignedBy: actorUserId,
   });
+  await recordNotification(ctx, {
+    propertyId: item.propertyId,
+    kind: "low_stock",
+    title: "Low stock",
+    body: `${item.name} is at ${item.currentQuantity} ${item.unit}, at or below its reorder point.`,
+    href: "/admin/inventory-management/tasks",
+  });
 }
 
 export async function maybeCreatePutawayTask(
@@ -922,5 +942,12 @@ export async function maybeCreatePreventiveOrder(
     parent: { maintenanceOrderId: id },
     leadId,
     assignedBy: actorUserId,
+  });
+  await recordNotification(ctx, {
+    propertyId: asset.propertyId,
+    kind: "maintenance_order_raised",
+    title: "Maintenance order",
+    body: `Preventive work was opened for ${asset.name}.`,
+    href: "/admin/maintenance",
   });
 }

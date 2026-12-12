@@ -22,6 +22,7 @@ import {
   snapshotChecklist,
   createHousekeepingWork,
 } from './lib/taskAssignment';
+import { recordNotification } from './lib/notifications';
 
 const orderTypeValidator = v.union(
   v.literal('preventive'),
@@ -463,6 +464,13 @@ export const createMaintenanceOrder = mutation({
       assignedBy: auth.user._id,
     });
     await replaceParts(ctx, { propertyId: args.propertyId, maintenanceOrderId: id, parts });
+    await recordNotification(ctx, {
+      propertyId: args.propertyId,
+      kind: 'maintenance_order_raised',
+      title: 'Maintenance order',
+      body: `${args.title} (${args.priority}, ${args.orderType}).`,
+      href: '/admin/maintenance',
+    });
     return { success: true, message: 'Maintenance order created', id };
   },
 });

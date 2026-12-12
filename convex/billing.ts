@@ -13,6 +13,7 @@ import {
   type Frequency,
 } from "./lib/billingPeriods";
 import { postCashOutflow } from "./lib/postCashOutflow";
+import { notifyPaymentOverdue } from "./lib/notifications";
 
 const billTypeValidator = v.union(
   v.literal("electricity"),
@@ -578,6 +579,7 @@ export const capturePeriod = mutation({
       return { success: false, message: "Amount must be greater than 0" };
     }
     const dueDate = args.dueDate ?? period.dueDate;
+    const nextStatus = dueDate < Date.now() ? "overdue" : "pending";
     await ctx.db.patch(args.periodId, {
       amount: args.amount,
       invoiceNumber: args.invoiceNumber?.trim() || undefined,
@@ -586,9 +588,12 @@ export const capturePeriod = mutation({
       meterReading: args.meterReading,
       previousMeterReading: args.previousMeterReading,
       dueDate,
-      status: dueDate < Date.now() ? "overdue" : "pending",
+      status: nextStatus,
       updatedAt: Date.now(),
     });
+    if (nextStatus === "overdue" && period.status !== "overdue") {
+      await notifyPaymentOverdue(ctx, period);
+    }
     return { success: true, message: "Bill captured" };
   },
 });
@@ -759,6 +764,7 @@ export const generateCurrentPeriods = internalMutation({
     for (const period of periods) {
       if (period.status !== "paid" && period.dueDate < now && period.status !== "overdue") {
         await ctx.db.patch(period._id, { status: "overdue", updatedAt: now });
+        await notifyPaymentOverdue(ctx, period);
       }
     }
   },

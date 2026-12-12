@@ -34,6 +34,7 @@ import {
 } from './lib/clockMethod';
 import { changeRequestError, firstError, payDetailErrors, staffProfileError } from './lib/fieldText';
 import { loadRoleBrief } from './lib/roleBrief';
+import { recordNotification } from './lib/notifications';
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -639,6 +640,16 @@ export const createStaff = mutation({
           hourlyRate: canPay ? args.hourlyRate : undefined,
           changedBy: auth.user._id,
           effectiveFrom: Date.parse(args.dateRecruited) || Date.now(),
+        });
+      }
+
+      if (propertyId) {
+        await recordNotification(ctx, {
+          propertyId,
+          kind: 'staff_onboarded',
+          title: 'New staff',
+          body: `${args.firstName} ${args.lastName} joined as ${args.role}.`,
+          href: '/admin/staff',
         });
       }
 
