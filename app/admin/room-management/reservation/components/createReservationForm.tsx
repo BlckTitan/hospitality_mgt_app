@@ -259,13 +259,40 @@ export function FormComponent({
     }
   }, [watchStayKind, watchCheckIn, watchCheckOut, watchRate, setValue]);
 
+  const fixedOneHour = watchStayKind === "short" && Number(watchDuration) === 1;
+  const openShortPrice = watchStayKind === "short" && Number(watchDuration) >= 2;
+  const quotedKey = useRef("");
+
   useEffect(() => {
-    if (watchStayKind !== "short") return;
+    if (!fixedOneHour) return;
     const amount = packagePrice?.amount ?? 0;
     setCalculatedTotal(amount);
     setValue("rate", amount);
     setValue("totalAmount", amount);
-  }, [watchStayKind, packagePrice, setValue]);
+  }, [fixedOneHour, packagePrice, setValue]);
+
+  useEffect(() => {
+    if (!openShortPrice) {
+      quotedKey.current = "";
+      return;
+    }
+    if (ratesResponse === undefined) return;
+    const key = `${selectedRoom?.roomTypeId ?? ""}:${Number(watchDuration)}`;
+    if (quotedKey.current === key) return;
+    quotedKey.current = key;
+    const amount = packagePrice && packagePrice.amount > 0 ? packagePrice.amount : 0;
+    setCalculatedTotal(amount);
+    setValue("rate", amount);
+    setValue("totalAmount", amount);
+  }, [openShortPrice, ratesResponse, selectedRoom?.roomTypeId, watchDuration, packagePrice, setValue]);
+
+  useEffect(() => {
+    if (!openShortPrice) return;
+    const amount = Number(watchRate);
+    if (!Number.isFinite(amount)) return;
+    setCalculatedTotal(amount);
+    setValue("totalAmount", amount);
+  }, [openShortPrice, watchRate, setValue]);
 
   useEffect(() => {
     if (!watchRoomId || watchStayKind === "short") return;
@@ -612,13 +639,20 @@ goToList("/admin/room-management/reservation");
       {watchStayKind === "short" ? (
         <div className="mb-4 w-full rounded bg-violet-50 p-2">
           <p className="text-sm text-gray-700">
-            {packagePrice ? (
+            {fixedOneHour ? (
+              packagePrice ? (
+                <>
+                  <strong>1 hour:</strong> {formatPropertyMoney(packagePrice.amount, currency)}. This price is set on the room type.
+                </>
+              ) : (
+                <>No price is set for a 1-hour stay. Add it on the room type before booking.</>
+              )
+            ) : packagePrice && packagePrice.amount > 0 ? (
               <>
-                <strong>{watchDuration} hour{Number(watchDuration) === 1 ? "" : "s"}:</strong>{" "}
-                {formatPropertyMoney(packagePrice.amount, currency)}. This price is set on the room type.
+                The room type starts a {watchDuration}-hour stay at {formatPropertyMoney(packagePrice.amount, currency)}. Enter the price for this booking.
               </>
             ) : (
-              <>No price is set for this length. Add it on the room type before booking.</>
+              <>Enter the price for this {watchDuration}-hour stay.</>
             )}
           </p>
         </div>
@@ -645,12 +679,12 @@ goToList("/admin/room-management/reservation");
           error={errors.numberOfGuests}
         />
 
-        {watchStayKind === "short" ? (
+        {fixedOneHour ? (
           <input type="hidden" {...register("rate", { valueAsNumber: true })} />
         ) : (
           <InputComponent
             id="rate"
-            label={`Rate per Night (${currency}) *`}
+            label={openShortPrice ? `Price (${currency}) *` : `Rate per Night (${currency}) *`}
             type="number"
             inputWidth="w-1/2"
             register={register("rate", { valueAsNumber: true, required: true })}
@@ -691,9 +725,11 @@ goToList("/admin/room-management/reservation");
         />
       </div>
       <p className="-mt-1 mb-4 text-xs text-gray-500">
-        {watchStayKind === "short"
-          ? "The package price stays fixed for this length. Deposit can be any amount, including more than that price. Money above the package stays on the booking as a credit. Food and beverage charged to the room is collected at checkout."
-          : "The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for this stay. When it covers the room charge, check-in does not take cash again. Food and beverage charged to the room is collected at checkout."}
+        {fixedOneHour
+          ? "The 1-hour price stays fixed on the room type. Deposit can be any amount, including more than that price. Money above the price stays on the booking as a credit. Food and beverage charged to the room is collected at checkout."
+          : openShortPrice
+            ? "Enter the price for this visit. Deposit cannot be more than that price. Food and beverage charged to the room is collected at checkout."
+            : "The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for this stay. When it covers the room charge, check-in does not take cash again. Food and beverage charged to the room is collected at checkout."}
       </p>
 
       <div

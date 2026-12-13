@@ -168,6 +168,10 @@ export function FormComponent({
   const packagePrice = shortStayRates.find(
     (rateRow) => rateRow.roomTypeId === selectedRoom?.roomTypeId && rateRow.hours === Number(watchDuration),
   );
+  const fixedOneHour = stayKind === 'short' && Number(watchDuration) === 1;
+  const openShortPrice = stayKind === 'short' && Number(watchDuration) >= 2;
+  const quotedKey = useRef('');
+  const keptSavedPrice = useRef(false);
 
   // Calculate nights and total when dates or rate change
   useEffect(() => {
@@ -184,13 +188,41 @@ export function FormComponent({
   }, [stayKind, watchCheckIn, watchCheckOut, watchRate, setValue]);
 
   useEffect(() => {
-    if (stayKind !== 'short') return;
+    if (!fixedOneHour) return;
     if (ratesResponse === undefined || roomsResponse === undefined || !selectedRoom) return;
     const amount = packagePrice?.amount ?? 0;
     setCalculatedTotal(amount);
     setValue('rate', amount);
     setValue('totalAmount', amount);
-  }, [stayKind, ratesResponse, roomsResponse, selectedRoom, packagePrice, setValue]);
+  }, [fixedOneHour, ratesResponse, roomsResponse, selectedRoom, packagePrice, setValue]);
+
+  useEffect(() => {
+    if (!openShortPrice) {
+      quotedKey.current = '';
+      return;
+    }
+    if (ratesResponse === undefined || roomsResponse === undefined || !selectedRoom) return;
+    const key = `${selectedRoom.roomTypeId}:${Number(watchDuration)}`;
+    if (!keptSavedPrice.current) {
+      keptSavedPrice.current = true;
+      quotedKey.current = key;
+      return;
+    }
+    if (quotedKey.current === key) return;
+    quotedKey.current = key;
+    const amount = packagePrice && packagePrice.amount > 0 ? packagePrice.amount : 0;
+    setCalculatedTotal(amount);
+    setValue('rate', amount);
+    setValue('totalAmount', amount);
+  }, [openShortPrice, ratesResponse, roomsResponse, selectedRoom, watchDuration, packagePrice, setValue]);
+
+  useEffect(() => {
+    if (!openShortPrice) return;
+    const amount = Number(watchRate);
+    if (!Number.isFinite(amount)) return;
+    setCalculatedTotal(amount);
+    setValue('totalAmount', amount);
+  }, [openShortPrice, watchRate, setValue]);
 
   useEffect(() => {
     if (!watchRoomId || maxOccupancy == null) return;
@@ -393,13 +425,20 @@ export function FormComponent({
           <p className="text-sm text-gray-700">
             {ratesResponse === undefined || roomsResponse === undefined ? (
               <>Loading the package price…</>
-            ) : packagePrice ? (
+            ) : fixedOneHour ? (
+              packagePrice ? (
+                <>
+                  <strong>1 hour:</strong> {formatPropertyMoney(packagePrice.amount, currency)}. This price is set on the room type.
+                </>
+              ) : (
+                <>No price is set for a 1-hour stay. Add it on the room type before saving.</>
+              )
+            ) : packagePrice && packagePrice.amount > 0 ? (
               <>
-                <strong>{watchDuration} hour{Number(watchDuration) === 1 ? '' : 's'}:</strong>{' '}
-                {formatPropertyMoney(packagePrice.amount, currency)}. This price is set on the room type.
+                The room type starts a {watchDuration}-hour stay at {formatPropertyMoney(packagePrice.amount, currency)}. Enter the price for this booking.
               </>
             ) : (
-              <>No price is set for this length. Add it on the room type before saving.</>
+              <>Enter the price for this {watchDuration}-hour stay.</>
             )}
           </p>
         </div>
@@ -424,12 +463,12 @@ export function FormComponent({
           error={errors.numberOfGuests}
         />
 
-        {stayKind === 'short' ? (
+        {fixedOneHour ? (
           <input type="hidden" {...register('rate', { valueAsNumber: true })} />
         ) : (
           <InputComponent
             id='rate'
-            label={`Rate per Night (${currency}) *`}
+            label={openShortPrice ? `Price (${currency}) *` : `Rate per Night (${currency}) *`}
             type='number'
             inputWidth='w-1/2'
             register={register('rate', { valueAsNumber: true, required: true })}
@@ -471,9 +510,11 @@ export function FormComponent({
         />
       </div>
       <p className="-mt-2 mb-4 text-xs text-gray-500">
-        {stayKind === 'short'
-          ? 'The package price stays fixed for this length. Deposit can be any amount, including more than that price. Money above the package stays on the booking as a credit. Food and beverage charged to the room is collected at checkout.'
-          : 'The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for the room. Food and beverage charged to the room is collected at checkout.'}
+        {fixedOneHour
+          ? 'The 1-hour price stays fixed on the room type. Deposit can be any amount, including more than that price. Money above the price stays on the booking as a credit. Food and beverage charged to the room is collected at checkout.'
+          : openShortPrice
+            ? 'Enter the price for this visit. Deposit cannot be more than that price. Food and beverage charged to the room is collected at checkout.'
+            : 'The total is the nightly rate times the nights. A discount is a lower nightly rate. Deposit is money already paid for the room. Food and beverage charged to the room is collected at checkout.'}
       </p>
 
       <div

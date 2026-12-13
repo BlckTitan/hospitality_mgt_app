@@ -148,21 +148,22 @@ export async function loadStaySettlement(
 }
 
 /**
- * Overnight deposits cannot exceed the room charge, except an unchanged legacy value already stored higher.
- * A short stay keeps the package price fixed and accepts any non-negative deposit. Pass capAtStay: false.
+ * Deposits cannot exceed the room charge, except an unchanged legacy value already stored higher.
+ * A 1-hour short stay accepts any non-negative deposit. Pass capAtStay: false.
  */
 export function depositAboveStay(
   deposit: number | undefined,
   total: number,
   previous?: number,
   capAtStay = true,
+  overCapMessage = 'Deposit cannot be more than the stay charge. Add extra nights from the retainer list after the guest checks in.',
 ): string | null {
   const amount = deposit ?? 0;
   if (!Number.isFinite(amount) || amount < -MONEY_EPSILON) return 'Deposit cannot be negative';
   if (!capAtStay) return null;
   if (amount <= total + MONEY_EPSILON) return null;
   if (previous !== undefined && amount <= previous + MONEY_EPSILON) return null;
-  return 'Deposit cannot be more than the stay charge. Add extra nights from the retainer list after the guest checks in.';
+  return overCapMessage;
 }
 
 export function collectionRefusal(amount: number, settlement: StaySettlement, when: 'check-in' | 'check-out'): string | null {

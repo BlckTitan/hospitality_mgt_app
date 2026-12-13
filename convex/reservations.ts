@@ -150,19 +150,24 @@ async function pricedShortStay(
   roomTypeId: Id<'roomTypes'>,
   durationHours: number | undefined,
   checkInDate: number,
+  quotedAmount?: number,
 ): Promise<{ hours: number; checkOutDate: number; amount: number } | { error: string }> {
   if (durationHours === undefined || !Number.isInteger(durationHours) || durationHours < 1 || durationHours > 7) {
     return { error: 'Choose a short stay of 1 to 7 hours' };
   }
-  const rate = await shortStayRateFor(ctx, roomTypeId, durationHours);
-  if (!rate || rate.amount <= 0) {
-    return { error: `No price is set for a ${durationHours}-hour stay on this room type` };
+  const checkOutDate = checkInDate + durationHours * HOUR_MS;
+  if (durationHours === 1) {
+    const rate = await shortStayRateFor(ctx, roomTypeId, durationHours);
+    if (!rate || rate.amount <= 0) {
+      return { error: 'No price is set for a 1-hour stay on this room type' };
+    }
+    return { hours: durationHours, checkOutDate, amount: rate.amount };
   }
-  return {
-    hours: durationHours,
-    checkOutDate: checkInDate + durationHours * HOUR_MS,
-    amount: rate.amount,
-  };
+  const amount = roundMoney(quotedAmount ?? NaN);
+  if (amount <= 0) {
+    return { error: 'Enter a price greater than 0 for this short stay' };
+  }
+  return { hours: durationHours, checkOutDate, amount };
 }
 
 async function syncRoomOccupancy(ctx: MutationCtx, roomId: Id<'rooms'>) {
@@ -381,7 +386,7 @@ export const createReservation = mutation({
       let totalAmount = args.totalAmount;
       let durationHours: number | undefined;
       if (stayKind === 'short') {
-        const priced = await pricedShortStay(ctx, room.roomTypeId, args.durationHours, args.checkInDate);
+        const priced = await pricedShortStay(ctx, room.roomTypeId, args.durationHours, args.checkInDate, args.rate);
         if ('error' in priced) return { success: false, message: priced.error };
         checkOutDate = priced.checkOutDate;
         rate = priced.amount;
@@ -399,7 +404,13 @@ export const createReservation = mutation({
         totalAmount = overnightTotal(rate, nights);
       }
 
-      const depositError = depositAboveStay(args.depositAmount, totalAmount, undefined, stayKind !== 'short');
+      const depositError = depositAboveStay(
+        args.depositAmount,
+        totalAmount,
+        undefined,
+        !(stayKind === 'short' && durationHours === 1),
+        stayKind === 'short' ? 'Deposit cannot be more than the stay charge.' : undefined,
+      );
       if (depositError) return { success: false, message: depositError };
 
       const now = Date.now();
@@ -693,7 +704,7 @@ export const updateReservation = mutation({
       let durationHours = existingReservation.durationHours;
       if (stayKind === 'short') {
         const hours = args.durationHours ?? existingReservation.durationHours;
-        const priced = await pricedShortStay(ctx, room.roomTypeId, hours, args.checkInDate);
+        const priced = await pricedShortStay(ctx, room.roomTypeId, hours, args.checkInDate, args.rate);
         if ('error' in priced) return { success: false, message: priced.error };
         checkOutDate = priced.checkOutDate;
         rate = priced.amount;
@@ -715,7 +726,8 @@ export const updateReservation = mutation({
         args.depositAmount,
         totalAmount,
         existingReservation.depositAmount,
-        stayKind !== 'short',
+        !(stayKind === 'short' && durationHours === 1),
+        stayKind === 'short' ? 'Deposit cannot be more than the stay charge.' : undefined,
       );
       if (depositError) return { success: false, message: depositError };
 

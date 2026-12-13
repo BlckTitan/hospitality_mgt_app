@@ -32,7 +32,7 @@ export function ShortStayPriceFields({
         Short stay prices{currency ? ` (${currency})` : ''}
       </label>
       <p className="mb-2 text-sm text-gray-500">
-        Package price for a visit that does not include the night. Leave a length at 0 to not sell it.
+        The 1-hour price is fixed when the stay is booked. For 2 hours and longer, this amount is a starting price the desk can change. Leave 1 hour at 0 to not sell that length.
       </p>
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {SHORT_STAY_HOURS.map((hours, index) => (
