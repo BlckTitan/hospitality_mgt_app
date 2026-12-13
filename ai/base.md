@@ -78,6 +78,43 @@ interface PendingInvite {
 }
 ```
 
+### Notification
+Shared property feed. One row per event, not one row per person. Management logins read the same list.
+
+```typescript
+type NotificationKind =
+  | 'staff_onboarded'
+  | 'purchase_order_raised'
+  | 'maintenance_order_raised'
+  | 'stock_request'
+  | 'low_stock'
+  | 'store_count_posted'
+  | 'housekeeping_task'
+  | 'payment_due';
+
+interface Notification {
+  notificationId: string;
+  propertyId: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  href: string;
+  createdAt: Date;
+}
+```
+
+### NotificationCursor
+Last time this user opened the header bell for a property. The red dot is on when any notification at that property is newer than `seenAt`.
+
+```typescript
+interface NotificationCursor {
+  notificationCursorId: string;
+  userId: string;
+  propertyId: string;
+  seenAt: Date;
+}
+```
+
 ---
 
 ## Room Management Interfaces

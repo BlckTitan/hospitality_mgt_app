@@ -11,6 +11,18 @@ This document outlines which entities should have dedicated pages and the data f
 
 ---
 
+## App header
+
+The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell for management roles only. It is not its own route.
+
+**Data fetching:** `api.notifications.listForCurrentUser` with no client property id. The query uses the signed-in user and returns `{ visible, unread, items }`. `visible` is false for floor roles, so the icon is not rendered. `unread` is true when any managed property has a notification newer than that user's `notificationCursors.seenAt`.
+
+**On click:** open the list (title, message, time). The open calls `api.notifications.markSeen`, which sets `seenAt` to now for each property the user manages. The red dot clears. The messages stay. A message link follows `href` to the staff, purchase order, maintenance, stock request, inventory task, store count, housekeeping, or bills page.
+
+**Rendering:** client subscription. The list updates when a new row is inserted.
+
+---
+
 ## Core Platform Pages
 
 ### 1. Properties Page (`/properties`)

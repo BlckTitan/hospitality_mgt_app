@@ -101,6 +101,33 @@ Tracks a Clerk invitation before the recipient has a User row.
 
 ---
 
+#### Notification
+One in-app message for a property event. Management logins share the feed. There is no recipient on the row.
+
+**Attributes:**
+- `notificationId` (PK): Unique identifier
+- `propertyId` (FK): Property the event belongs to
+- `kind`: `staff_onboarded` | `purchase_order_raised` | `maintenance_order_raised` | `stock_request` | `low_stock` | `store_count_posted` | `housekeeping_task` | `payment_due`
+- `title`: Short label shown in the bell
+- `body`: The message
+- `href`: Admin path opened from the message
+- `createdAt`: Timestamp of the event
+
+**Purpose**: Header bell so management does not miss staff onboarding, purchase orders, maintenance orders, stock requests, low stock, store counts, housekeeping tasks, or an overdue utility bill. Bar `reorderAlerts` stay the stock record; this row is only the inbox copy. SMS and WhatsApp are not this entity.
+
+#### NotificationCursor
+When a user last opened the bell for one property.
+
+**Attributes:**
+- `notificationCursorId` (PK): Unique identifier
+- `userId` (FK): User who opened the bell
+- `propertyId` (FK): Property whose feed was opened
+- `seenAt`: Timestamp stored when the bell opens
+
+**Purpose**: The red dot is personal. Opening the list clears that user's dot and leaves everyone else's dot alone. Messages stay in the list.
+
+---
+
 ### Room Management Entities
 
 #### RoomType
@@ -1851,6 +1878,14 @@ Tracks all system actions for compliance and security auditing.
 - **Relationship**: A User can optionally be linked to a `staffs` row (the Employee entity).
 - **Explanation**: When linked, `staffs.userId` connects login to payroll and task assignment (`taskAssignments` via the staff row). There is no separate `employees` table.
 
+#### Property → Notification (One-to-Many)
+- **Relationship**: A Property has many Notifications.
+- **Explanation**: Each operational event inserts one row. Administrator, Director, General Manager, Operations Manager, Finance Manager, HR Manager, Manager, and Assistant Manager at that property read the same recent list. Floor roles do not.
+
+#### User → NotificationCursor (One-to-Many)
+- **Relationship**: A User has one cursor per property they manage.
+- **Explanation**: `seenAt` is compared with the newest notification `createdAt`. A missing cursor means every existing message is unread.
+
 ---
 
 ### Room Management Relationships
@@ -2433,7 +2468,8 @@ Beverages relationships: see Bar ERD/PRD.
 ### Cardinality Overview
 
 **One-to-Many Relationships:**
-- Property → Room, RoomType, Guest, Reservation, HousekeepingTask, TaskTemplate, TaskSlaDefault, TaskAssignment, RestaurantMenuItem, RestaurantTable, RestaurantOrder, InventoryItem, InventoryTask, Supplier, PurchaseOrder, Employee, Department shift, Rotation, Roster day, Shift, Hours, Pay item type, Pay cycle, Time-off type, Extra pay rule, Payroll, Asset, MaintenanceOrder, MaintenanceOrderPart, Expense, BillAccount, BillPeriod, BillDocument, Payment, ChartOfAccounts, JournalEntry, Report, Document, Integration, AuditLog, Payroll settings (1:1), Holidays (1:1)
+- Property → Room, RoomType, Guest, Reservation, HousekeepingTask, TaskTemplate, TaskSlaDefault, TaskAssignment, RestaurantMenuItem, RestaurantTable, RestaurantOrder, InventoryItem, InventoryTask, Supplier, PurchaseOrder, Employee, Department shift, Rotation, Roster day, Shift, Hours, Pay item type, Pay cycle, Time-off type, Extra pay rule, Payroll, Asset, MaintenanceOrder, MaintenanceOrderPart, Expense, BillAccount, BillPeriod, BillDocument, Payment, ChartOfAccounts, JournalEntry, Report, Document, Integration, AuditLog, Notification, Payroll settings (1:1), Holidays (1:1)
+- User → NotificationCursor (one per managed property)
 - RoomType → Room, RatePlan, TaskTemplate (optional)
 - Room → Reservation, HousekeepingTask, Asset, MaintenanceOrder
 - Guest → Reservation
@@ -2517,6 +2553,8 @@ Beverages relationships: see Bar ERD/PRD.
 11. **Task Assignment**: Shared `taskAssignments` / `taskTemplates` / `taskSlaDefaults`. No generic Task table. A vacant room is ready to sell only after its housekeeping inspection is passed. A receptionist request (`source: front_desk`) is an unassigned housekeeping task. An inspection stores `followsTaskId` for the clean it judges.
 
 12. **Organizational billing**: BillAccount (cadence) → BillPeriod (cycle) → Payment + Expense on mark-paid. Payroll, maintenance complete-with-cost, PO mark-paid, and Record expense use the same `postCashOutflow` helper. No `UtilityBill` table. Duplicate check before billed expense insert. Journals from billing are later.
+
+13. **In-app notifications**: `notifications` is a shared property feed. `notificationCursors` stores each management user's last open. The header bell reads `listForCurrentUser` and clears the dot with `markSeen`. Writers call `recordNotification` in the same mutation as the event.
 
 ---
 

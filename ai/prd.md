@@ -88,6 +88,7 @@ Hospitality operators juggle siloed systems for reservations, POS, payroll, proc
 9. **Platform Foundations**
   - Role-based access control, audit logs, SOC2-ready security controls.
   - **Post-login home**: users with `reports.read` land on `/admin/dashboard` (property P&L / operations; `ai/dashboard.md`). Everyone else lands on `/admin/staff/myProfile`. Same rule for `/`, sign-in default, setup finish, and the unauthorized primary button.
+  - **Header bell** (live): management roles see a shared property feed. A red dot is personal. Clicking the bell shows the message. SMS and WhatsApp are not this channel.
   - **User onboarding**: new users are created only via Clerk invitation. The admin selects a defined Role and Property; on accept, the system writes a `UserRole` row. Existing users cannot be re-invited — additional roles or properties are assigned on the user record.
   - Multi-channel accessibility: responsive web, optimized tablet/mobile web, future native apps.
   - Native POS/PMS capabilities: built-in reservation management and point-of-sale functionality for businesses operating without existing systems.
@@ -112,7 +113,7 @@ Hospitality operators juggle siloed systems for reservations, POS, payroll, proc
 - Cycle counts as assignable tasks (stock takes stay inventory operations, not Task Assignment).
 - A generic `Task` table as the work record (housekeeping, maintenance, and inventory keep separate work entities).
 - Task duration posting to Hours / payroll (duration on the work record is productivity-only).
-- SMS/WhatsApp task notifications (Twilio); in-app only this phase.
+- SMS/WhatsApp task notifications (Twilio). The header bell is the in-app channel.
 - Bar `reorderAlerts` / beverage restock as Task Assignment (bar keeps its own alert flow; restock tasks use `inventoryItems`).
 - Guest folio / in-stay guest invoicing (organizational billing only this phase).
 - Partial bill payments, refunds, and GL journal posting from billing (cash `Expense` + `Payment` only; `chartOfAccounts` is not live).
@@ -288,6 +289,23 @@ Organizational billing is the inbox and calendar for standing property obligatio
 - Drill-down from summary KPIs to underlying transactions.
 
 
+
+### In-app notifications
+
+- Header bell in the admin chrome (`shared/notificationBell.tsx`, mounted from `shared/navigation.tsx`). Wide screens place it beside the signed-in name. Narrow screens place it beside the menu.
+- Visible only to Administrator, Director, General Manager, Operations Manager, Finance Manager, HR Manager, Manager, and Assistant Manager (plus legacy admin role names). Waiters, bartenders, housekeepers, cooks, and maintenance staff do not see it.
+- One `notifications` row per event. Every manager at that property sees the same recent messages (up to 20). `notificationCursors.seenAt` is per user, so opening the bell clears only that person's red dot.
+- Events written in the same mutation that creates the record:
+  - New staff (`staff_onboarded`).
+  - Inventory purchase order when it is no longer a draft, and a bar purchase order when it is raised (`purchase_order_raised`).
+  - Maintenance order, including the morning preventive run (`maintenance_order_raised`).
+  - Bar stock request, and a restock inventory task opened by hand (`stock_request`).
+  - Bar reorder alert, and an automatic inventory restock at the reorder point (`low_stock`).
+  - Posted bar store count or inventory count, including net variance (`store_count_posted`).
+  - Housekeeping task, including checkout, stayover, and inspection (`housekeeping_task`).
+  - Utility bill period when it becomes overdue (`payment_due`).
+- Restaurant has no stock-request table. A low kitchen item shows up as the inventory restock task.
+- `reorderAlerts` remains the bar stock record. The bell is a separate copy of the low-stock moment.
 
 ### Integrations & APIs
 

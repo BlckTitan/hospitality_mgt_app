@@ -1600,5 +1600,32 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_propertyId_timestamp", ["propertyId", "timestamp"])
     .index("by_entityType_entityId", ["entityType", "entityId"]),
+
+  // One row per property event. Management logins share the feed.
+  // Live: convex/schema.ts, written by convex/lib/notifications.ts recordNotification.
+  notifications: defineTable({
+    propertyId: v.id("properties"),
+    kind: v.union(
+      v.literal("staff_onboarded"),
+      v.literal("purchase_order_raised"),
+      v.literal("maintenance_order_raised"),
+      v.literal("stock_request"),
+      v.literal("low_stock"),
+      v.literal("store_count_posted"),
+      v.literal("housekeeping_task"),
+      v.literal("payment_due"),
+    ),
+    title: v.string(),
+    body: v.string(),
+    href: v.string(),
+    createdAt: v.number(),
+  }).index("by_propertyId_and_createdAt", ["propertyId", "createdAt"]),
+
+  // When this user last opened the bell for a property. The red dot is personal.
+  notificationCursors: defineTable({
+    userId: v.id("users"),
+    propertyId: v.id("properties"),
+    seenAt: v.number(),
+  }).index("by_userId_and_propertyId", ["userId", "propertyId"]),
 });
 

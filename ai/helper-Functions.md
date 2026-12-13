@@ -1608,6 +1608,12 @@ export function getPostLoginPath(
 
 `getYearOnYearOverview` (`convex/salesSummaries.ts`, `reports.read`): monthly `salesSummaries` for this year vs last year through the current property month.
 
+`recordNotification` (`convex/lib/notifications.ts`): inserts one `notifications` row. Called from the mutation that creates the event (staff, purchase order, maintenance, stock request, low stock, store count, housekeeping, overdue bill). Not a public function.
+
+`listForCurrentUser` (`convex/notifications.ts`, no client args): management roles only. Returns the newest 20 messages across properties where the user holds Administrator, Director, General Manager, Operations Manager, Finance Manager, HR Manager, Manager, or Assistant Manager. `unread` compares the newest `createdAt` with `notificationCursors.seenAt`. Does not read the wall clock.
+
+`markSeen` (`convex/notifications.ts`): sets `seenAt` to now on the cursor for each property that user manages. Opening the header bell calls it. Other managers keep their own dot.
+
 ---
 
 ## Query Builders
@@ -1779,7 +1785,7 @@ All helper functions are categorized by domain and include:
 - **Validation Helpers**: Email, phone, dates, payment amounts, purchase orders
 - **Data Transformation**: Currency/percentage formatting, entity to DTO conversion, pagination
 - **Query Builders**: Dynamic filter query builders for reservations and expenses
-- **Access & Routing**: `getPostLoginPath` (dashboard vs My profile); `listAccessibleProperties` for dashboard property scope
+- **Access & Routing**: `getPostLoginPath` (dashboard vs My profile); `listAccessibleProperties` for dashboard property scope; header bell via `listForCurrentUser` / `markSeen`
 - **Error Handling**: Standardized error classes and safe calculation wrappers
 
 These helpers enable:
