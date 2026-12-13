@@ -178,6 +178,10 @@ export function ReservationLifecycleActions({
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [cashAttested, setCashAttested] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const roomDue = Math.max(0, Math.round((dueStay - dueDeposit - dueCash) * 100) / 100);
+  const appliedToRoom = Math.min(roomDue, Number.isFinite(amount) ? Math.max(0, amount) : 0);
+  const removedFromStay = Math.round((roomDue - appliedToRoom) * 100) / 100;
+  const stayAfterCheckIn = Math.round((dueStay - removedFromStay) * 100) / 100;
 
   const canConfirm = status === 'pending';
   const canCheckIn = status === 'pending' || status === 'confirmed';
@@ -341,9 +345,15 @@ export function ReservationLifecycleActions({
                   <p className="mb-0"><strong>Deposit:</strong> {formatPropertyMoney(dueDeposit, currency)}</p>
                   <p className="mb-0"><strong>Cash at desk:</strong> {formatPropertyMoney(dueCash, currency)}</p>
                   <p className="mb-0"><strong>{dueBalance < -0.009 ? 'Credit' : 'Balance'}:</strong> {dueLabel(dueBalance, currency)}</p>
+                  {collecting === 'check-in' && removedFromStay > 0.009 ? (
+                    <>
+                      <p className="mb-0"><strong>Removed from stay:</strong> {formatPropertyMoney(removedFromStay, currency)}</p>
+                      <p className="mb-0"><strong>Stay after check-in:</strong> {formatPropertyMoney(stayAfterCheckIn, currency)}</p>
+                    </>
+                  ) : null}
                   <p className="mt-2 mb-0 text-gray-600">
                     {collecting === 'check-in'
-                      ? 'Collect only the balance. The deposit is already counted, so it is not taken again.'
+                      ? 'Cash entered here is collected now. Room balance you do not collect is removed from the stay charge, so it is not left on the reservation. The deposit is not taken again. Food and extra nights are collected at checkout.'
                       : quoted?.shortened
                         ? 'The guest is leaving early, so unused nights are released and the room charge is the nights kept.'
                         : 'This balance is the room charge plus incidentals, minus the deposit and desk cash.'}
@@ -364,7 +374,7 @@ export function ReservationLifecycleActions({
                           setAmount(0);
                           return;
                         }
-                        setAmount(Math.min(balance, Math.max(0, next)));
+                        setAmount(Math.min(Math.max(0, dueBalance), Math.max(0, next)));
                       }}
                       className="mt-1 w-full rounded border p-2"
                     />
@@ -513,7 +523,7 @@ export function ReservationLifecycleActions({
         {canCheckIn && depositCoversStay
           ? 'The deposit covers this stay, so check-in does not take cash. Extra nights are added on the retainer list and collected at checkout.'
           : canCheckIn
-            ? 'Collect only the balance still due. A deposit is not taken again as cash at the desk.'
+            ? 'Cash you collect settles the room. A balance you leave at zero is removed from the stay charge. A deposit is not taken again. Food and extra nights are collected at checkout.'
             : canCheckOut
               ? 'Checkout collects only the balance still due. Extra nights added on the retainer list are included in that balance.'
               : 'Payment over zero needs evidence — cash attestation or a receipt file.'}

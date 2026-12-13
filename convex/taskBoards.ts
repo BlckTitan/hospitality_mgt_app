@@ -32,7 +32,7 @@ export const getMyTasks = query({
     for (const row of rows) {
       if (row.housekeepingTaskId) {
         const task = await ctx.db.get(row.housekeepingTaskId);
-        if (!task || task.propertyId !== args.propertyId) continue;
+        if (!task || task.propertyId !== args.propertyId || !isOpenStatus(task.status)) continue;
         const assignmentInfo = await enrichAssignments(ctx, { housekeepingTaskId: task._id });
         const room = await ctx.db.get(task.roomId);
         items.push({

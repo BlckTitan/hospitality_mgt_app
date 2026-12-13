@@ -126,6 +126,27 @@ export function collectionExceedsBalance(amount: number, balance: number): boole
   return roundMoney(amount) > roundMoney(balance) + MONEY_EPSILON;
 }
 
+/**
+ * Cash at check-in pays the room balance first. Whatever room balance is not
+ * collected is removed from the stay charge, so it is not left on the reservation fee.
+ * Food and beverage stay on the folio.
+ */
+export function checkInRoomSettlement(
+  settlement: StaySettlement,
+  amountCollected: number,
+): { stayCharge: number; writtenOff: number } {
+  const amount = roundMoney(Math.max(0, Number.isFinite(amountCollected) ? amountCollected : 0));
+  const roomDue = roundMoney(
+    Math.max(0, settlement.stayCharge - settlement.deposit - settlement.counterReceived),
+  );
+  const appliedToRoom = roundMoney(Math.min(amount, roomDue));
+  const writtenOff = roundMoney(Math.max(0, roomDue - appliedToRoom));
+  return {
+    stayCharge: roundMoney(Math.max(0, settlement.stayCharge - writtenOff)),
+    writtenOff,
+  };
+}
+
 type DbCtx = QueryCtx | MutationCtx;
 
 export async function loadStaySettlement(

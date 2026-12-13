@@ -25,7 +25,7 @@ import {
   stayKindOf,
 } from './lib/stays';
 import { agreedNightly, overnightTotal, shortenOvernightToDeparture } from './lib/lodgingRevenue';
-import { collectionRefusal, depositAboveStay, incidentalTotal, loadStaySettlement, reconcileStay, roundMoney } from './lib/staySettlement';
+import { checkInRoomSettlement, collectionRefusal, depositAboveStay, incidentalTotal, loadStaySettlement, MONEY_EPSILON, reconcileStay, roundMoney } from './lib/staySettlement';
 
 function generateConfirmationNumber(timestamp: number): string {
   const date = new Date(timestamp);
@@ -849,6 +849,14 @@ export const checkInReservation = mutation({
     const settlement = await loadStaySettlement(ctx, reservation);
     const refused = collectionRefusal(amount, settlement, 'check-in');
     if (refused) return { success: false, message: refused };
+    const roomSettlement = checkInRoomSettlement(settlement, amount);
+    const timeZone = propertyTimeZone(property);
+    const nights = isShortStay(reservation)
+      ? 1
+      : Math.max(1, overnightNightCount(reservation.checkInDate, reservation.checkOutDate, timeZone));
+    const nextRate = roomSettlement.writtenOff > MONEY_EPSILON
+      ? roundMoney(roomSettlement.stayCharge / nights)
+      : reservation.rate;
     const paymentMethod = args.paymentMethod ?? 'cash';
     const posted = await recordReservationPayment(ctx, {
       propertyId: reservation.propertyId,
@@ -874,6 +882,9 @@ export const checkInReservation = mutation({
       checkedInByUserId: duty.operator.userId,
       ...(duty.operator.staffId ? { checkedInByEmployeeId: duty.operator.staffId } : {}),
       ...(duty.operator.shiftId ? { checkedInShiftId: duty.operator.shiftId } : {}),
+      ...(roomSettlement.writtenOff > MONEY_EPSILON
+        ? { totalAmount: roomSettlement.stayCharge, rate: nextRate }
+        : {}),
       updatedAt: now,
     });
     await syncRoomOccupancy(ctx, reservation.roomId);
@@ -881,7 +892,12 @@ export const checkInReservation = mutation({
     if (updated) {
       await maybeCreateStayoverOnCheckIn(ctx, updated, duty.operator.userId);
     }
-    return { success: true, message: 'Guest checked in' };
+    return {
+      success: true,
+      message: roomSettlement.writtenOff > MONEY_EPSILON
+        ? 'Guest checked in. The unpaid room balance was removed from the stay charge.'
+        : 'Guest checked in',
+    };
   },
 });
 

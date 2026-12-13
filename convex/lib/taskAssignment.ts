@@ -656,15 +656,43 @@ export async function createHousekeepingWork(
     args.taskType === "deep-clean"
       ? "Deep clean"
       : args.taskType.charAt(0).toUpperCase() + args.taskType.slice(1);
+  const inspection = args.taskType === "inspection";
   await recordNotification(ctx, {
     propertyId: args.propertyId,
     kind: "housekeeping_task",
-    title: "Housekeeping task",
-    body: `Room ${room.roomNumber}: ${taskLabel} is open.`,
+    title: inspection ? "Room inspection" : "Housekeeping task",
+    body: inspection
+      ? `Room ${room.roomNumber}: cleaning is done. Inspection is next.`
+      : `Room ${room.roomNumber}: ${taskLabel} is open.`,
     href: "/admin/room-management/housekeeping-task",
   });
 
   return { success: true as const, id, message: "Housekeeping task created successfully" };
+}
+
+/** Close leftover cleans so a finished room is not listed as housekeeping work again. */
+async function retireOpenHousekeeping(
+  ctx: MutationCtx,
+  roomId: Id<"rooms">,
+  args: {
+    exceptTaskId?: Id<"housekeepingTasks">;
+    keepTypes?: string[];
+    note: string;
+  },
+) {
+  const keep = new Set(args.keepTypes ?? []);
+  const open = await openHousekeepingTasksForRoom(ctx, roomId);
+  const now = Date.now();
+  for (const task of open) {
+    if (args.exceptTaskId && task._id === args.exceptTaskId) continue;
+    if (keep.has(task.taskType)) continue;
+    const notes = task.notes?.trim() ? `${task.notes.trim()}\n${args.note}` : args.note;
+    await ctx.db.patch(task._id, {
+      status: "skipped",
+      notes,
+      updatedAt: now,
+    });
+  }
 }
 
 export async function queueInspectionAfterHousekeeping(
@@ -679,6 +707,11 @@ export async function queueInspectionAfterHousekeeping(
   if (occupied && serviced) {
     await ctx.db.patch(room._id, { lastCleanedAt: Date.now(), updatedAt: Date.now() });
   }
+  await retireOpenHousekeeping(ctx, task.roomId, {
+    exceptTaskId: task._id,
+    keepTypes: ["inspection"],
+    note: "Closed because this room was marked cleaned. Inspection is the next step.",
+  });
   const leadId = await resolveDepartmentSupervisor(ctx, task.propertyId, "housekeeping");
   await createHousekeepingWork(ctx, {
     propertyId: task.propertyId,
@@ -751,6 +784,7 @@ export async function maybeCreateStayoverOnCheckIn(
   reservation: Doc<"reservations">,
   actorUserId?: Id<"users">,
 ) {
+  if (reservation.stayKind === "short") return;
   await createHousekeepingWork(ctx, {
     propertyId: reservation.propertyId,
     roomId: reservation.roomId,
@@ -766,6 +800,10 @@ export async function maybeCreateCheckoutOnCheckOut(
   reservation: Doc<"reservations">,
   actorUserId?: Id<"users">,
 ) {
+  await retireOpenHousekeeping(ctx, reservation.roomId, {
+    keepTypes: ["checkout"],
+    note: "Guest checked out. The departure clean is the checkout task.",
+  });
   await createHousekeepingWork(ctx, {
     propertyId: reservation.propertyId,
     roomId: reservation.roomId,

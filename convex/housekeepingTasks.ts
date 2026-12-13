@@ -131,7 +131,14 @@ async function enrichTask(ctx: Parameters<typeof enrichAssignments>[0], task: {
 export const getAllHousekeepingTasks = query({
   args: {
     propertyId: v.id('properties'),
-    board: v.optional(v.union(v.literal('unassigned'), v.literal('mine'), v.literal('overdue'))),
+    board: v.optional(v.union(
+      v.literal('open'),
+      v.literal('unassigned'),
+      v.literal('mine'),
+      v.literal('overdue'),
+      v.literal('done'),
+      v.literal('all'),
+    )),
   },
   handler: async (ctx, args) => {
     await requirePermission(ctx, MODULE_PERMS.housekeeping.read, args.propertyId);
@@ -146,17 +153,21 @@ export const getAllHousekeepingTasks = query({
       const tasksWithDetails = await Promise.all(tasks.map((task) => enrichTask(ctx, task)));
       const now = Date.now();
       const filtered = tasksWithDetails.filter((task) => {
-        if (!args.board) return true;
+        const open = isOpenStatus(task.status);
+        if (!args.board || args.board === 'open') return open;
+        if (args.board === 'done') return !open;
+        if (args.board === 'all') return true;
+        if (!open) return false;
         if (args.board === 'unassigned') return !task.lead && !task.assignedToStaff;
         if (args.board === 'overdue') {
-          return Boolean(task.dueAt && isOpenStatus(task.status) && task.dueAt < now);
+          return Boolean(task.dueAt && task.dueAt < now);
         }
         if (args.board === 'mine') {
           if (!linked) return false;
           return task.assignments.some((row) => row.staffId === linked._id)
             || task.assignedTo === linked._id;
         }
-        return true;
+        return open;
       });
 
       return { success: true, data: filtered };

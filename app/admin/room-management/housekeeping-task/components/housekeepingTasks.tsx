@@ -12,7 +12,7 @@ import { usePermissions } from "../../../../../hooks/usePermissions";
 import PaginationComponent from "../../../../../shared/pagination";
 import { TableColumn } from "../../../../../shared/table";
 
-type Board = "" | "unassigned" | "mine" | "overdue";
+type Board = "" | "unassigned" | "mine" | "overdue" | "done" | "all";
 
 interface HousekeepingTaskRow {
   _id: string;
@@ -72,7 +72,11 @@ export default function HousekeepingTasks({ currentPropertyId }: { currentProper
         </span>
       ),
     },
-    { label: "Type", key: "taskType" },
+    {
+      label: "Type",
+      key: "taskType",
+      render: (_value, row) => <span>{typeLabel(row.taskType)}</span>,
+    },
     {
       label: "Lead",
       key: "assignedToStaff",
@@ -138,10 +142,12 @@ export default function HousekeepingTasks({ currentPropertyId }: { currentProper
         value={board}
         onChange={(event) => setBoard(event.target.value as Board)}
       >
-        <option value="">All</option>
+        <option value="">Open</option>
         <option value="unassigned">Unassigned</option>
         <option value="mine">Mine</option>
         <option value="overdue">Overdue</option>
+        <option value="done">Done</option>
+        <option value="all">All</option>
       </select>
     </label>
   );
@@ -165,11 +171,25 @@ export default function HousekeepingTasks({ currentPropertyId }: { currentProper
         propertyId={currentPropertyId}
         jointTableData={rows}
         filterKey={board}
-        emptyLabel="No housekeeping tasks found."
+        emptyLabel={
+          board === "done"
+            ? "No finished housekeeping tasks."
+            : board === "all"
+              ? "No housekeeping tasks found."
+              : "No open housekeeping tasks."
+        }
         searchLeading={boardFilter}
       />
     </div>
   );
+}
+
+function typeLabel(taskType: string) {
+  if (taskType === "deep-clean") return "Deep clean";
+  if (taskType === "stayover") return "Stayover";
+  if (taskType === "inspection") return "Inspection";
+  if (taskType === "checkout") return "Checkout";
+  return taskType;
 }
 
 function statusLabel(taskType: string, status: string) {
