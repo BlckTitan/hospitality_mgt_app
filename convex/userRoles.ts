@@ -1,4 +1,4 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requireAuthContext, requirePermission } from './lib/rbac';
@@ -9,11 +9,13 @@ import {
   findUserRoleDuplicate,
 } from './lib/userRoleAssignment';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 export const getAllUserRoles = query({
+  access: { permission: 'users.read' },
   args: {},
   handler: async (ctx) => {
-    const authContext = await requirePermission(ctx, 'users.read');
+    const authContext = ctx.caller;
     try {
       const populatedUserRoles = [];
       for (const propertyId of authContext.propertyIds) {
@@ -43,9 +45,9 @@ export const getAllUserRoles = query({
 });
 
 export const getUserRole = query({
+  access: { authenticated: true },
   args: { userRole_id: v.id('userRoles') },
   handler: async (ctx, args) => {
-    await requireAuthContext(ctx);
     const userRole = await ctx.db.get(args.userRole_id);
     if (!userRole) {
       return { success: false, data: null, message: 'User role not found' };
@@ -64,13 +66,14 @@ export const getUserRole = query({
 });
 
 export const createUserRole = mutation({
+  access: { permission: 'users.create', propertyArg: "propertyId" },
   args: {
     userId: v.id('users'),
     roleId: v.id('roles'),
     propertyId: v.id('properties'),
   },
   handler: async (ctx, args) => {
-    const authContext = await requirePermission(ctx, 'users.create', args.propertyId);
+    const authContext = ctx.caller;
     try {
       const existingUserRole = await findUserRoleDuplicate(ctx, args);
       if (existingUserRole) {
@@ -129,13 +132,13 @@ export const createUserRole = mutation({
 });
 
 export const updateUserRole = mutation({
+  access: { authenticated: true },
   args: {
     userRole_id: v.id('userRoles'),
     roleId: v.id('roles'),
     propertyId: v.id('properties'),
   },
   handler: async (ctx, args) => {
-    await requireAuthContext(ctx);
     const existingUserRole = await ctx.db.get(args.userRole_id);
 
     if (!existingUserRole) {
@@ -223,9 +226,9 @@ export const updateUserRole = mutation({
 });
 
 export const deleteUserRole = mutation({
+  access: { authenticated: true },
   args: { userRole_id: v.id('userRoles') },
   handler: async (ctx, args) => {
-    await requireAuthContext(ctx);
     const userRole = await ctx.db.get(args.userRole_id);
 
     if (!userRole) {
@@ -268,9 +271,10 @@ export const deleteUserRole = mutation({
 });
 
 export const getUserRolesByUserId = query({
+  access: { permission: 'users.read' },
   args: { userId: v.union(v.id('users'), v.string()) },
   handler: async (ctx, args) => {
-    const authContext = await requirePermission(ctx, 'users.read');
+    const authContext = ctx.caller;
 
     try {
       let resolvedUserId: Id<'users'>;

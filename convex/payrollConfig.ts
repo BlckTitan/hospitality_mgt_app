@@ -1,9 +1,10 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import { resolveJurisdictionPack } from "./lib/payrollPacks";
 import { seedPayrollForProperty, startOfUtcDay } from "./lib/payrollHelpers";
 import { recordAudit } from "./lib/audit";
+import { mutation, query } from "./lib/functions";
 
 const SETTINGS_CODE = /^\d{6}$/;
 
@@ -20,9 +21,9 @@ function sameName(left: string, right: string) {
 }
 
 export const getSettings = query({
+  access: { permission: "payroll.run.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.run.read", args.propertyId);
     const settings = await ctx.db
       .query("payrollSettings")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -72,12 +73,12 @@ export const getSettings = query({
 
 /** Seeds Payroll settings from Property.country (or an explicit country). */
 export const seedSettings = mutation({
+  access: { permission: "payroll.settings.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     country: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.settings.update", args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     if (!property) return { success: false, message: "Property not found" };
 
@@ -113,6 +114,7 @@ export const seedSettings = mutation({
 });
 
 export const updateSettings = mutation({
+  access: { permission: "payroll.settings.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     regularHoursLimitDaily: v.optional(v.number()),
@@ -121,7 +123,6 @@ export const updateSettings = mutation({
     defaultPayCycleId: v.optional(v.id("payCycles")),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.settings.update", args.propertyId);
     const settings = await ctx.db
       .query("payrollSettings")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -167,12 +168,12 @@ export const updateSettings = mutation({
 
 /** Updates the property's single default pay cycle. Extra rows are deactivated. */
 export const savePayCycle = mutation({
+  access: { permission: "payroll.settings.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     frequency: v.union(v.literal("weekly"), v.literal("bi-weekly"), v.literal("monthly"), v.literal("annually")),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.settings.update", args.propertyId);
     const name =
       args.frequency === "weekly" ? "Weekly" : args.frequency === "annually" ? "Annually" : args.frequency === "bi-weekly" ? "Bi-weekly" : "Monthly";
     const existing = await ctx.db
@@ -246,6 +247,7 @@ export const savePayCycle = mutation({
 });
 
 export const createTimeOffType = mutation({
+  access: { permission: "payroll.settings.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     code: v.string(),
@@ -254,7 +256,6 @@ export const createTimeOffType = mutation({
     countsTowardOvertime: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.settings.update", args.propertyId);
     const parsed = parseSettingsCode(args.code);
     if (!parsed.ok) return { success: false, message: parsed.message };
     const name = args.name.trim();
@@ -296,6 +297,7 @@ export const createTimeOffType = mutation({
 });
 
 export const createPayItemType = mutation({
+  access: { permission: "payroll.settings.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     code: v.string(),
@@ -306,7 +308,6 @@ export const createPayItemType = mutation({
     defaultRate: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.settings.update", args.propertyId);
     const parsed = parseSettingsCode(args.code);
     if (!parsed.ok) return { success: false, message: parsed.message };
     const name = args.name.trim();
@@ -351,6 +352,7 @@ export const createPayItemType = mutation({
 });
 
 export const createHoliday = mutation({
+  access: { permission: "payroll.settings.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     date: v.number(),
@@ -358,7 +360,6 @@ export const createHoliday = mutation({
     isPaid: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.settings.update", args.propertyId);
     let calendar = await ctx.db
       .query("holidayCalendars")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -409,6 +410,7 @@ export const createHoliday = mutation({
 });
 
 export const createExtraPayRule = mutation({
+  access: { permission: "payroll.settings.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     kind: v.union(
@@ -423,7 +425,6 @@ export const createExtraPayRule = mutation({
     endTime: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.settings.update", args.propertyId);
     const existing = await ctx.db
       .query("extraPayRules")
       .withIndex("by_propertyId_kind", (q) =>
@@ -474,9 +475,9 @@ export const createExtraPayRule = mutation({
 });
 
 export const listStaffForProperty = query({
+  access: { permission: "payroll.timesheet.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.timesheet.read", args.propertyId);
     const staffs = await ctx.db
       .query("staffs")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))

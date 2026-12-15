@@ -1,9 +1,10 @@
-import { query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import { localDayBounds, propertyTimeZone } from './lib/billingPeriods';
 import { isShortStay, rangesOverlap, stayCalendarKey } from './lib/stays';
 import { housekeepingSaleGate } from './lib/taskAssignment';
+import { query } from './lib/functions';
 
 const BLOCKING_STATUSES = new Set(['pending', 'confirmed', 'checked-in']);
 const SOLD_STATUSES = new Set(['confirmed', 'checked-in', 'checked-out']);
@@ -35,6 +36,7 @@ function dateKeyFromTimestamp(timestamp: number, timeZone: string): string {
 }
 
 export const getOccupancyCalendar = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id('properties'),
     year: v.optional(v.number()),

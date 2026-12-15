@@ -1,8 +1,9 @@
-import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import { replaceShortStayRates } from './lib/stays';
+import { mutation, query } from './lib/functions';
 
 const shortStayPriceArgs = v.array(v.object({
   hours: v.number(),
@@ -17,9 +18,9 @@ async function ratesForRoomType(ctx: QueryCtx | MutationCtx, roomTypeId: Id<'roo
 }
 
 export const getAllRoomTypes = query({
+  access: { permission: 'rooms.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'rooms.read', args.propertyId);
     try {
       const roomTypes = await ctx.db
         .query('roomTypes')
@@ -40,6 +41,7 @@ export const getAllRoomTypes = query({
 });
 
 export const getRoomType = query({
+  access: { permission: 'rooms.read' },
   args: { roomTypeId: v.id('roomTypes') },
   handler: async (ctx, args) => {
     const roomType = await ctx.db.get(args.roomTypeId);
@@ -58,6 +60,7 @@ export const getRoomType = query({
 });
 
 export const createRoomType = mutation({
+  access: { permission: 'rooms.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     name: v.string(),
@@ -70,7 +73,6 @@ export const createRoomType = mutation({
     shortStayPrices: v.optional(shortStayPriceArgs),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'rooms.update', args.propertyId);
     try {
       // Check if room type with same name already exists for this property
       const existingRoomType = await ctx.db
@@ -119,6 +121,7 @@ export const createRoomType = mutation({
 });
 
 export const updateRoomType = mutation({
+  access: { permission: 'rooms.update' },
   args: {
     roomTypeId: v.id('roomTypes'),
     name: v.string(),
@@ -189,6 +192,7 @@ export const updateRoomType = mutation({
 });
 
 export const deleteRoomType = mutation({
+  access: { permission: 'rooms.delete' },
   args: { roomTypeId: v.id('roomTypes') },
   handler: async (ctx, args) => {
     const existingRoomType = await ctx.db.get(args.roomTypeId);
@@ -224,6 +228,7 @@ export const deleteRoomType = mutation({
 });
 
 export const listShortStayRates = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const canRooms = await tryRequirePermission(ctx, 'rooms.read', args.propertyId);

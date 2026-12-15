@@ -1,8 +1,9 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { requirePermission, tryRequirePermission } from "./lib/rbac";
 import { SHIFT_DEPARTMENTS } from "./lib/shiftHelpers";
 import { clockPlusDuration } from "./lib/rotation";
+import { mutation, query } from "./lib/functions";
 
 const departmentValidator = v.union(
   v.literal("front-office"),
@@ -16,9 +17,9 @@ const departmentValidator = v.union(
 );
 
 export const listShiftTemplates = query({
+  access: { permission: "staff.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "staff.read", args.propertyId);
     const rows = await ctx.db
       .query("shiftTemplates")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -41,6 +42,7 @@ export const listShiftTemplates = query({
 });
 
 export const getShiftTemplate = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { templateId: v.id("shiftTemplates") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.templateId);
@@ -59,6 +61,7 @@ export const getShiftTemplate = query({
 });
 
 export const createShiftTemplate = mutation({
+  access: { permission: "staff.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     department: departmentValidator,
@@ -69,7 +72,6 @@ export const createShiftTemplate = mutation({
     isDefault: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "staff.update", args.propertyId);
     const now = Date.now();
     if (args.isDefault) {
       const existing = await ctx.db
@@ -107,6 +109,7 @@ export const createShiftTemplate = mutation({
 });
 
 export const updateShiftTemplate = mutation({
+  access: { permission: "staff.update" },
   args: {
     templateId: v.id("shiftTemplates"),
     name: v.optional(v.string()),

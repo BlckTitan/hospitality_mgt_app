@@ -1,7 +1,9 @@
-import { query } from "./_generated/server";
+
 import { getAuthContext } from "./lib/rbac";
+import { query } from "./lib/functions";
 
 export const getCurrentUserContext = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {},
   handler: async (ctx) => {
     const authContext = await getAuthContext(ctx);

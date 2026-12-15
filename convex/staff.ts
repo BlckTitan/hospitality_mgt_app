@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { hasGranularPermission, requireAuthenticated, requirePermission, scopeAuthContextToProperty, tryRequirePermission } from './lib/rbac';
@@ -35,6 +35,7 @@ import {
 import { changeRequestError, firstError, payDetailErrors, staffProfileError } from './lib/fieldText';
 import { loadRoleBrief } from './lib/roleBrief';
 import { recordNotification } from './lib/notifications';
+import { mutation, query } from './lib/functions';
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -212,6 +213,7 @@ async function terminateStaffRecord(ctx: MutationCtx, staffId: Id<'staffs'>) {
 }
 
 export const getStaff = query({
+  access: { permission: 'staff.read' },
   args: { staff_id: v.id('staffs') },
   handler: async (ctx, args) => {
     const staff = await ctx.db.get(args.staff_id);
@@ -222,13 +224,14 @@ export const getStaff = query({
 });
 
 export const listStaff = query({
+  access: { permission: 'staff.read' },
   args: {
     includeTerminated: v.optional(v.boolean()),
     department: v.optional(v.string()),
     employmentType: v.optional(employmentTypeValidator),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'staff.read');
+    const auth = ctx.caller;
     const propertyId = auth.propertyIds.find((id) =>
       hasGranularPermission(scopeAuthContextToProperty(auth, id), 'staff.read'),
     );
@@ -254,11 +257,12 @@ export const listStaff = query({
 });
 
 export const listLinkableUsers = query({
+  access: { permission: 'staff.read' },
   args: {
     excludeStaffId: v.optional(v.id('staffs')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'staff.read');
+    const auth = ctx.caller;
     const propertyId = auth.propertyIds[0];
     if (!propertyId) {
       return [];
@@ -296,9 +300,10 @@ export const listLinkableUsers = query({
 });
 
 export const listManagers = query({
+  access: { permission: 'staff.read' },
   args: { excludeStaffId: v.optional(v.id('staffs')) },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'staff.read');
+    const auth = ctx.caller;
     const propertyId = auth.propertyIds[0];
     if (!propertyId) return [];
     const rows = await ctx.db
@@ -319,8 +324,9 @@ export const listManagers = query({
 });
 
 export const getAllStaffs = query({
+  access: { permission: 'staff.read' },
   handler: async (ctx) => {
-    const auth = await requirePermission(ctx, 'staff.read');
+    const auth = ctx.caller;
     const propertyId = auth.propertyIds.find((id) =>
       hasGranularPermission(scopeAuthContextToProperty(auth, id), 'staff.read'),
     );
@@ -340,6 +346,7 @@ export const getAllStaffs = query({
 });
 
 export const getStaffDetail = query({
+  access: { permission: 'staff.read' },
   args: { staff_id: v.id('staffs') },
   handler: async (ctx, args) => {
     const staff = await ctx.db.get(args.staff_id);
@@ -459,6 +466,7 @@ export const getStaffDetail = query({
 });
 
 export const createStaff = mutation({
+  access: { permission: 'staff.create' },
   args: {
     email: v.optional(v.string()),
     firstName: v.string(),
@@ -501,7 +509,7 @@ export const createStaff = mutation({
     imageUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'staff.create');
+    const auth = ctx.caller;
     const propertyId = auth.propertyIds[0];
     const canPay = canUpdateCompensation(auth);
 
@@ -670,6 +678,7 @@ export const createStaff = mutation({
 });
 
 export const updateStaff = mutation({
+  access: { permission: 'staff.update' },
   args: {
     id: v.id('staffs'),
     email: v.optional(v.string()),
@@ -842,6 +851,7 @@ export const updateStaff = mutation({
 });
 
 export const upsertPayHistory = mutation({
+  access: { permission: 'staff.update' },
   args: {
     id: v.id('staffs'),
     payType: payTypeValidator,
@@ -910,6 +920,7 @@ export const upsertPayHistory = mutation({
 });
 
 export const terminateStaff = mutation({
+  access: { permission: 'staff.delete' },
   args: { id: v.id('staffs') },
   handler: async (ctx, args) => {
     try {
@@ -922,6 +933,7 @@ export const terminateStaff = mutation({
 });
 
 export const removeStaff = mutation({
+  access: { permission: 'staff.delete' },
   args: { id: v.id('staffs') },
   handler: async (ctx, args) => {
     try {
@@ -934,6 +946,7 @@ export const removeStaff = mutation({
 });
 
 export const listStaffPayItems = query({
+  access: { permission: 'staff.read' },
   args: { employeeId: v.id('staffs') },
   handler: async (ctx, args) => {
     const staff = await ctx.db.get(args.employeeId);
@@ -954,6 +967,7 @@ export const listStaffPayItems = query({
 });
 
 export const upsertStaffPayItem = mutation({
+  access: { permission: 'staff.update' },
   args: {
     employeeId: v.id('staffs'),
     payItemTypeId: v.id('payItemTypes'),
@@ -998,14 +1012,15 @@ export const upsertStaffPayItem = mutation({
 });
 
 export const generateStaffDocumentUploadUrl = mutation({
+  access: { permission: 'staff.update' },
   args: {},
   handler: async (ctx) => {
-    await requirePermission(ctx, 'staff.update');
     return await ctx.storage.generateUploadUrl();
   },
 });
 
 export const attachStaffDocument = mutation({
+  access: { permission: 'staff.update' },
   args: {
     employeeId: v.id('staffs'),
     kind: documentKindValidator,
@@ -1034,6 +1049,7 @@ export const attachStaffDocument = mutation({
 });
 
 export const listStaffDocuments = query({
+  access: { permission: 'staff.read' },
   args: { employeeId: v.id('staffs') },
   handler: async (ctx, args) => {
     const staff = await ctx.db.get(args.employeeId);
@@ -1054,6 +1070,7 @@ export const listStaffDocuments = query({
 });
 
 export const deleteStaffDocument = mutation({
+  access: { permission: 'staff.update' },
   args: { documentId: v.id('staffDocuments') },
   handler: async (ctx, args) => {
     const doc = await ctx.db.get(args.documentId);
@@ -1066,6 +1083,7 @@ export const deleteStaffDocument = mutation({
 });
 
 export const completeOnboardingItem = mutation({
+  access: { permission: 'staff.update' },
   args: {
     itemId: v.id('staffOnboardingItems'),
     skipped: v.optional(v.boolean()),
@@ -1085,9 +1103,10 @@ export const completeOnboardingItem = mutation({
 });
 
 export const ensureOnboardingItems = mutation({
+  access: { authenticated: true },
   args: { employeeId: v.optional(v.id('staffs')) },
   handler: async (ctx, args) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = args.employeeId
       ? await ctx.db.get(args.employeeId)
       : await ctx.db
@@ -1110,9 +1129,10 @@ export const ensureOnboardingItems = mutation({
 });
 
 export const acknowledgeRoleResponsibilities = mutation({
+  access: { authenticated: true },
   args: { employeeId: v.optional(v.id('staffs')) },
   handler: async (ctx, args) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = args.employeeId
       ? await ctx.db.get(args.employeeId)
       : await ctx.db
@@ -1155,9 +1175,10 @@ export const acknowledgeRoleResponsibilities = mutation({
 });
 
 export const getMyStaff = query({
+  access: { authenticated: true },
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = await ctx.db
       .query('staffs')
       .withIndex('by_userId', (q) => q.eq('userId', auth.user._id))
@@ -1172,9 +1193,10 @@ export const getMyStaff = query({
 });
 
 export const getMyStaffDetail = query({
+  access: { authenticated: true },
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = await ctx.db
       .query('staffs')
       .withIndex('by_userId', (q) => q.eq('userId', auth.user._id))
@@ -1261,12 +1283,13 @@ export const getMyStaffDetail = query({
 });
 
 export const createChangeRequest = mutation({
+  access: { authenticated: true },
   args: {
     kind: v.union(v.literal('contact'), v.literal('bank'), v.literal('emergency')),
     payload: v.any(),
   },
   handler: async (ctx, args) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = await ctx.db
       .query('staffs')
       .withIndex('by_userId', (q) => q.eq('userId', auth.user._id))
@@ -1292,6 +1315,7 @@ export const createChangeRequest = mutation({
 });
 
 export const reviewChangeRequest = mutation({
+  access: { permission: 'staff.update' },
   args: {
     requestId: v.id('staffChangeRequests'),
     status: v.union(v.literal('approved'), v.literal('rejected')),
@@ -1348,6 +1372,7 @@ export const reviewChangeRequest = mutation({
 });
 
 export const requestOwnTimeOff = mutation({
+  access: { authenticated: true },
   args: {
     timeOffTypeId: v.id('timeOffTypes'),
     startDate: v.number(),
@@ -1355,7 +1380,7 @@ export const requestOwnTimeOff = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = await ctx.db
       .query('staffs')
       .withIndex('by_userId', (q) => q.eq('userId', auth.user._id))
@@ -1445,6 +1470,7 @@ function turnoverPeriodLabel(start: number, end: number, timeZone: string): stri
 }
 
 export const getStaffTurnover = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.optional(v.id('properties')),
     now: v.number(),

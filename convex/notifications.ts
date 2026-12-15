@@ -1,8 +1,9 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { getAuthContext } from "./lib/rbac";
 import { managedPropertyIds, notificationKind, NotificationKind } from "./lib/notifications";
+import { mutation, query } from "./lib/functions";
 
 const inboxItem = v.object({
   id: v.id("notifications"),
@@ -29,6 +30,7 @@ type InboxItem = {
 const RECENT_LIMIT = 20;
 
 export const listForCurrentUser = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {},
   returns: v.object({
     visible: v.boolean(),
@@ -84,6 +86,7 @@ export const listForCurrentUser = query({
 });
 
 export const markSeen = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {},
   returns: v.null(),
   handler: async (ctx) => {

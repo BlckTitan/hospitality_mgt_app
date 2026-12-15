@@ -1,4 +1,4 @@
-import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import { type MutationCtx, type QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import {
@@ -12,6 +12,7 @@ import { isActiveStatus, staffForUserAtProperty } from './lib/staffAccess';
 import { departmentFromRole, SHIFT_DEPARTMENTS, type ShiftDepartment } from './lib/shiftHelpers';
 import { canViewTeamRecords, rolesForProperty } from './lib/staffScope';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 const kindValidator = v.union(v.literal('cash_shortage'), v.literal('stock_shortage'));
 const statusValidator = v.union(
@@ -83,6 +84,7 @@ async function readLiabilityAccess(ctx: DbCtx, propertyId: Id<'properties'>) {
 }
 
 export const listStaffLiabilities = query({
+  access: { authenticated: true },
   args: {
     propertyId: v.id('properties'),
     status: v.optional(statusValidator),
@@ -165,6 +167,7 @@ export const listStaffLiabilities = query({
 });
 
 export const listLiabilityStaff = query({
+  access: { authenticated: true },
   args: {
     propertyId: v.id('properties'),
     department: v.optional(departmentValidator),
@@ -192,6 +195,7 @@ export const listLiabilityStaff = query({
 });
 
 export const createStaffLiability = mutation({
+  access: { permission: 'staff.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     employeeId: v.id('staffs'),
@@ -206,7 +210,7 @@ export const createStaffLiability = mutation({
     data: v.optional(v.object({ id: v.id('staffLiabilities') })),
   }),
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'staff.update', args.propertyId);
+    const auth = ctx.caller;
     if (!seesAllLiabilities(auth, args.propertyId)) {
       return { success: false, message: 'You can only view your own liabilities' };
     }
@@ -257,6 +261,7 @@ export const createStaffLiability = mutation({
 });
 
 export const setStaffLiabilityDate = mutation({
+  access: { permission: 'staff.update' },
   args: {
     liabilityId: v.id('staffLiabilities'),
     liabilityDateKey: v.string(),
@@ -288,6 +293,7 @@ export const setStaffLiabilityDate = mutation({
 });
 
 export const approveStaffLiability = mutation({
+  access: { permission: 'staff.update' },
   args: { liabilityId: v.id('staffLiabilities') },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.liabilityId);
@@ -326,6 +332,7 @@ export const approveStaffLiability = mutation({
 });
 
 export const waiveStaffLiability = mutation({
+  access: { permission: 'staff.update' },
   args: { liabilityId: v.id('staffLiabilities'), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.liabilityId);
@@ -368,6 +375,7 @@ export const waiveStaffLiability = mutation({
 });
 
 export const collectStaffLiability = mutation({
+  access: { permission: 'staff.update' },
   args: {
     liabilityId: v.id('staffLiabilities'),
     amount: v.optional(v.number()),

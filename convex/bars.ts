@@ -1,4 +1,4 @@
-import { mutation, query, type QueryCtx } from './_generated/server';
+import { type QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import type { Id } from './_generated/dataModel';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
@@ -12,6 +12,7 @@ import {
   propertyDateKey,
   resolveBeverageUnitCost,
 } from './lib/barStock';
+import { mutation, query } from './lib/functions';
 
 async function denyBarRead(
   ctx: QueryCtx,
@@ -24,6 +25,7 @@ async function denyBarRead(
 }
 
 export const getAllBars = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.optional(v.id('properties')) },
   handler: async (ctx, args) => {
     const denied = await denyBarRead(ctx, args.propertyId);
@@ -43,6 +45,7 @@ export const getAllBars = query({
 });
 
 export const getBars = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.optional(v.id('properties')) },
   handler: async (ctx, args) => {
     const denied = await denyBarRead(ctx, args.propertyId);
@@ -62,6 +65,7 @@ export const getBars = query({
 });
 
 export const getBar = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { barId: v.id('bars'), propertyId: v.optional(v.id('properties')) },
   handler: async (ctx, args) => {
     const bar = await ctx.db.get(args.barId);
@@ -83,6 +87,7 @@ export const getBar = query({
 });
 
 export const createBar = mutation({
+  access: { permission: 'fnb.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     name: v.string(),
@@ -91,7 +96,6 @@ export const createBar = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'fnb.create', args.propertyId);
     try {
       // Check if bar with same name already exists for this property
       const existingBar = await ctx.db
@@ -114,6 +118,7 @@ export const createBar = mutation({
 });
 
 export const updateBar = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     barId: v.id('bars'),
     propertyId: v.optional(v.id('properties')),
@@ -140,6 +145,7 @@ export const updateBar = mutation({
 });
 
 export const deleteBar = mutation({
+  access: { permission: 'fnb.delete' },
   args: { barId: v.id('bars') },
   handler: async (ctx, args) => {
     const bar = await ctx.db.get(args.barId);
@@ -159,6 +165,7 @@ export const deleteBar = mutation({
 });
 
 export const listBarOperators = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { barId: v.id('bars') },
   handler: async (ctx, args) => {
     const bar = await ctx.db.get(args.barId);
@@ -186,6 +193,7 @@ export const listBarOperators = query({
 });
 
 export const listBarOperatorChoices = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const denied = await denyBarRead(ctx, args.propertyId);
@@ -196,6 +204,7 @@ export const listBarOperatorChoices = query({
 });
 
 export const assignBarOperator = mutation({
+  access: { permission: 'fnb.update' },
   args: { barId: v.id('bars'), userId: v.id('users') },
   handler: async (ctx, args) => {
     const bar = await ctx.db.get(args.barId);
@@ -238,6 +247,7 @@ export const assignBarOperator = mutation({
 });
 
 export const unassignBarOperator = mutation({
+  access: { permission: 'fnb.update' },
   args: { assignmentId: v.id('barAssignments') },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.assignmentId);
@@ -249,6 +259,7 @@ export const unassignBarOperator = mutation({
 });
 
 export const setBarOpeningStock = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     barId: v.id('bars'),
     lines: v.array(v.object({ beverageId: v.id('beverages'), quantity: v.number() })),

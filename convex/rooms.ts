@@ -1,8 +1,9 @@
-import { mutation, query, QueryCtx } from './_generated/server';
+import { QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requirePermission } from './lib/rbac';
 import { housekeepingSaleGate, roomSaleBlockMessage } from './lib/taskAssignment';
+import { mutation, query } from './lib/functions';
 
 async function openHousekeepingByRoom(ctx: QueryCtx, propertyId: Id<'properties'>) {
   const pending = await ctx.db
@@ -35,9 +36,9 @@ function readinessForRoom(
 }
 
 export const getAllRooms = query({
+  access: { permission: 'rooms.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'rooms.read', args.propertyId);
     try {
       const rooms = await ctx.db
         .query('rooms')
@@ -66,6 +67,7 @@ export const getAllRooms = query({
 });
 
 export const getRoom = query({
+  access: { permission: 'rooms.read' },
   args: { roomId: v.id('rooms') },
   handler: async (ctx, args) => {
     const room = await ctx.db.get(args.roomId);
@@ -89,6 +91,7 @@ export const getRoom = query({
 });
 
 export const createRoom = mutation({
+  access: { permission: 'rooms.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     roomTypeId: v.id('roomTypes'),
@@ -99,7 +102,6 @@ export const createRoom = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'rooms.update', args.propertyId);
     try {
       // Check if room number already exists for this property
       const existingRoom = await ctx.db
@@ -143,6 +145,7 @@ export const createRoom = mutation({
 });
 
 export const updateRoom = mutation({
+  access: { permission: 'rooms.update' },
   args: {
     roomId: v.id('rooms'),
     roomTypeId: v.id('roomTypes'),
@@ -212,6 +215,7 @@ export const updateRoom = mutation({
 });
 
 export const deleteRoom = mutation({
+  access: { permission: 'rooms.delete' },
   args: { roomId: v.id('rooms') },
   handler: async (ctx, args) => {
     const existingRoom = await ctx.db.get(args.roomId);

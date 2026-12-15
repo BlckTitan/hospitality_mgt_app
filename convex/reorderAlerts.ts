@@ -1,12 +1,13 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
+import { mutation, query } from './lib/functions';
 
 // Queries for reorder alerts
 export const getOpenReorderAlerts = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     try {
       const alerts = await ctx.db
         .query('reorderAlerts')
@@ -42,12 +43,12 @@ export const getOpenReorderAlerts = query({
 });
 
 export const getAllReorderAlerts = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { 
     propertyId: v.id('properties'),
     status: v.optional(v.union(v.literal("open"), v.literal("acknowledged"), v.literal("resolved")))
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     try {
       let alertsQuery;
       
@@ -85,6 +86,7 @@ export const getAllReorderAlerts = query({
 });
 
 export const getReorderAlert = query({
+  access: { permission: 'inventory.read' },
   args: { alertId: v.id('reorderAlerts') },
   handler: async (ctx, args) => {
     const alert = await ctx.db.get(args.alertId);
@@ -104,12 +106,12 @@ export const getReorderAlert = query({
 });
 
 export const getReorderAlertsByBeverage = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { 
     beverageId: v.id('beverages'),
     propertyId: v.id('properties')
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     try {
       const alerts = await ctx.db
         .query('reorderAlerts')
@@ -129,6 +131,7 @@ export const getReorderAlertsByBeverage = query({
 
 // Mutations for reorder alerts
 export const createReorderAlert = mutation({
+  access: { permission: 'inventory.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     beverageId: v.id('beverages'),
@@ -136,7 +139,6 @@ export const createReorderAlert = mutation({
     reorderLevel: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.create', args.propertyId);
     try {
       // Check if there's already an open alert for this beverage
       const existingOpenAlert = await ctx.db
@@ -165,6 +167,7 @@ export const createReorderAlert = mutation({
 });
 
 export const acknowledgeReorderAlert = mutation({
+  access: { permission: 'inventory.update' },
   args: { alertId: v.id('reorderAlerts') },
   handler: async (ctx, args) => {
     const alert = await ctx.db.get(args.alertId);
@@ -188,6 +191,7 @@ export const acknowledgeReorderAlert = mutation({
 });
 
 export const resolveReorderAlert = mutation({
+  access: { permission: 'inventory.update' },
   args: { alertId: v.id('reorderAlerts') },
   handler: async (ctx, args) => {
     const alert = await ctx.db.get(args.alertId);
@@ -212,6 +216,7 @@ export const resolveReorderAlert = mutation({
 
 // Check and create reorder alert if needed (called from store transactions)
 export const checkAndCreateReorderAlert = mutation({
+  access: { permission: 'inventory.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     beverageId: v.id('beverages'),
@@ -219,7 +224,6 @@ export const checkAndCreateReorderAlert = mutation({
     reorderThreshold: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.create', args.propertyId);
     try {
       // Only create alert if quantity is at or below threshold
       if (args.currentQty > args.reorderThreshold) {

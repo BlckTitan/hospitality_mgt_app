@@ -1,4 +1,4 @@
-import { query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { hasGranularPermission, requireAuthenticated, scopeAuthContextToProperty } from './lib/rbac';
 import {
@@ -7,11 +7,13 @@ import {
   linkedStaffForUser,
   MODULE_PERMS,
 } from './lib/taskAssignment';
+import { query } from './lib/functions';
 
 export const getMyTasks = query({
+  access: { authenticated: true },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const scoped = scopeAuthContextToProperty(auth, args.propertyId);
     const canRead =
       hasGranularPermission(scoped, MODULE_PERMS.housekeeping.read)

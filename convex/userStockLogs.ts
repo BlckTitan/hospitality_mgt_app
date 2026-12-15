@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { posPouredQtyByBarBeverage } from './posOrders';
@@ -31,6 +31,7 @@ import {
   selectBarBooks,
 } from './lib/barStock';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 async function sellerForBarWrite(
   ctx: MutationCtx,
@@ -191,6 +192,7 @@ async function presentStockLogs(ctx: QueryCtx, logs: Doc<'userStockLogs'>[]) {
 }
 
 export const listActiveUsersForBar = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id('properties'),
     barId: v.optional(v.id('bars')),
@@ -223,6 +225,7 @@ export const listActiveUsersForBar = query({
 });
 
 export const getAllUserStockLogs = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const access = await authorizeStockRead(ctx, args.propertyId);
@@ -246,6 +249,7 @@ export const getAllUserStockLogs = query({
 });
 
 export const getUserStockLog = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: { stockLogId: v.id('userStockLogs') },
   handler: async (ctx, args) => {
     const stockLog = await ctx.db.get(args.stockLogId);
@@ -278,6 +282,7 @@ export const getUserStockLog = query({
 // New query functions for day-scoped lookups as specified in PRD
 
 export const getDailyStockLogs = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: {
     userId: v.id('users'),
     barId: v.id('bars'),
@@ -310,6 +315,7 @@ export const getDailyStockLogs = query({
 });
 
 export const getBarDailyStockLogs = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: {
     barId: v.id('bars'),
     logDate: v.string(), // ISO 8601 date string
@@ -341,6 +347,7 @@ export const getBarDailyStockLogs = query({
 });
 
 export const getPropertyDailyStockLogs = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: {
     propertyId: v.id('properties'),
     logDate: v.string(),
@@ -367,6 +374,7 @@ export const getPropertyDailyStockLogs = query({
 });
 
 export const getUserDailyStockLogs = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: {
     userId: v.id('users'),
     logDate: v.string(), // ISO 8601 date string
@@ -400,6 +408,7 @@ export const getUserDailyStockLogs = query({
 });
 
 export const getBeverageStockHistory = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: {
     beverageId: v.id('beverages'),
     barId: v.optional(v.id('bars')),
@@ -455,6 +464,7 @@ export const getBeverageStockHistory = query({
 });
 
 export const getUserStockLogsByShift = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: { shiftId: v.id('shifts') },
   handler: async (ctx, args) => {
     const shift = await ctx.db.get(args.shiftId);
@@ -481,6 +491,7 @@ export const getUserStockLogsByShift = query({
 });
 
 export const createUserStockLog = mutation({
+  access: { permission: 'fnb.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     shiftId: v.optional(v.id('shifts')),
@@ -497,7 +508,7 @@ export const createUserStockLog = mutation({
     salesUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.create', args.propertyId);
+    const auth = ctx.caller;
 
     const logDate = await propertyDateKey(ctx, args.propertyId);
     const bar = await ctx.db.get(args.barId);
@@ -595,6 +606,7 @@ async function correctionDayMessage(ctx: MutationCtx, barId: Id<'bars'>, logDate
 }
 
 export const reopenBarDayForCorrection = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     barId: v.id('bars'),
     logDate: v.string(),
@@ -719,6 +731,7 @@ async function adjustedNextOpening(
 }
 
 export const updateUserStockLog = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     stockLogId: v.id('userStockLogs'),
     openingStock: v.number(),
@@ -856,6 +869,7 @@ export const updateUserStockLog = mutation({
 });
 
 export const deleteUserStockLog = mutation({
+  access: { permission: 'fnb.delete' },
   args: { stockLogId: v.id('userStockLogs') },
   handler: async (ctx, args) => {
     const existingLog = await ctx.db.get(args.stockLogId);
@@ -914,6 +928,7 @@ async function finalizeOpenStockLog(
 
 // One log at a time. Bulk close uses finalizeUserStockLogs so sales summaries stay inside one transaction.
 export const finalizeUserStockLog = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     stockLogId: v.id('userStockLogs'),
     salesUserId: v.optional(v.id('users')),
@@ -967,6 +982,7 @@ export const finalizeUserStockLog = mutation({
 const FINALIZE_BATCH = 15;
 
 export const finalizeUserStockLogs = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     stockLogIds: v.array(v.id('userStockLogs')),
     salesUserId: v.optional(v.id('users')),
@@ -1039,6 +1055,7 @@ export const finalizeUserStockLogs = mutation({
 
 // New mutation for updating stock when issued from store (called by storeTransactions)
 export const getMyTodayStock = query({
+  access: { public: true, reason: "Authorization stays in authorizeStockRead, which returns its own result." },
   args: {
     propertyId: v.id('properties'),
     barId: v.optional(v.id('bars')),
@@ -1161,6 +1178,7 @@ export const getMyTodayStock = query({
 });
 
 export const addMyTodayBeverage = mutation({
+  access: { permission: 'fnb.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     barId: v.id('bars'),
@@ -1168,7 +1186,7 @@ export const addMyTodayBeverage = mutation({
     salesUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.create', args.propertyId);
+    const auth = ctx.caller;
     const logDate = await propertyDateKey(ctx, args.propertyId);
     const bar = await ctx.db.get(args.barId);
     if (!bar || bar.propertyId !== args.propertyId) {
@@ -1237,13 +1255,14 @@ export const addMyTodayBeverage = mutation({
 const AUTOFILL_BATCH = 30;
 
 export const autofillMyToday = mutation({
+  access: { permission: 'fnb.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     barId: v.id('bars'),
     salesUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.create', args.propertyId);
+    const auth = ctx.caller;
     const denied = await assertCanOperateBar(ctx, auth, args.barId);
     if (denied) return { success: false as const, message: denied, added: 0, remaining: 0 };
     const logDate = await propertyDateKey(ctx, args.propertyId);
@@ -1474,6 +1493,7 @@ async function missedDaySeller(
 }
 
 export const getMissedBarDaySetup = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id('properties'),
     barId: v.id('bars'),
@@ -1525,6 +1545,7 @@ export const getMissedBarDaySetup = query({
 });
 
 export const openMissedBarDay = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id('properties'),
     barId: v.id('bars'),
@@ -1632,6 +1653,7 @@ export const openMissedBarDay = mutation({
 });
 
 export const addMissedBarBeverage = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id('properties'),
     barId: v.id('bars'),
@@ -1744,6 +1766,7 @@ async function prepareClosingCount(
 }
 
 export const saveMyClosingStock = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     stockLogId: v.id('userStockLogs'),
     closingStock: v.number(),
@@ -1799,6 +1822,7 @@ export const saveMyClosingStock = mutation({
 const SAVE_BATCH = 10;
 
 export const saveMyClosingStocks = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     salesUserId: v.optional(v.id('users')),
     lines: v.array(
@@ -1877,13 +1901,14 @@ export const saveMyClosingStocks = mutation({
 });
 
 export const finalizeMyToday = mutation({
+  access: { permission: 'fnb.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     barId: v.id('bars'),
     salesUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.update', args.propertyId);
+    const auth = ctx.caller;
     const denied = await assertCanOperateBar(ctx, auth, args.barId);
     if (denied) return { success: false, message: denied };
     const logDate = await propertyDateKey(ctx, args.propertyId);
@@ -1944,13 +1969,14 @@ export const finalizeMyToday = mutation({
 });
 
 export const finalizeMyPriorDay = mutation({
+  access: { permission: 'fnb.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     barId: v.id('bars'),
     salesUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.update', args.propertyId);
+    const auth = ctx.caller;
     const denied = await assertCanOperateBar(ctx, auth, args.barId);
     if (denied) return { success: false, message: denied };
     const bar = await ctx.db.get(args.barId);

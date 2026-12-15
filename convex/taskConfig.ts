@@ -1,8 +1,9 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import { ensureSlaDefaults, MODULE_PERMS, SLA_SEEDS } from './lib/taskAssignment';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 const moduleValidator = v.union(
   v.literal('housekeeping'),
@@ -20,6 +21,7 @@ async function requireAnyAssign(ctx: Parameters<typeof requirePermission>[0], pr
 }
 
 export const listTemplates = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     await requireAnyAssign(ctx, args.propertyId);
@@ -32,6 +34,10 @@ export const listTemplates = query({
 });
 
 export const upsertTemplate = mutation({
+  access: {
+    check: async (ctx, args) =>
+      requirePermission(ctx, MODULE_PERMS[args.module].assign, args.propertyId),
+  },
   args: {
     templateId: v.optional(v.id('taskTemplates')),
     propertyId: v.id('properties'),
@@ -42,7 +48,6 @@ export const upsertTemplate = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, MODULE_PERMS[args.module].assign, args.propertyId);
     const now = Date.now();
     if (args.templateId) {
       await ctx.db.patch(args.templateId, {
@@ -87,6 +92,7 @@ export const upsertTemplate = mutation({
 });
 
 export const listSlaDefaults = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     await requireAnyAssign(ctx, args.propertyId);
@@ -99,6 +105,7 @@ export const listSlaDefaults = query({
 });
 
 export const seedSlaDefaults = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     await requireAnyAssign(ctx, args.propertyId);
@@ -108,6 +115,10 @@ export const seedSlaDefaults = mutation({
 });
 
 export const updateSlaDefault = mutation({
+  access: {
+    check: async (ctx, args) =>
+      requirePermission(ctx, MODULE_PERMS[args.module].assign, args.propertyId),
+  },
   args: {
     propertyId: v.id('properties'),
     module: moduleValidator,
@@ -115,7 +126,6 @@ export const updateSlaDefault = mutation({
     dueMinutes: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, MODULE_PERMS[args.module].assign, args.propertyId);
     await ensureSlaDefaults(ctx, args.propertyId);
     const existing = await ctx.db
       .query('taskSlaDefaults')

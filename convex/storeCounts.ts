@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import {
@@ -9,11 +9,12 @@ import {
 } from "./lib/barStock";
 import { formatVariance, recordNotification } from "./lib/notifications";
 import { recordAudit } from "./lib/audit";
+import { mutation, query } from "./lib/functions";
 
 export const listStoreCounts = query({
+  access: { permission: "inventory.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.read", args.propertyId);
     const counts = await ctx.db
       .query("storeCounts")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -31,9 +32,9 @@ export const listStoreCounts = query({
 });
 
 export const getActiveStoreCount = query({
+  access: { permission: "inventory.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.read", args.propertyId);
 
     const draft = await ctx.db
       .query("storeCounts")
@@ -87,12 +88,13 @@ export const getActiveStoreCount = query({
 });
 
 export const startStoreCount = mutation({
+  access: { permission: "inventory.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "inventory.update", args.propertyId);
+    const auth = ctx.caller;
 
     const existingDraft = await ctx.db
       .query("storeCounts")
@@ -141,6 +143,7 @@ export const startStoreCount = mutation({
 });
 
 export const saveStoreCountLines = mutation({
+  access: { permission: "inventory.update" },
   args: {
     countId: v.id("storeCounts"),
     lines: v.array(
@@ -181,6 +184,7 @@ export const saveStoreCountLines = mutation({
 });
 
 export const postStoreCount = mutation({
+  access: { permission: "inventory.update" },
   args: { countId: v.id("storeCounts") },
   handler: async (ctx, args) => {
     const count = await ctx.db.get(args.countId);

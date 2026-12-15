@@ -1,4 +1,4 @@
-import { mutation, query } from './_generated/server';
+
 import { Doc, Id } from './_generated/dataModel';
 import { requirePermission } from './lib/rbac';
 import { v } from 'convex/values';
@@ -25,6 +25,7 @@ import {
 import { cratePurchaseError } from '../lib/crateCost';
 import { moveCatalogStockToBar, reverseTransactionEffect } from './lib/inventoryStock';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 const ISSUE_RECIPIENT_ROLES = new Set(['Bartender', 'Waiter']);
 
@@ -62,9 +63,9 @@ function parseCrateReceipt(
 }
 
 export const listIssueRecipients = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
 
     const recipients = new Map<Id<'users'>, { name: string; email: string; roles: string[] }>();
     for (const roleName of ISSUE_RECIPIENT_ROLES) {
@@ -107,9 +108,9 @@ export const listIssueRecipients = query({
 });
 
 export const getAllStoreTransactions = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     const transactions = await ctx.db
       .query('storeTransactions')
       .withIndex('by_propertyId_txnDate', (q) => q.eq('propertyId', args.propertyId))
@@ -176,6 +177,7 @@ export const getAllStoreTransactions = query({
 });
 
 export const getStoreTransaction = query({
+  access: { permission: 'inventory.read' },
   args: { transactionId: v.id('storeTransactions') },
   handler: async (ctx, args) => {
     const transaction = await ctx.db.get(args.transactionId);
@@ -191,6 +193,7 @@ export const getStoreTransaction = query({
 });
 
 export const createStoreTransaction = mutation({
+  access: { permission: 'inventory.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     beverageId: v.id('beverages'),
@@ -204,7 +207,7 @@ export const createStoreTransaction = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'inventory.create', args.propertyId);
+    const auth = ctx.caller;
 
     const beverage = await ctx.db.get(args.beverageId);
     if (!beverage || beverage.propertyId !== args.propertyId) {
@@ -349,6 +352,7 @@ export const createStoreTransaction = mutation({
 });
 
 export const updateStoreTransaction = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     transactionId: v.id('storeTransactions'),
     beverageId: v.id('beverages'),
@@ -577,6 +581,7 @@ export const updateStoreTransaction = mutation({
 });
 
 export const deleteStoreTransaction = mutation({
+  access: { permission: 'inventory.delete' },
   args: { transactionId: v.id('storeTransactions') },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.transactionId);

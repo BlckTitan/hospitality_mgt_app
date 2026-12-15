@@ -1,4 +1,4 @@
-import { query, QueryCtx } from "./_generated/server";
+import { QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import {
@@ -17,6 +17,7 @@ import {
   type PunctualityDay,
 } from "./lib/punctuality";
 import { staffDisplayName } from "./lib/shiftHelpers";
+import { query } from "./lib/functions";
 
 async function requirePunctualityRead(ctx: QueryCtx, propertyId: Id<"properties">) {
   const timesheet = await tryRequirePermission(ctx, "payroll.timesheet.read", propertyId);
@@ -65,12 +66,13 @@ async function daysForShifts(
 }
 
 export const getMyReport = query({
+  access: { authenticated: true },
   args: {
     fromDate: v.string(),
     toDate: v.string(),
   },
   handler: async (ctx, args) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     if (!isIsoDate(args.fromDate) || !isIsoDate(args.toDate) || args.fromDate > args.toDate) {
       return { success: false, message: "Choose a valid date range.", data: null };
     }
@@ -116,6 +118,7 @@ export const getMyReport = query({
 });
 
 export const getStaffReport = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     staffId: v.id("staffs"),
     fromDate: v.string(),
@@ -166,6 +169,7 @@ export const getStaffReport = query({
 });
 
 export const listPropertySummary = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id("properties"),
     fromDate: v.string(),

@@ -1,9 +1,10 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission, requirePermissionOrFirstProperty, getAuthContext, hasGranularPermission } from './lib/rbac';
 import { assignAdministratorRoleForProperty } from './lib/systemRoles';
 import { seedPayrollForProperty } from './lib/payrollHelpers';
 import { fieldChanges, recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 function clampReminderDays(days: number | undefined): number {
   if (days === undefined || Number.isNaN(days)) return 1;
@@ -11,6 +12,7 @@ function clampReminderDays(days: number | undefined): number {
 }
 
 export const listAccessibleProperties = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {},
   handler: async (ctx) => {
     const authContext = await getAuthContext(ctx);
@@ -37,6 +39,7 @@ export const listAccessibleProperties = query({
 });
 
 export const getAllProperties = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {},
   handler: async (ctx) => {
     const authContext = await getAuthContext(ctx);
@@ -81,9 +84,9 @@ export const getAllProperties = query({
 });
 
 export const getProperty = query({
+  access: { permission: 'properties.read', propertyArg: "property_id" },
   args: { property_id: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'properties.read', args.property_id);
     try {
       const property = await ctx.db.get(args.property_id);
       if (!property) {
@@ -98,6 +101,7 @@ export const getProperty = query({
 });
 
 export const getPropertyCurrency = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const authContext = await getAuthContext(ctx);
@@ -110,6 +114,7 @@ export const getPropertyCurrency = query({
 });
 
 export const createProperty = mutation({
+  access: { permissionOrFirstProperty: 'properties.create' },
   args: {
     name: v.string(),
     address: v.optional(v.string()),
@@ -125,7 +130,7 @@ export const createProperty = mutation({
     coverImageUrl: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
-    const authContext = await requirePermissionOrFirstProperty(ctx, 'properties.create');
+    const authContext = ctx.caller;
     try {
       // Check if property with same name already exists
       const existingProperty = await ctx.db
@@ -198,6 +203,7 @@ export const createProperty = mutation({
 });
 
 export const updateProperty = mutation({
+  access: { permission: 'properties.update', propertyArg: "property_id" },
   args: {
     property_id: v.id('properties'),
     name: v.string(),
@@ -214,7 +220,6 @@ export const updateProperty = mutation({
     coverImageUrl: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'properties.update', args.property_id);
     try {
       const existingProperty = await ctx.db.get(args.property_id);
 
@@ -333,6 +338,7 @@ export const updateProperty = mutation({
 });
 
 export const deleteProperty = mutation({
+  access: { permission: 'properties.delete', propertyArg: "property_id" },
   args: { property_id: v.id('properties') },
   handler: async (ctx, args) => {
     const property = await ctx.db.get(args.property_id);

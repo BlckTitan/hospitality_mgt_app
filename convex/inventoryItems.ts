@@ -1,4 +1,4 @@
-import { mutation, query, QueryCtx } from './_generated/server';
+import { QueryCtx } from './_generated/server';
 import { Id } from './_generated/dataModel';
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
@@ -7,11 +7,12 @@ import { postInventoryTransaction } from './lib/inventoryStock';
 import { currentUsersStaff } from './lib/staffAccess';
 import { recalculateRecipesForInventoryItem } from './lib/restaurantCost';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 export const getAllInventoryItems = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     try {
       const inventoryItems = await ctx.db
         .query('inventoryItems')
@@ -38,6 +39,7 @@ export const getAllInventoryItems = query({
 });
 
 export const getInventoryItem = query({
+  access: { permission: 'inventory.read' },
   args: { inventoryItemId: v.id('inventoryItems') },
   handler: async (ctx, args) => {
     const inventoryItem = await ctx.db.get(args.inventoryItemId);
@@ -58,6 +60,7 @@ export const getInventoryItem = query({
 });
 
 export const createInventoryItem = mutation({
+  access: { permission: 'inventory.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     supplierId: v.optional(v.id('suppliers')),
@@ -74,7 +77,7 @@ export const createInventoryItem = mutation({
     imageUrl: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'inventory.create', args.propertyId);
+    const auth = ctx.caller;
     try {
       // Check if SKU already exists for this property
       const existingItem = await ctx.db
@@ -151,6 +154,7 @@ export const createInventoryItem = mutation({
 });
 
 export const updateInventoryItem = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     inventoryItemId: v.id('inventoryItems'),
     supplierId: v.optional(v.id('suppliers')),
@@ -229,6 +233,7 @@ export const updateInventoryItem = mutation({
 });
 
 export const correctInventoryUnitCost = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     inventoryItemId: v.id('inventoryItems'),
     unitCost: v.number(),
@@ -272,6 +277,7 @@ export const correctInventoryUnitCost = mutation({
 });
 
 export const deleteInventoryItem = mutation({
+  access: { permission: 'inventory.delete' },
   args: { inventoryItemId: v.id('inventoryItems') },
   handler: async (ctx, args) => {
     const existingItem = await ctx.db.get(args.inventoryItemId);
@@ -329,18 +335,18 @@ export const deleteInventoryItem = mutation({
 });
 
 export const getPropertyCurrency = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     return property?.currency || 'USD';
   },
 });
 
 export const getInventoryDashboard = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     const items = await ctx.db
       .query('inventoryItems')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))

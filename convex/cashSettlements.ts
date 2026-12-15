@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { AuthContext, isAdministratorAtProperty, requirePermission } from './lib/rbac';
@@ -7,6 +7,7 @@ import { liabilityDateKey } from './staffLiabilities';
 import { currentUsersStaff, isActiveStatus, staffForUserAtProperty } from './lib/staffAccess';
 import { canViewTeamRecords, rolesForProperty } from './lib/staffScope';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -174,13 +175,14 @@ async function expectedTendersForServerDay(
 }
 
 export const listServersForCashUp = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     /** Staff-liability form lists every active employee. Cash-up lists bar-linked servers. */
     allStaff: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.read', args.propertyId);
+    const auth = ctx.caller;
     if (args.allStaff) {
       if (!canViewTeamRecords(rolesForProperty(auth, args.propertyId))) {
         const me = await staffForUserAtProperty(ctx, auth.user._id, args.propertyId);
@@ -226,6 +228,7 @@ export const listServersForCashUp = query({
 });
 
 export const previewCashSettlement = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     serverUserId: v.id('users'),
@@ -233,7 +236,7 @@ export const previewCashSettlement = query({
     barId: v.optional(v.id('bars')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.read', args.propertyId);
+    const auth = ctx.caller;
     const denied = await cashUpServerAllowed(ctx, auth, args.propertyId, args.serverUserId);
     if (denied) return { success: false as const, message: denied, data: null };
     const dateKey =
@@ -275,12 +278,13 @@ export const previewCashSettlement = query({
 });
 
 export const listCashSettlements = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     settlementDateKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.read', args.propertyId);
+    const auth = ctx.caller;
     let rows = args.settlementDateKey
       ? await ctx.db
           .query('cashSettlements')
@@ -319,6 +323,7 @@ export const listCashSettlements = query({
 });
 
 export const postCashSettlement = mutation({
+  access: { permission: 'fnb.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     serverUserId: v.id('users'),
@@ -342,7 +347,7 @@ export const postCashSettlement = mutation({
     ),
   }),
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.update', args.propertyId);
+    const auth = ctx.caller;
     if (!Number.isFinite(args.countedCash) || args.countedCash < 0) {
       return { success: false, message: 'Counted cash must be zero or greater' };
     }

@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import { Doc, Id } from "./_generated/dataModel";
@@ -9,6 +9,7 @@ import {
 } from "./lib/postCashOutflow";
 import { isSystemExpenseCategory, SYSTEM_EXPENSE_CATEGORIES } from "./lib/expenseCategoryCatalog";
 import { resolveExpenseCategory } from "./expenseCategories";
+import { mutation, query } from "./lib/functions";
 
 const paymentMethodValidator = v.union(
   v.literal("cash"),
@@ -79,6 +80,7 @@ async function expensesInRange(
 }
 
 export const listExpensesInRange = query({
+  access: { permission: "expenses.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     start: v.number(),
@@ -86,7 +88,6 @@ export const listExpensesInRange = query({
     category: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "expenses.read", args.propertyId);
     const rows = await expensesInRange(ctx, args.propertyId, args.start, args.end, args.category);
     const data = await Promise.all(
       rows.map(async (row) => {
@@ -99,13 +100,13 @@ export const listExpensesInRange = query({
 });
 
 export const summarizeExpensesInRange = query({
+  access: { permission: "expenses.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     start: v.number(),
     end: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "expenses.read", args.propertyId);
     const rows = await expensesInRange(ctx, args.propertyId, args.start, args.end);
     const byCategory: Record<ExpenseCategory, number> = {
       utilities: 0,
@@ -156,6 +157,7 @@ function nextBucket(start: number, grain: "day" | "week" | "month") {
 }
 
 export const seriesExpensesByCategory = query({
+  access: { permission: "expenses.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     start: v.number(),
@@ -163,7 +165,6 @@ export const seriesExpensesByCategory = query({
     grain: grainValidator,
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "expenses.read", args.propertyId);
     const rows = await expensesInRange(ctx, args.propertyId, args.start, args.end);
     const customNames = new Set<string>();
     for (const row of rows) {
@@ -203,6 +204,7 @@ const EXPENSE_NAME_MAX_LENGTH = 80;
 const INVOICE_NUMBER_MAX_LENGTH = 20;
 
 export const createPaidExpense = mutation({
+  access: { permission: "expenses.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     name: v.string(),
@@ -216,7 +218,7 @@ export const createPaidExpense = mutation({
     paymentMethod: paymentMethodValidator,
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "expenses.create", args.propertyId);
+    const auth = ctx.caller;
     if (!Number.isFinite(args.amount) || args.amount <= 0) {
       return { success: false, message: "Amount must be greater than 0" };
     }

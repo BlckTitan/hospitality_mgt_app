@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import { utcDayFromIsoDate } from "./lib/payrollHelpers";
@@ -9,14 +9,15 @@ import {
   getRosterSlotForScheduled,
   staffDisplayName,
 } from "./lib/shiftHelpers";
+import { mutation, query } from "./lib/functions";
 
 export const listRosterForDate = query({
+  access: { permission: "staff.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     shiftDate: v.string(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "staff.read", args.propertyId);
     const slots = await ctx.db
       .query("rosterSlots")
       .withIndex("by_propertyId_date", (q) =>
@@ -99,6 +100,7 @@ export const listRosterForDate = query({
 });
 
 export const coverRosterDay = mutation({
+  access: { permission: "staff.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     shiftDate: v.string(),
@@ -107,7 +109,7 @@ export const coverRosterDay = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "staff.update", args.propertyId);
+    const auth = ctx.caller;
     if (args.scheduledEmployeeId === args.coveringEmployeeId) {
       return { success: false, message: "Pick a different staff member to cover" };
     }
@@ -174,6 +176,7 @@ export const coverRosterDay = mutation({
 });
 
 export const clearRosterCover = mutation({
+  access: { permission: "staff.update" },
   args: { slotId: v.id("rosterSlots") },
   handler: async (ctx, args) => {
     const slot = await ctx.db.get(args.slotId);
@@ -204,6 +207,7 @@ export const clearRosterCover = mutation({
 });
 
 export const getRosterSlot = query({
+  access: { permission: "staff.read" },
   args: {
     scheduledEmployeeId: v.id("staffs"),
     shiftDate: v.string(),

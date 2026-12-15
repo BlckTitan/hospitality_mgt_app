@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx } from './_generated/server';
+import { MutationCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import { maybeCreatePutawayTask } from './lib/taskAssignment';
@@ -8,6 +8,7 @@ import { postInventoryTransaction, postedPurchaseQtyForLine } from './lib/invent
 import { Doc, Id } from './_generated/dataModel';
 import { recordNotification } from './lib/notifications';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 async function receiveLinesIntoStock(
   ctx: MutationCtx,
@@ -58,12 +59,12 @@ async function receiveLinesIntoStock(
 }
 
 export const getAllPurchaseOrders = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { 
     propertyId: v.id('properties'),
     status: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     try {
       let queryBuilder = ctx.db
         .query('purchaseOrders')
@@ -95,6 +96,7 @@ export const getAllPurchaseOrders = query({
 });
 
 export const getPurchaseOrder = query({
+  access: { permission: 'inventory.read' },
   args: { purchaseOrderId: v.id('purchaseOrders') },
   handler: async (ctx, args) => {
     const purchaseOrder = await ctx.db.get(args.purchaseOrderId);
@@ -124,6 +126,7 @@ export const getPurchaseOrder = query({
 });
 
 export const createPurchaseOrder = mutation({
+  access: { permission: 'inventory.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     supplierId: v.id('suppliers'),
@@ -138,7 +141,7 @@ export const createPurchaseOrder = mutation({
     createdBy: v.optional(v.id('staffs')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'inventory.create', args.propertyId);
+    const auth = ctx.caller;
     try {
       const supplier = await ctx.db.get(args.supplierId);
       if (!supplier || supplier.propertyId !== args.propertyId) {
@@ -199,6 +202,7 @@ export const createPurchaseOrder = mutation({
 });
 
 export const updatePurchaseOrder = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     purchaseOrderId: v.id('purchaseOrders'),
     supplierId: v.id('suppliers'),
@@ -292,6 +296,7 @@ export const updatePurchaseOrder = mutation({
 });
 
 export const deletePurchaseOrder = mutation({
+  access: { permission: 'inventory.delete' },
   args: { purchaseOrderId: v.id('purchaseOrders') },
   handler: async (ctx, args) => {
     const existingOrder = await ctx.db.get(args.purchaseOrderId);
@@ -342,6 +347,7 @@ const paymentMethodValidator = v.union(
 );
 
 export const markPurchaseOrderPaid = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     purchaseOrderId: v.id('purchaseOrders'),
     paymentMethod: paymentMethodValidator,
@@ -401,6 +407,7 @@ export const markPurchaseOrderPaid = mutation({
 
 // Purchase Order Lines
 export const getPurchaseOrderLines = query({
+  access: { permission: 'inventory.read' },
   args: { purchaseOrderId: v.id('purchaseOrders') },
   handler: async (ctx, args) => {
     const purchaseOrder = await ctx.db.get(args.purchaseOrderId);
@@ -428,6 +435,7 @@ export const getPurchaseOrderLines = query({
 });
 
 export const getPurchaseOrderLine = query({
+  access: { permission: 'inventory.read' },
   args: { purchaseOrderLineId: v.id('purchaseOrderLines') },
   handler: async (ctx, args) => {
     const purchaseOrderLine = await ctx.db.get(args.purchaseOrderLineId);
@@ -448,6 +456,7 @@ export const getPurchaseOrderLine = query({
 });
 
 export const receivePurchaseOrder = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     purchaseOrderId: v.id('purchaseOrders'),
     lines: v.optional(v.array(v.object({
@@ -510,6 +519,7 @@ export const receivePurchaseOrder = mutation({
 });
 
 export const createDraftPurchaseOrderForItem = mutation({
+  access: { permission: 'inventory.create' },
   args: {
     inventoryItemId: v.id('inventoryItems'),
     quantity: v.optional(v.number()),

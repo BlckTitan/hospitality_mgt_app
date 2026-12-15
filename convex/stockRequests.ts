@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/rbac";
@@ -6,6 +6,7 @@ import { canViewTeamRecords, isFloorServiceOnly, rolesForProperty } from "./lib/
 import { issueStockToUser, resolveBeverageUnitCost } from "./lib/barStock";
 import { recordNotification } from "./lib/notifications";
 import { recordAudit } from "./lib/audit";
+import { mutation, query } from "./lib/functions";
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -72,6 +73,7 @@ async function refreshRequestStatus(
 }
 
 export const listStockRequests = query({
+  access: { permission: "fnb.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     status: v.optional(
@@ -87,7 +89,7 @@ export const listStockRequests = query({
     openOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "fnb.read", args.propertyId);
+    const auth = ctx.caller;
     const seeAll = canViewTeamRecords(rolesForProperty(auth, args.propertyId));
 
     let rows;
@@ -150,6 +152,7 @@ export const listStockRequests = query({
 });
 
 export const getStockRequest = query({
+  access: { permission: "fnb.read" },
   args: { requestId: v.id("stockRequests") },
   handler: async (ctx, args) => {
     const request = await ctx.db.get(args.requestId);
@@ -167,6 +170,7 @@ export const getStockRequest = query({
 });
 
 export const createStockRequest = mutation({
+  access: { permission: "fnb.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     barId: v.id("bars"),
@@ -179,7 +183,7 @@ export const createStockRequest = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "fnb.create", args.propertyId);
+    const auth = ctx.caller;
     if (args.lines.length === 0) {
       return { success: false, message: "Add at least one beverage line" };
     }
@@ -238,6 +242,7 @@ export const createStockRequest = mutation({
 });
 
 export const cancelStockRequest = mutation({
+  access: { permission: "fnb.update" },
   args: { requestId: v.id("stockRequests") },
   handler: async (ctx, args) => {
     const request = await ctx.db.get(args.requestId);
@@ -270,6 +275,7 @@ export const cancelStockRequest = mutation({
 });
 
 export const approveStockRequestLine = mutation({
+  access: { permission: "inventory.update" },
   args: {
     lineId: v.id("stockRequestLines"),
     qtyApproved: v.optional(v.number()),
@@ -341,6 +347,7 @@ export const approveStockRequestLine = mutation({
 });
 
 export const rejectStockRequest = mutation({
+  access: { permission: "inventory.update" },
   args: {
     requestId: v.id("stockRequests"),
     rejectionReason: v.optional(v.string()),
@@ -376,6 +383,7 @@ export const rejectStockRequest = mutation({
 });
 
 export const rejectStockRequestLine = mutation({
+  access: { permission: "inventory.update" },
   args: {
     lineId: v.id("stockRequestLines"),
   },

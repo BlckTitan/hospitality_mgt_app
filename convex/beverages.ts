@@ -1,9 +1,10 @@
-import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { hasGranularPermission, requirePermission, scopeAuthContextToProperty, tryRequirePermission } from './lib/rbac';
 import { explainBeverageUnitCost } from './lib/barStock';
 import { resolveBeverageCategory } from './beverageCategories';
+import { mutation, query } from './lib/functions';
 
 function optionalPack(value: number | undefined) {
   if (value === undefined) return null;
@@ -122,9 +123,9 @@ async function enrichBeverage(ctx: QueryCtx, beverage: Doc<'beverages'>) {
 }
 
 export const getCostCatalog = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'fnb.read', args.propertyId);
     const items = await ctx.db
       .query('inventoryItems')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -145,9 +146,10 @@ export const getCostCatalog = query({
 });
 
 export const getBeverages = query({
+  access: { permission: 'fnb.menu.read', propertyArg: "propertyId" },
   args: { propertyId: v.optional(v.id('properties')) },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.menu.read', args.propertyId);
+    const auth = ctx.caller;
     const menuOnly = isMenuOnlyReader(auth, args.propertyId);
     if (menuOnly && !args.propertyId) {
       return { success: false, data: [], message: 'Property is required' };
@@ -171,6 +173,7 @@ export const getBeverages = query({
 });
 
 export const getAllBeverages = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const auth = await tryRequirePermission(ctx, 'fnb.menu.read', args.propertyId);
@@ -201,6 +204,7 @@ export const getAllBeverages = query({
 });
 
 export const getBeverage = query({
+  access: { permission: 'fnb.read' },
   args: { beverageId: v.id('beverages'), propertyId: v.optional(v.id('properties')) },
   handler: async (ctx, args) => {
     const beverage = await ctx.db.get(args.beverageId);
@@ -221,6 +225,7 @@ export const getBeverage = query({
 });
 
 export const createBeverage = mutation({
+  access: { permission: 'fnb.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     name: v.string(),
@@ -238,7 +243,6 @@ export const createBeverage = mutation({
     imageUrl: v.string(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'fnb.create', args.propertyId);
     try {
       const category = await resolveBeverageCategory(ctx, args.propertyId, args.category);
       if (!category.success) return category;
@@ -292,6 +296,7 @@ export const createBeverage = mutation({
 });
 
 export const updateBeverage = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     beverageId: v.id('beverages'),
     propertyId: v.optional(v.id('properties')),
@@ -377,9 +382,10 @@ export const updateBeverage = mutation({
 });
 
 export const getPropertyWithCurrency = query({
+  access: { permission: 'fnb.menu.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.menu.read', args.propertyId);
+    const auth = ctx.caller;
     try {
       const property = await ctx.db.get(args.propertyId);
       if (!property) {
@@ -397,6 +403,7 @@ export const getPropertyWithCurrency = query({
 });
 
 export const deleteBeverage = mutation({
+  access: { permission: 'fnb.delete' },
   args: { beverageId: v.id('beverages') },
   handler: async (ctx, args) => {
     const beverage = await ctx.db.get(args.beverageId);

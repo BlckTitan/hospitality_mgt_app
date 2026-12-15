@@ -1,13 +1,15 @@
-import { query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { explainNoBarOperator, listBarSellers, NOT_ON_ROTATION, NOBODY_ON_ROTATION } from "./lib/barSalesPerson";
 import { propertyDateKey } from "./lib/barStock";
 import { isAdministratorAtProperty, requirePermission } from "./lib/rbac";
 import { isFloorServiceOnly, rolesForProperty } from "./lib/staffScope";
+import { query } from "./lib/functions";
 
 const ADMIN_ONLY = "Only an administrator can record a sale for the waiter on rotation.";
 
 export const listOnShiftSellers = query({
+  access: { permission: "fnb.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     barId: v.optional(v.id("bars")),
@@ -15,7 +17,7 @@ export const listOnShiftSellers = query({
     includeEnded: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "fnb.read", args.propertyId);
+    const auth = ctx.caller;
     const today = await propertyDateKey(ctx, args.propertyId);
     const logDate = args.logDate || today;
     const roles = rolesForProperty(auth, args.propertyId);

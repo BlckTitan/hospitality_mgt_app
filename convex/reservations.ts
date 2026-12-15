@@ -1,4 +1,4 @@
-import { internalMutation, mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { internalMutation, MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requirePermission, tryRequirePermission, AuthContext, isAdministratorAtProperty } from './lib/rbac';
@@ -27,6 +27,7 @@ import {
 import { agreedNightly, overnightTotal, shortenOvernightToDeparture } from './lib/lodgingRevenue';
 import { checkInRoomSettlement, collectionRefusal, depositAboveStay, incidentalTotal, loadStaySettlement, MONEY_EPSILON, reconcileStay, roundMoney } from './lib/staySettlement';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 function generateConfirmationNumber(timestamp: number): string {
   const date = new Date(timestamp);
@@ -200,9 +201,9 @@ async function allocateConfirmationNumber(ctx: MutationCtx, timestamp: number): 
 }
 
 export const getAllReservations = query({
+  access: { permission: 'reservations.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reservations.read', args.propertyId);
     try {
       const reservations = await ctx.db
         .query('reservations')
@@ -238,6 +239,7 @@ export const getAllReservations = query({
 });
 
 export const getReservation = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { reservationId: v.id('reservations') },
   handler: async (ctx, args) => {
     try {
@@ -323,6 +325,7 @@ const newGuestValidator = v.object({
 });
 
 export const createReservation = mutation({
+  access: { permission: 'reservations.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     roomId: v.id('rooms'),
@@ -347,7 +350,7 @@ export const createReservation = mutation({
     ...deskActorArgs,
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'reservations.create', args.propertyId);
+    const auth = ctx.caller;
     const duty = await guardFrontOffice(ctx, auth, args.propertyId, args.deskUserId);
     if (duty.ok === false) return { success: false, message: duty.message };
     try {
@@ -661,6 +664,7 @@ async function recordReservationPayment(
 }
 
 export const generateReservationPaymentUploadUrl = mutation({
+  access: { permission: 'reservations.update' },
   args: { reservationId: v.id('reservations'), ...deskActorArgs },
   handler: async (ctx, args) => {
     const reservation = await ctx.db.get(args.reservationId);
@@ -677,6 +681,7 @@ export const generateReservationPaymentUploadUrl = mutation({
 });
 
 export const updateReservation = mutation({
+  access: { permission: 'reservations.update' },
   args: {
     reservationId: v.id('reservations'),
     roomId: v.id('rooms'),
@@ -841,6 +846,7 @@ export const updateReservation = mutation({
 });
 
 export const confirmReservation = mutation({
+  access: { permission: 'reservations.update' },
   args: { reservationId: v.id('reservations'), ...deskActorArgs },
   handler: async (ctx, args) => {
     const reservation = await ctx.db.get(args.reservationId);
@@ -879,6 +885,7 @@ export const confirmReservation = mutation({
 });
 
 export const checkInReservation = mutation({
+  access: { permission: 'reservations.update' },
   args: {
     reservationId: v.id('reservations'),
     amountCollected: v.optional(v.number()),
@@ -990,6 +997,7 @@ export const checkInReservation = mutation({
 
 /** Balance if this checked-in overnight guest checked out now, after unused nights are released. */
 export const previewCheckout = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { reservationId: v.id('reservations') },
   handler: async (ctx, args) => {
     const reservation = await ctx.db.get(args.reservationId);
@@ -1034,6 +1042,7 @@ export const previewCheckout = query({
 });
 
 export const checkOutReservation = mutation({
+  access: { permission: 'reservations.update' },
   args: {
     reservationId: v.id('reservations'),
     amountCollected: v.optional(v.number()),
@@ -1143,6 +1152,7 @@ export const checkOutReservation = mutation({
 });
 
 export const cancelReservation = mutation({
+  access: { permission: 'reservations.update' },
   args: { reservationId: v.id('reservations'), ...deskActorArgs },
   handler: async (ctx, args) => {
     const reservation = await ctx.db.get(args.reservationId);
@@ -1178,6 +1188,7 @@ export const cancelReservation = mutation({
 });
 
 export const deleteReservation = mutation({
+  access: { permission: 'reservations.delete' },
   args: { reservationId: v.id('reservations'), ...deskActorArgs },
   handler: async (ctx, args) => {
     const existingReservation = await ctx.db.get(args.reservationId);
@@ -1230,6 +1241,7 @@ const retainerFollowUpValidator = v.union(
 );
 
 export const extendOvernightStay = mutation({
+  access: { permission: 'reservations.update' },
   args: {
     reservationId: v.id('reservations'),
     extraNights: v.number(),
@@ -1358,9 +1370,10 @@ async function repairPropertyLedger(ctx: MutationCtx, propertyId: Id<'properties
 
 /** Shorten past early departures, and take room charges off the deposit of stays still open. */
 export const repairLodgingLedgers = mutation({
+  access: { permission: 'reservations.update', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'reservations.update', args.propertyId);
+    const auth = ctx.caller;
     if (!isAdministratorAtProperty(auth, args.propertyId)) {
       return { success: false as const, message: 'An administrator repairs the lodging ledger.' };
     }
@@ -1391,6 +1404,7 @@ export const repairAllLodgingLedgers = internalMutation({
 });
 
 export const recordRetainerFollowUp = mutation({
+  access: { permission: 'reservations.update' },
   args: {
     reservationId: v.id('reservations'),
     followUp: retainerFollowUpValidator,
@@ -1421,6 +1435,7 @@ export const recordRetainerFollowUp = mutation({
 });
 
 export const getDeskReminders = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const allowed = await tryRequirePermission(ctx, 'reservations.read', args.propertyId);

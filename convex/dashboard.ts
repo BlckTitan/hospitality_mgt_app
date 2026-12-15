@@ -1,4 +1,4 @@
-import { query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import { localDayBounds, propertyTimeZone } from './lib/billingPeriods';
@@ -9,10 +9,12 @@ import { isSystemExpenseCategory } from './lib/expenseCategoryCatalog';
 import { sumPosGuestRevenue } from './posOrders';
 import { sumRestaurantGuestRevenue } from './restaurantOrders';
 import { countAvailableRoomNights, eachDateKey, eachLodgingPosting, roomSellsOnDate } from './lib/lodgingRevenue';
+import { query } from './lib/functions';
 
 const DAY_MS = 86_400_000;
 
 export const getRoomsSnapshot = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const canRooms = await tryRequirePermission(ctx, 'rooms.read', args.propertyId);
@@ -143,6 +145,7 @@ export const getRoomsSnapshot = query({
 });
 
 export const getHousekeepingSnapshot = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const auth = await tryRequirePermission(ctx, MODULE_PERMS.housekeeping.read, args.propertyId);
@@ -216,6 +219,7 @@ export const getHousekeepingSnapshot = query({
 });
 
 export const getFnBTodaySnapshot = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const auth = await tryRequirePermission(ctx, 'fnb.read', args.propertyId);
@@ -289,9 +293,9 @@ export const getFnBTodaySnapshot = query({
 });
 
 export const getRestaurantTodaySnapshot = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
 
     const property = await ctx.db.get(args.propertyId);
     const { dateKey } = localDayBounds(Date.now(), propertyTimeZone(property));
@@ -381,13 +385,13 @@ export const getRestaurantTodaySnapshot = query({
 });
 
 export const getFinancialReport = query({
+  access: { permission: 'reports.financial.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     start: v.number(),
     end: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.financial.read', args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
     const startKey = localDayBounds(args.start, timeZone).dateKey;
@@ -636,13 +640,13 @@ function peakBy(
 
 /** Day-of-week performance: room occupancy %, bar qty sold, food sales. */
 export const getSalesByDayOfWeek = query({
+  access: { permission: 'reports.financial.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     start: v.number(),
     end: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.financial.read', args.propertyId);
 
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
@@ -847,6 +851,7 @@ function clampTrendDateKey(dateKey: string, startKey: string, endKey: string): s
 
 /** Revenue and expenditure over the selected window. Totals match getFinancialReport for the same bounds. */
 export const getRevenueExpenditureTrend = query({
+  access: { permission: 'reports.financial.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     start: v.number(),
@@ -867,7 +872,6 @@ export const getRevenueExpenditureTrend = query({
     }),
   }),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.financial.read', args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
     const startKey = localDayBounds(args.start, timeZone).dateKey;

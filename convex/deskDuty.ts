@@ -1,4 +1,4 @@
-import { query } from "./_generated/server";
+
 import { v } from "convex/values";
 import {
   listPropertyReceptionists,
@@ -6,6 +6,7 @@ import {
   resolveDeskOperator,
 } from "./lib/deskOperator";
 import { isAdministratorAtProperty, tryRequirePermission } from "./lib/rbac";
+import { query } from "./lib/functions";
 
 const receptionistValidator = v.object({
   userId: v.id("users"),
@@ -15,6 +16,7 @@ const receptionistValidator = v.object({
 });
 
 export const listOnDutyReceptionists = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id("properties") },
   returns: v.object({
     success: v.literal(true),

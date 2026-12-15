@@ -1,7 +1,8 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import { hasGranularPermission, requirePermission, scopeAuthContextToProperty } from './lib/rbac';
+import { mutation, query } from './lib/functions';
 
 const stationValidator = v.union(
   v.literal('kitchen'),
@@ -16,13 +17,14 @@ function listRowWithoutCost(row: Doc<'restaurantMenuItems'>): Doc<'restaurantMen
 }
 
 export const listMenuItems = query({
+  access: { permission: 'restaurant.menu.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     station: v.optional(stationValidator),
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'restaurant.menu.read', args.propertyId);
+    const auth = ctx.caller;
     const menuOnly = !hasGranularPermission(
       scopeAuthContextToProperty(auth, args.propertyId),
       'restaurant.read',
@@ -52,6 +54,7 @@ export const listMenuItems = query({
 });
 
 export const getMenuItem = query({
+  access: { permission: 'restaurant.read' },
   args: { menuItemId: v.id('restaurantMenuItems') },
   handler: async (ctx, args) => {
     const item = await ctx.db.get(args.menuItemId);
@@ -70,6 +73,7 @@ export const getMenuItem = query({
 });
 
 export const createMenuItem = mutation({
+  access: { permission: 'restaurant.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     name: v.string(),
@@ -85,7 +89,6 @@ export const createMenuItem = mutation({
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.create', args.propertyId);
 
     const name = args.name.trim();
     if (!name) {
@@ -122,6 +125,7 @@ export const createMenuItem = mutation({
 });
 
 export const updateMenuItem = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     menuItemId: v.id('restaurantMenuItems'),
     name: v.optional(v.string()),
@@ -187,6 +191,7 @@ export const updateMenuItem = mutation({
 
 /** Soft-delete: deactivate the menu item. */
 export const deactivateMenuItem = mutation({
+  access: { permission: 'restaurant.delete' },
   args: { menuItemId: v.id('restaurantMenuItems') },
   handler: async (ctx, args) => {
     const item = await ctx.db.get(args.menuItemId);

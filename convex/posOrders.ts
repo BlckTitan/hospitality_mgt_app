@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { AuthContext, isAdministratorAtProperty, requirePermission } from './lib/rbac';
@@ -10,6 +10,7 @@ import { requireFnBSaleShift } from './lib/dutyContext';
 import { rowMatchesSearch } from './lib/rowSearch';
 import { activeSearchTerm, docsById, offsetPage } from './lib/listSearch';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 const orderTypeValidator = v.union(
   v.literal('bar'),
@@ -295,13 +296,14 @@ function stockRefusalMessage(name: string, availableQty: number, closed: boolean
 }
 
 export const listSellableBeverages = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     barId: v.optional(v.id('bars')),
     salesUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.read', args.propertyId);
+    const auth = ctx.caller;
     const logDate = await propertyDateKey(ctx, args.propertyId);
     const seller = await resolvePosSalesPerson(ctx, {
       auth,
@@ -383,9 +385,9 @@ export const listSellableBeverages = query({
 });
 
 export const listBarsForPos = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'fnb.read', args.propertyId);
     const bars = await ctx.db
       .query('bars')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -398,9 +400,9 @@ export const listBarsForPos = query({
 });
 
 export const listStayReservationsForPos = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'fnb.read', args.propertyId);
     const reservations = await ctx.db
       .query('reservations')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -545,6 +547,7 @@ function matchesOrderListFilters(
 }
 
 export const listOrders = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     status: v.optional(orderStatusValidator),
@@ -555,7 +558,7 @@ export const listOrders = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.read', args.propertyId);
+    const auth = ctx.caller;
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 50);
     const seeAll = canViewTeamRecords(rolesForProperty(auth, args.propertyId));
     const term = activeSearchTerm(args.searchTerm);
@@ -644,12 +647,13 @@ export const listOrders = query({
 });
 
 export const listOpenOrders = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     orderType: v.optional(orderTypeValidator),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.read', args.propertyId);
+    const auth = ctx.caller;
     const seeAll = canViewTeamRecords(rolesForProperty(auth, args.propertyId));
     const open = await ctx.db
       .query('orders')
@@ -677,6 +681,7 @@ export const listOpenOrders = query({
 });
 
 export const getOrder = query({
+  access: { permission: 'fnb.read' },
   args: { orderId: v.id('orders') },
   handler: async (ctx, args) => {
     const order = await ctx.db.get(args.orderId);
@@ -715,6 +720,7 @@ export const getOrder = query({
 });
 
 export const findOrdersByCheckId = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     checkId: v.string(),
@@ -722,7 +728,7 @@ export const findOrdersByCheckId = query({
     orderType: v.optional(orderTypeValidator),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.read', args.propertyId);
+    const auth = ctx.caller;
     const seeAll = canViewTeamRecords(rolesForProperty(auth, args.propertyId));
     const owns = (order: { serverUserId?: Id<'users'> }) =>
       seeAll || order.serverUserId === auth.user._id;
@@ -783,12 +789,12 @@ export const findOrdersByCheckId = query({
 });
 
 export const backfillOrderCheckSuffix = mutation({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     cursor: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'fnb.read', args.propertyId);
     const page = await ctx.db
       .query('orders')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -885,12 +891,12 @@ function nextDateKey(dateKey: string): string {
 }
 
 export const getPosRevenueForDateKey = query({
+  access: { permission: 'fnb.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     dateKey: v.string(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'fnb.read', args.propertyId);
     const data = await sumPosGuestRevenue(ctx, {
       propertyId: args.propertyId,
       startDateKey: args.dateKey,
@@ -901,6 +907,7 @@ export const getPosRevenueForDateKey = query({
 });
 
 export const createOrder = mutation({
+  access: { permission: 'fnb.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     orderType: orderTypeValidator,
@@ -910,7 +917,7 @@ export const createOrder = mutation({
     salesUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'fnb.create', args.propertyId);
+    const auth = ctx.caller;
     if (args.orderType === 'room_service' && !args.reservationId) {
       return { success: false, message: 'Room service requires a reservation' };
     }
@@ -962,6 +969,7 @@ export const createOrder = mutation({
 });
 
 export const setRoomContext = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     orderId: v.id('orders'),
     reservationId: v.id('reservations'),
@@ -990,6 +998,7 @@ export const setRoomContext = mutation({
 });
 
 export const addLine = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     orderId: v.id('orders'),
     beverageId: v.id('beverages'),
@@ -1085,6 +1094,7 @@ export const addLine = mutation({
 });
 
 export const adjustLineQuantity = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     orderLineId: v.id('orderLines'),
     direction: v.union(v.literal('increase'), v.literal('decrease')),
@@ -1180,6 +1190,7 @@ export const adjustLineQuantity = mutation({
 });
 
 export const voidLine = mutation({
+  access: { permission: 'fnb.update' },
   args: { orderLineId: v.id('orderLines') },
   handler: async (ctx, args) => {
     const line = await ctx.db.get(args.orderLineId);
@@ -1201,6 +1212,7 @@ export const voidLine = mutation({
 });
 
 export const voidOrder = mutation({
+  access: { permission: 'fnb.update' },
   args: { orderId: v.id('orders') },
   handler: async (ctx, args) => {
     const order = await loadOrderOrThrow(ctx, args.orderId);
@@ -1325,6 +1337,7 @@ async function settleWithTenders(
 }
 
 export const settleOrder = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     orderId: v.id('orders'),
     tenders: v.array(tenderLineValidator),
@@ -1338,6 +1351,7 @@ export const settleOrder = mutation({
 });
 
 export const payDownTab = mutation({
+  access: { permission: 'fnb.update' },
   args: {
     orderId: v.id('orders'),
     tenders: v.array(tenderLineValidator),
@@ -1352,6 +1366,7 @@ export const payDownTab = mutation({
 });
 
 export const markOpenTab = mutation({
+  access: { permission: 'fnb.update' },
   args: { orderId: v.id('orders') },
   handler: async (ctx, args) => {
     const order = await loadOrderOrThrow(ctx, args.orderId);

@@ -1,18 +1,19 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { balanceAt, ensureItemBalances, postInventoryTransaction } from './lib/inventoryStock';
 import { formatVariance, recordNotification } from './lib/notifications';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 function todayKey() {
   return new Date().toISOString().slice(0, 10);
 }
 
 export const listInventoryCounts = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     const counts = await ctx.db
       .query('inventoryCounts')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -27,9 +28,9 @@ export const listInventoryCounts = query({
 });
 
 export const getActiveInventoryCount = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     const draft = await ctx.db
       .query('inventoryCounts')
       .withIndex('by_propertyId_status', (q) => q.eq('propertyId', args.propertyId).eq('status', 'draft'))
@@ -74,13 +75,14 @@ export const getActiveInventoryCount = query({
 });
 
 export const startInventoryCount = mutation({
+  access: { permission: 'inventory.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     locationId: v.id('stockLocations'),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'inventory.update', args.propertyId);
+    const auth = ctx.caller;
     const location = await ctx.db.get(args.locationId);
     if (!location || location.propertyId !== args.propertyId || !location.isActive) {
       return { success: false, message: 'Choose a location at this property' };
@@ -125,6 +127,7 @@ export const startInventoryCount = mutation({
 });
 
 export const saveInventoryCountLines = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     countId: v.id('inventoryCounts'),
     lines: v.array(v.object({
@@ -155,6 +158,7 @@ export const saveInventoryCountLines = mutation({
 });
 
 export const postInventoryCount = mutation({
+  access: { permission: 'inventory.update' },
   args: { countId: v.id('inventoryCounts') },
   handler: async (ctx, args) => {
     const count = await ctx.db.get(args.countId);

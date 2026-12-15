@@ -1,10 +1,12 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { postInventoryTransaction, reapplyTransactionEffect, reverseTransactionEffect } from './lib/inventoryStock';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 export const getAllInventoryTransactions = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { 
     propertyId: v.optional(v.id('properties')),
     inventoryItemId: v.optional(v.id('inventoryItems')),
@@ -83,6 +85,7 @@ export const getAllInventoryTransactions = query({
 });
 
 export const getInventoryTransaction = query({
+  access: { permission: 'inventory.read' },
   args: { transactionId: v.id('inventoryTransactions') },
   handler: async (ctx, args) => {
     const transaction = await ctx.db.get(args.transactionId);
@@ -106,6 +109,7 @@ export const getInventoryTransaction = query({
 });
 
 export const createInventoryTransaction = mutation({
+  access: { permission: 'inventory.create' },
   args: {
     inventoryItemId: v.id('inventoryItems'),
     transactionType: v.union(
@@ -180,6 +184,7 @@ export const createInventoryTransaction = mutation({
 });
 
 export const updateInventoryTransaction = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     transactionId: v.id('inventoryTransactions'),
     transactionType: v.union(
@@ -264,6 +269,7 @@ export const updateInventoryTransaction = mutation({
 });
 
 export const deleteInventoryTransaction = mutation({
+  access: { permission: 'inventory.delete' },
   args: { transactionId: v.id('inventoryTransactions') },
   handler: async (ctx, args) => {
     const existingTransaction = await ctx.db.get(args.transactionId);

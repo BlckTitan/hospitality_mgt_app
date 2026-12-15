@@ -1,4 +1,4 @@
-import { action, internalMutation, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { action, internalMutation, internalQuery, MutationCtx, QueryCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { UserJSON } from "@clerk/backend";
@@ -20,6 +20,7 @@ import {
 } from "./lib/userIdentity";
 import { recordAudit } from "./lib/audit";
 import { loginSearchName } from "./lib/searchNames";
+import { mutation, query } from "./lib/functions";
 
 const inviteStatusValidator = v.union(
   v.literal("pending"),
@@ -29,9 +30,10 @@ const inviteStatusValidator = v.union(
 );
 
 export const getAllUsers = query({
+  access: { permission: "users.read", propertyArg: "propertyId" },
   args: { propertyId: v.optional(v.id("properties")) },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "users.read", args.propertyId);
+    const auth = ctx.caller;
     const propertyIds = args.propertyId
       ? [args.propertyId]
       : auth.propertyIds.filter((id) =>
@@ -58,6 +60,7 @@ export const getAllUsers = query({
 });
 
 export const getUser = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
     const auth = await getAuthContext(ctx);
@@ -95,6 +98,7 @@ export const getUser = query({
 });
 
 export const current = query({
+  access: { public: true, reason: "Handler does not call a permission helper." },
   args: {},
   handler: async (ctx) => {
     return await getCurrentUser(ctx);
@@ -102,6 +106,7 @@ export const current = query({
 });
 
 export const ensureCurrentUser = mutation({
+  access: { identity: true },
   args: {},
   handler: async (ctx) => {
     const user = await ensureUserFromIdentity(ctx);
@@ -110,6 +115,7 @@ export const ensureCurrentUser = mutation({
 });
 
 export const trackLogin = mutation({
+  access: { identity: true },
   args: {},
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -146,6 +152,7 @@ export const trackLogin = mutation({
 });
 
 export const updateUser = mutation({
+  access: { permission: "users.update" },
   args: {
     userId: v.id("users"),
     email: v.optional(v.string()),
@@ -555,6 +562,7 @@ export async function getCurrentUser(ctx: QueryCtx) {
 
 /** Name shown in the profile header. Staff first and last name win. Usernames and emails never qualify. */
 export const getMyDisplayName = query({
+  access: { public: true, reason: "Handler does not call a permission helper." },
   args: {},
   returns: v.union(v.null(), v.object({ name: v.string() })),
   handler: async (ctx) => {
@@ -577,9 +585,10 @@ export const getMyDisplayName = query({
 });
 
 export const getUserByExternalId = query({
+  access: { authenticated: true },
   args: { externalId: v.string() },
   handler: async (ctx, args) => {
-    const authContext = await requireAuthenticated(ctx);
+    const authContext = ctx.caller;
 
     try {
       const user = await userByExternalId(ctx, args.externalId);
@@ -655,6 +664,7 @@ async function authorizeNewInvite(
 }
 
 export const assertCanCreateInvite = query({
+  access: { public: true, reason: "Authorization stays in authorizeNewInvite, which returns its own result." },
   args: {
     email: v.string(),
     roleId: v.id("roles"),
@@ -671,6 +681,7 @@ export const assertCanCreateInvite = query({
 
 // Pending invite management mutations
 export const createPendingInvite = mutation({
+  access: { public: true, reason: "Authorization stays in authorizeNewInvite, which returns its own result." },
   args: {
     email: v.string(),
     roleId: v.id("roles"),
@@ -749,9 +760,9 @@ export const createPendingInvite = mutation({
 });
 
 export const getPendingInvites = query({
+  access: { permission: "users.read", propertyArg: "propertyId" },
   args: { propertyId: v.optional(v.id("properties")) },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "users.read", args.propertyId);
 
     try {
       const invites = args.propertyId
@@ -782,9 +793,9 @@ export const getPendingInvites = query({
 });
 
 export const getPendingInvite = query({
+  access: { authenticated: true },
   args: { inviteId: v.id("pendingInvites") },
   handler: async (ctx, args) => {
-    await requireAuthenticated(ctx);
 
     try {
       const invite = await ctx.db.get(args.inviteId);
@@ -813,13 +824,13 @@ export const getPendingInvite = query({
 });
 
 export const updateInviteStatus = mutation({
+  access: { authenticated: true },
   args: {
     inviteId: v.id("pendingInvites"),
     status: inviteStatusValidator,
     clerkInvitationId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireAuthenticated(ctx);
     const invite = await ctx.db.get(args.inviteId);
     if (!invite) {
       return { success: false, message: "Invite not found" };
@@ -882,11 +893,11 @@ export const expirePendingInvites = internalMutation({
 });
 
 export const reinviteUser = mutation({
+  access: { authenticated: true },
   args: {
     inviteId: v.id("pendingInvites"),
   },
   handler: async (ctx, args) => {
-    await requireAuthenticated(ctx);
     const existingInvite = await ctx.db.get(args.inviteId);
     if (!existingInvite) {
       return { success: false, message: "Invite not found" };
@@ -948,12 +959,12 @@ export const reinviteUser = mutation({
 });
 
 export const updateInviteClerkId = mutation({
+  access: { authenticated: true },
   args: {
     inviteId: v.id("pendingInvites"),
     clerkInvitationId: v.string(),
   },
   handler: async (ctx, args) => {
-    await requireAuthenticated(ctx);
     const invite = await ctx.db.get(args.inviteId);
     if (!invite) {
       return { success: false, message: "Invite not found" };

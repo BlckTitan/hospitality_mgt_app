@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import { propertyTimeZone } from "./lib/billingPeriods";
@@ -12,6 +12,7 @@ import {
   zonedWallTimeToUtc,
 } from "./lib/rotation";
 import { staffDisplayName } from "./lib/shiftHelpers";
+import { mutation, query } from "./lib/functions";
 
 const departmentValidator = v.union(
   v.literal("front-office"),
@@ -45,9 +46,9 @@ function segmentError(segments: { kind: "on" | "off"; durationMinutes: number }[
 }
 
 export const listRotations = query({
+  access: { permission: "staff.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "staff.read", args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
     const rows = await ctx.db
@@ -104,6 +105,7 @@ export const listRotations = query({
 });
 
 export const createRotation = mutation({
+  access: { permission: "staff.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     department: departmentValidator,
@@ -112,7 +114,6 @@ export const createRotation = mutation({
     segments: v.array(segmentValidator),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "staff.update", args.propertyId);
     const name = args.name.trim();
     if (!name) return { success: false, message: "Name is required" };
     const problem = segmentError(args.segments);
@@ -150,6 +151,7 @@ export const createRotation = mutation({
 });
 
 export const deleteRotation = mutation({
+  access: { permission: "staff.update" },
   args: { rotationId: v.id("rotations") },
   handler: async (ctx, args) => {
     const rotation = await ctx.db.get(args.rotationId);
@@ -171,6 +173,7 @@ export const deleteRotation = mutation({
 });
 
 export const setRotationActive = mutation({
+  access: { permission: "staff.update" },
   args: { rotationId: v.id("rotations"), isActive: v.boolean() },
   handler: async (ctx, args) => {
     const rotation = await ctx.db.get(args.rotationId);
@@ -182,6 +185,7 @@ export const setRotationActive = mutation({
 });
 
 export const assignStaffRotation = mutation({
+  access: { permission: "staff.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     staffId: v.id("staffs"),
@@ -189,7 +193,6 @@ export const assignStaffRotation = mutation({
     anchorLocal: v.string(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "staff.update", args.propertyId);
     const staff = await ctx.db.get(args.staffId);
     if (!staff || staff.propertyId !== args.propertyId) {
       return { success: false, message: "Staff member was not found for this property" };
@@ -223,6 +226,7 @@ export const assignStaffRotation = mutation({
 });
 
 export const clearStaffRotation = mutation({
+  access: { permission: "staff.update" },
   args: { assignmentId: v.id("staffRotations") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.assignmentId);

@@ -1,15 +1,16 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { refreshPurchaseOrderTotals } from './lib/inventoryStock';
+import { mutation, query } from './lib/functions';
 
 // Get all purchase order lines for a property
 export const getAllPurchaseOrderLines = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties')
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     try {
       // First get all purchase orders for this property
       const purchaseOrders = await ctx.db
@@ -47,6 +48,7 @@ export const getAllPurchaseOrderLines = query({
 
 // Get purchase order lines for a specific purchase order
 export const getPurchaseOrderLines = query({
+  access: { permission: 'inventory.read' },
   args: { purchaseOrderId: v.id('purchaseOrders') },
   handler: async (ctx, args) => {
     const purchaseOrder = await ctx.db.get(args.purchaseOrderId);
@@ -75,6 +77,7 @@ export const getPurchaseOrderLines = query({
 
 // Get single purchase order line
 export const getPurchaseOrderLine = query({
+  access: { permission: 'inventory.read' },
   args: { purchaseOrderLineId: v.id('purchaseOrderLines') },
   handler: async (ctx, args) => {
     const purchaseOrderLine = await ctx.db.get(args.purchaseOrderLineId);
@@ -95,6 +98,7 @@ export const getPurchaseOrderLine = query({
 });
 
 export const createPurchaseOrderLine = mutation({
+  access: { permission: 'inventory.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     purchaseOrderId: v.id('purchaseOrders'),
@@ -104,7 +108,6 @@ export const createPurchaseOrderLine = mutation({
     totalPrice: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.create', args.propertyId);
     try {
       const purchaseOrder = await ctx.db.get(args.purchaseOrderId);
       if (!purchaseOrder || purchaseOrder.propertyId !== args.propertyId) {
@@ -139,6 +142,7 @@ export const createPurchaseOrderLine = mutation({
 });
 
 export const updatePurchaseOrderLine = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     purchaseOrderLineId: v.id('purchaseOrderLines'),
     quantity: v.number(),
@@ -180,6 +184,7 @@ export const updatePurchaseOrderLine = mutation({
 });
 
 export const deletePurchaseOrderLine = mutation({
+  access: { permission: 'inventory.delete' },
   args: { purchaseOrderLineId: v.id('purchaseOrderLines') },
   handler: async (ctx, args) => {
     const existingLine = await ctx.db.get(args.purchaseOrderLineId);

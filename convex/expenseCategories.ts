@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { requirePermission, tryRequirePermission } from "./lib/rbac";
@@ -8,6 +8,7 @@ import {
   systemExpenseLabel,
 } from "./lib/expenseCategoryCatalog";
 import { canonicalCategoryName, categoryNameError, normalizeCategoryName } from "./lib/categoryNames";
+import { mutation, query } from "./lib/functions";
 
 async function requireExpenseCategoryRead(ctx: QueryCtx | MutationCtx, propertyId: Id<"properties">) {
   const read = await tryRequirePermission(ctx, "expenses.read", propertyId);
@@ -55,6 +56,7 @@ export async function resolveExpenseCategory(
 }
 
 export const listExpenseCategories = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
     await requireExpenseCategoryRead(ctx, args.propertyId);
@@ -81,12 +83,12 @@ export const listExpenseCategories = query({
 });
 
 export const createExpenseCategory = mutation({
+  access: { permission: "expenses.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     name: v.string(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "expenses.create", args.propertyId);
     const name = canonicalCategoryName(args.name);
     const error = categoryNameError(name);
     if (error) return { success: false as const, message: error };
@@ -117,6 +119,7 @@ export const createExpenseCategory = mutation({
 });
 
 export const setExpenseCategoryActive = mutation({
+  access: { permission: "expenses.create" },
   args: {
     categoryId: v.id("expenseCategories"),
     isActive: v.boolean(),

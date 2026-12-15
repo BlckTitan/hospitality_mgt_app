@@ -1,11 +1,12 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
+import { mutation, query } from './lib/functions';
 
 export const getAllRatePlans = query({
+  access: { permission: 'reservations.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reservations.read', args.propertyId);
     try {
       const ratePlans = await ctx.db
         .query('ratePlans')
@@ -32,6 +33,7 @@ export const getAllRatePlans = query({
 });
 
 export const getRatePlan = query({
+  access: { permission: 'reservations.read' },
   args: { ratePlanId: v.id('ratePlans') },
   handler: async (ctx, args) => {
     const ratePlan = await ctx.db.get(args.ratePlanId);
@@ -57,6 +59,7 @@ export const getRatePlan = query({
 });
 
 export const createRatePlan = mutation({
+  access: { permission: 'reservations.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     roomTypeId: v.id('roomTypes'),
@@ -69,7 +72,6 @@ export const createRatePlan = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reservations.create', args.propertyId);
     try {
       // Validate dates
       if (args.validTo <= args.validFrom) {
@@ -132,6 +134,7 @@ export const createRatePlan = mutation({
 });
 
 export const updateRatePlan = mutation({
+  access: { permission: 'reservations.update' },
   args: {
     ratePlanId: v.id('ratePlans'),
     roomTypeId: v.id('roomTypes'),
@@ -213,6 +216,7 @@ export const updateRatePlan = mutation({
 });
 
 export const deleteRatePlan = mutation({
+  access: { permission: 'reservations.delete' },
   args: { ratePlanId: v.id('ratePlans') },
   handler: async (ctx, args) => {
     const existingRatePlan = await ctx.db.get(args.ratePlanId);

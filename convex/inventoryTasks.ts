@@ -1,4 +1,4 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { recordNotification } from './lib/notifications';
@@ -18,6 +18,7 @@ import {
   setLead,
   snapshotChecklist,
 } from './lib/taskAssignment';
+import { mutation, query } from './lib/functions';
 
 const taskTypeValidator = v.union(v.literal('restock'), v.literal('putaway'));
 const statusValidator = v.union(
@@ -34,12 +35,13 @@ const priorityValidator = v.union(
 );
 
 export const getAllInventoryTasks = query({
+  access: { permission: MODULE_PERMS.inventory.read, propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     board: v.optional(v.union(v.literal('unassigned'), v.literal('mine'), v.literal('overdue'))),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, MODULE_PERMS.inventory.read, args.propertyId);
+    const auth = ctx.caller;
     const linked = await linkedStaffForUser(ctx, auth.user._id);
     const rows = await ctx.db
       .query('inventoryTasks')
@@ -74,6 +76,7 @@ export const getAllInventoryTasks = query({
 });
 
 export const getInventoryTask = query({
+  access: { permission: MODULE_PERMS.inventory.read },
   args: { inventoryTaskId: v.id('inventoryTasks') },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.inventoryTaskId);
@@ -87,6 +90,7 @@ export const getInventoryTask = query({
 });
 
 export const createInventoryTask = mutation({
+  access: { permission: MODULE_PERMS.inventory.assign, propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     taskType: taskTypeValidator,
@@ -99,7 +103,7 @@ export const createInventoryTask = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, MODULE_PERMS.inventory.assign, args.propertyId);
+    const auth = ctx.caller;
     if (args.taskType === 'putaway' && !args.purchaseOrderId) {
       return { success: false, message: 'Putaway tasks require a purchase order' };
     }
@@ -172,6 +176,7 @@ export const createInventoryTask = mutation({
 });
 
 export const updateInventoryTask = mutation({
+  access: { permission: MODULE_PERMS.inventory.update },
   args: {
     inventoryTaskId: v.id('inventoryTasks'),
     status: v.optional(statusValidator),

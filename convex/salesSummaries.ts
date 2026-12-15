@@ -1,4 +1,4 @@
-import { internalMutation, query, QueryCtx } from './_generated/server';
+import { internalMutation, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import {
@@ -12,6 +12,7 @@ import {
 } from './lib/barStock';
 import { Id } from './_generated/dataModel';
 import { isFloorSellerAtProperty } from './lib/staffAccess';
+import { query } from './lib/functions';
 
 async function summariesForPeriod(
   ctx: QueryCtx,
@@ -74,6 +75,7 @@ async function sumDailyKeys(
 }
 
 export const getSalesSummaries = query({
+  access: { permission: 'reports.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     periodType: v.union(v.literal("daily"), v.literal("weekly"), v.literal("monthly"), v.literal("yearly")),
@@ -86,7 +88,6 @@ export const getSalesSummaries = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
     try {
       const { dateKey } = await anchorDate(ctx, args.propertyId, args.dateKey);
       const periodKey = args.periodKey ?? currentPeriodKey(dateKey, args.periodType);
@@ -141,6 +142,7 @@ export const getSalesSummaries = query({
 });
 
 export const getSalesByBarPeriod = query({
+  access: { permission: 'reports.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     periodType: v.union(v.literal("daily"), v.literal("weekly"), v.literal("monthly"), v.literal("yearly")),
@@ -149,7 +151,6 @@ export const getSalesByBarPeriod = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
     const { today, dateKey } = await anchorDate(ctx, args.propertyId, args.dateKey);
     const periodKey = args.periodKey ?? currentPeriodKey(dateKey, args.periodType);
 
@@ -205,6 +206,7 @@ export const getSalesByBarPeriod = query({
 });
 
 export const getSalesByUserPeriod = query({
+  access: { permission: 'reports.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     periodType: v.union(v.literal("daily"), v.literal("weekly"), v.literal("monthly"), v.literal("yearly")),
@@ -213,7 +215,6 @@ export const getSalesByUserPeriod = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
     const { dateKey } = await anchorDate(ctx, args.propertyId, args.dateKey);
     const periodKey = args.periodKey ?? currentPeriodKey(dateKey, args.periodType);
     let summaries = await summariesForPeriod(ctx, args.propertyId, args.periodType, periodKey);
@@ -277,6 +278,7 @@ export const getSalesByUserPeriod = query({
 });
 
 export const getSalesByBeveragePeriod = query({
+  access: { permission: 'reports.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     periodType: v.union(v.literal('daily'), v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
@@ -285,7 +287,6 @@ export const getSalesByBeveragePeriod = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
     const { dateKey } = await anchorDate(ctx, args.propertyId, args.dateKey);
     const periodKey = args.periodKey ?? currentPeriodKey(dateKey, args.periodType);
     const summaries = await summariesForPeriod(ctx, args.propertyId, args.periodType, periodKey);
@@ -348,6 +349,7 @@ export const getSalesByBeveragePeriod = query({
 });
 
 export const getBeverageTrend = query({
+  access: { permission: 'reports.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     beverageId: v.id('beverages'),
@@ -355,7 +357,6 @@ export const getBeverageTrend = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
     try {
       const summaries = await ctx.db.query('salesSummaries')
         .withIndex('by_propertyId_periodType', (q) =>
@@ -379,6 +380,7 @@ export const getBeverageTrend = query({
 });
 
 export const getYearOnYearComparison = query({
+  access: { permission: 'reports.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     periodType: v.union(v.literal("daily"), v.literal("weekly"), v.literal("monthly")),
@@ -386,7 +388,6 @@ export const getYearOnYearComparison = query({
     year2: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
     try {
       const allRows = await ctx.db.query('salesSummaries')
         .withIndex('by_propertyId_periodType', (q) =>
@@ -443,12 +444,12 @@ export const getYearOnYearComparison = query({
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export const getYearOnYearOverview = query({
+  access: { permission: 'reports.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     dateKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
     const { dateKey } = await anchorDate(ctx, args.propertyId, args.dateKey);
     const thisYear = Number(dateKey.slice(0, 4));
     const lastYear = thisYear - 1;
@@ -547,6 +548,7 @@ export const getYearOnYearOverview = query({
 
 // Mutation to create or update sales summary
 export const getRevenueTrend = query({
+  access: { permission: 'reports.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     periodType: v.union(v.literal("daily"), v.literal("weekly"), v.literal("monthly"), v.literal("yearly")),
@@ -554,7 +556,6 @@ export const getRevenueTrend = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reports.read', args.propertyId);
     const { dateKey } = await anchorDate(ctx, args.propertyId, args.dateKey);
     const limit = args.limit && args.limit > 0 ? Math.min(args.limit, 14) : 7;
     const keys =

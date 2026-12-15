@@ -1,10 +1,11 @@
-import { query, QueryCtx } from "../_generated/server";
+import { QueryCtx } from "../_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "../_generated/dataModel";
 import { getAuthContext, hasGranularPermission, scopeAuthContextToProperty } from "../lib/rbac";
 import { canReadCompensation, stripCompensation } from "../lib/staffAccess";
 import { rowMatchesSearch } from "../lib/rowSearch";
 import { loadStaySettlement } from "../lib/staySettlement";
+import { query } from "../lib/functions";
 
 const TABLE_READ_PERMISSIONS = {
   staffs: "staff.read",
@@ -310,6 +311,7 @@ async function searchReservations(
 }
 
 export const getPaginatedData = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     searchTerm: v.optional(v.string()),
     table: v.union(

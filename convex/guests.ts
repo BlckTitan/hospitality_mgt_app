@@ -1,7 +1,8 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { peopleSearchName } from './lib/searchNames';
+import { mutation, query } from './lib/functions';
 
 const spouseValidator = v.object({
   firstName: v.string(),
@@ -54,9 +55,9 @@ function storedSpouse(
 }
 
 export const getAllGuests = query({
+  access: { permission: 'reservations.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reservations.read', args.propertyId);
     try {
       const guests = await ctx.db
         .query('guests')
@@ -73,13 +74,13 @@ export const getAllGuests = query({
 
 /** Typeahead for reservation find-or-create: name search + phone/email match. */
 export const searchGuests = query({
+  access: { permission: 'reservations.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     searchTerm: v.string(),
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reservations.read', args.propertyId);
     const term = args.searchTerm.trim();
     const limit = Math.min(Math.max(args.limit ?? 12, 1), 25);
     if (term.length < 1) {
@@ -130,6 +131,7 @@ export const searchGuests = query({
 });
 
 export const getGuest = query({
+  access: { permission: 'reservations.read' },
   args: { guestId: v.id('guests') },
   handler: async (ctx, args) => {
     const guest = await ctx.db.get(args.guestId);
@@ -147,6 +149,7 @@ export const getGuest = query({
 });
 
 export const createGuest = mutation({
+  access: { permission: 'reservations.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     firstName: v.string(),
@@ -163,7 +166,6 @@ export const createGuest = mutation({
     imageUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reservations.create', args.propertyId);
     const occupation = storedText(args.occupation, 'Occupation', 80);
     if (occupation.error) return { success: false, message: occupation.error };
     const stateOfOrigin = storedText(args.stateOfOrigin, 'State of origin', 40);
@@ -201,6 +203,7 @@ export const createGuest = mutation({
 });
 
 export const updateGuest = mutation({
+  access: { permission: 'reservations.update' },
   args: {
     guestId: v.id('guests'),
     firstName: v.string(),
@@ -263,6 +266,7 @@ export const updateGuest = mutation({
 });
 
 export const deleteGuest = mutation({
+  access: { permission: 'reservations.delete' },
   args: { guestId: v.id('guests') },
   handler: async (ctx, args) => {
     const existingGuest = await ctx.db.get(args.guestId);

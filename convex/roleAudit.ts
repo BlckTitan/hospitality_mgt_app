@@ -1,8 +1,9 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
-import { query } from "./_generated/server";
+
 import { ROLE_AUDIT_ENTITY, grantedPermissions } from "./lib/auditLog";
 import { requirePermission } from "./lib/rbac";
+import { query } from "./lib/functions";
 
 const permissionMap = v.record(v.string(), v.boolean());
 
@@ -50,13 +51,13 @@ function readChanges(changes: unknown): {
 }
 
 export const listRoleChanges = query({
+  access: { permission: "roles.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     paginationOpts: paginationOptsValidator,
   },
   returns: paginationResultValidator(roleAuditRow),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "roles.read", args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     const propertyName = property?.name ?? "Unknown property";
 

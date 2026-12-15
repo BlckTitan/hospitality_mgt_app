@@ -1,14 +1,15 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
+import { mutation, query } from './lib/functions';
 
 export const getAllSuppliers = query({
+  access: { permission: 'inventory.read', propertyArg: "propertyId" },
   args: { 
     propertyId: v.id('properties'),
     activeOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.read', args.propertyId);
     try {
       let query = ctx.db
         .query('suppliers')
@@ -30,6 +31,7 @@ export const getAllSuppliers = query({
 });
 
 export const getSupplier = query({
+  access: { permission: 'inventory.read' },
   args: { supplierId: v.id('suppliers') },
   handler: async (ctx, args) => {
     const supplier = await ctx.db.get(args.supplierId);
@@ -48,6 +50,7 @@ export const getSupplier = query({
 });
 
 export const createSupplier = mutation({
+  access: { permission: 'inventory.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     name: v.string(),
@@ -60,7 +63,6 @@ export const createSupplier = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'inventory.create', args.propertyId);
     try {
       // Check if supplier name already exists for this property
       const existingSupplier = await ctx.db
@@ -110,6 +112,7 @@ export const createSupplier = mutation({
 });
 
 export const updateSupplier = mutation({
+  access: { permission: 'inventory.update' },
   args: {
     supplierId: v.id('suppliers'),
     name: v.string(),
@@ -179,6 +182,7 @@ export const updateSupplier = mutation({
 });
 
 export const deleteSupplier = mutation({
+  access: { permission: 'inventory.delete' },
   args: { supplierId: v.id('suppliers') },
   handler: async (ctx, args) => {
     const existingSupplier = await ctx.db.get(args.supplierId);

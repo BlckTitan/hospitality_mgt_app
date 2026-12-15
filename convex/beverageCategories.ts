@@ -1,9 +1,10 @@
-import { mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { requirePermission, tryRequirePermission } from "./lib/rbac";
 import { BUILTIN_BEVERAGE_CATEGORIES, beverageCategoryLabel } from "./lib/beverageCategoryCatalog";
 import { canonicalCategoryName, categoryNameError, normalizeCategoryName } from "./lib/categoryNames";
+import { mutation, query } from "./lib/functions";
 
 async function requireBeverageCategoryRead(ctx: QueryCtx | MutationCtx, propertyId: Id<"properties">) {
   const read = await tryRequirePermission(ctx, "fnb.read", propertyId);
@@ -46,6 +47,7 @@ export async function resolveBeverageCategory(
 }
 
 export const listBeverageCategories = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
     await requireBeverageCategoryRead(ctx, args.propertyId);
@@ -72,12 +74,12 @@ export const listBeverageCategories = query({
 });
 
 export const createBeverageCategory = mutation({
+  access: { permission: "fnb.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     name: v.string(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "fnb.create", args.propertyId);
     const name = canonicalCategoryName(args.name);
     const error = categoryNameError(name);
     if (error) return { success: false as const, message: error };
@@ -113,6 +115,7 @@ export const createBeverageCategory = mutation({
 });
 
 export const setBeverageCategoryActive = mutation({
+  access: { permission: "fnb.update" },
   args: {
     categoryId: v.id("beverageCategories"),
     isActive: v.boolean(),

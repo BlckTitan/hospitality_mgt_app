@@ -1,10 +1,11 @@
-import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/rbac";
 import { computePayrollLine, eachUtcDay, type CompRate } from "./lib/payrollCalc";
 import { periodFromSchedule, roundMoney, startOfUtcDay, syncStatutoryComponents } from "./lib/payrollHelpers";
 import { recordAudit } from "./lib/audit";
+import { mutation, query } from "./lib/functions";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -15,9 +16,9 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export const listPayrolls = query({
+  access: { permission: "payroll.run.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.run.read", args.propertyId);
     const settings = await ctx.db
       .query("payrollSettings")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -36,6 +37,7 @@ export const listPayrolls = query({
 });
 
 export const getPayroll = query({
+  access: { permission: "payroll.run.read" },
   args: { payrollId: v.id("payrolls") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.payrollId);
@@ -89,12 +91,13 @@ export const getPayroll = query({
 });
 
 export const startPayroll = mutation({
+  access: { permission: "payroll.run.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     payCycleId: v.id("payCycles"),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "payroll.run.create", args.propertyId);
+    const auth = ctx.caller;
     const schedule = await ctx.db.get(args.payCycleId);
     if (!schedule || schedule.propertyId !== args.propertyId) {
       return { success: false, message: "Pay cycle not found" };
@@ -162,6 +165,7 @@ async function unlockHoursForPayroll(ctx: { db: any }, runId: Id<"payrolls">) {
 }
 
 export const preparePay = mutation({
+  access: { permission: "payroll.run.calculate" },
   args: { payrollId: v.id("payrolls") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.payrollId);
@@ -472,6 +476,7 @@ export const preparePay = mutation({
 });
 
 export const approvePayroll = mutation({
+  access: { permission: "payroll.run.approve" },
   args: { payrollId: v.id("payrolls") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.payrollId);
@@ -609,6 +614,7 @@ export const approvePayroll = mutation({
 });
 
 export const downloadPaymentFiles = mutation({
+  access: { permission: "payroll.run.export" },
   args: { payrollId: v.id("payrolls") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.payrollId);
@@ -737,6 +743,7 @@ async function settlePayrollWages(
 }
 
 export const markAsPaid = mutation({
+  access: { permission: "payroll.run.mark_paid" },
   args: { payrollId: v.id("payrolls") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.payrollId);
@@ -795,6 +802,7 @@ export const backfillPaidPayrollExpenses = internalMutation({
 });
 
 export const getPayslip = query({
+  access: { permission: "payroll.payslip.read" },
   args: { payslipId: v.id("payslips") },
   handler: async (ctx, args) => {
     const payslip = await ctx.db.get(args.payslipId);

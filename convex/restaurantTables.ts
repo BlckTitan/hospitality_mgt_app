@@ -1,7 +1,8 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { tablesForViewer } from './lib/tableVisibility';
+import { mutation, query } from './lib/functions';
 
 const tableStatusValidator = v.union(
   v.literal('available'),
@@ -11,13 +12,14 @@ const tableStatusValidator = v.union(
 );
 
 export const listTables = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     status: v.optional(tableStatusValidator),
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'restaurant.read', args.propertyId);
+    const auth = ctx.caller;
 
     let rows =
       args.status !== undefined
@@ -43,6 +45,7 @@ export const listTables = query({
 });
 
 export const getTable = query({
+  access: { permission: 'restaurant.read' },
   args: { tableId: v.id('restaurantTables') },
   handler: async (ctx, args) => {
     const table = await ctx.db.get(args.tableId);
@@ -64,6 +67,7 @@ export const getTable = query({
 });
 
 export const createTable = mutation({
+  access: { permission: 'restaurant.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     tableNumber: v.string(),
@@ -73,7 +77,6 @@ export const createTable = mutation({
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.create', args.propertyId);
 
     const tableNumber = args.tableNumber.trim();
     if (!tableNumber) {
@@ -110,6 +113,7 @@ export const createTable = mutation({
 });
 
 export const updateTable = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     tableId: v.id('restaurantTables'),
     tableNumber: v.optional(v.string()),
@@ -163,6 +167,7 @@ export const updateTable = mutation({
 });
 
 export const setStatus = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     tableId: v.id('restaurantTables'),
     status: tableStatusValidator,

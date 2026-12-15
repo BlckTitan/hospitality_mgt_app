@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import {
   applyStorePurchaseCost,
@@ -14,6 +14,7 @@ import {
 import { cratePurchaseError, landedCratePurchase } from "../lib/crateCost";
 import { hasGranularPermission, requirePermission, scopeAuthContextToProperty } from "./lib/rbac";
 import { recordAudit } from "./lib/audit";
+import { mutation, query } from "./lib/functions";
 
 const supplyCostValidator = v.object({
   label: v.string(),
@@ -25,6 +26,7 @@ function roundMoney(value: number) {
 }
 
 export const createStoreInventory = mutation({
+  access: { permission: "inventory.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     beverageId: v.id("beverages"),
@@ -35,7 +37,7 @@ export const createStoreInventory = mutation({
     reorderThreshold: v.number(),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "inventory.create", args.propertyId);
+    const auth = ctx.caller;
     // Check if store inventory already exists for this beverage in this property
     const existingInventory = await ctx.db
       .query("storeInventories")
@@ -161,11 +163,11 @@ export const createStoreInventory = mutation({
 });
 
 export const getAllStoreInventories = query({
+  access: { permission: "inventory.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.read", args.propertyId);
     const storeInventories = await ctx.db
       .query("storeInventories")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -204,12 +206,12 @@ const stockValueSummaryValidator = v.object({
 });
 
 export const getStoreStockValueSummary = query({
+  access: { permission: "inventory.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
   },
   returns: stockValueSummaryValidator,
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.read", args.propertyId);
     const dateKey = await propertyDateKey(ctx, args.propertyId);
     const [storeInventories, transactions] = await Promise.all([
       ctx.db
@@ -271,6 +273,7 @@ export const getStoreStockValueSummary = query({
 });
 
 export const getStoreInventoryById = query({
+  access: { permission: "inventory.read" },
   args: {
     id: v.id("storeInventories"),
   },
@@ -300,6 +303,7 @@ export const getStoreInventoryById = query({
 });
 
 export const updateStoreInventory = mutation({
+  access: { permission: "inventory.update" },
   args: {
     id: v.id("storeInventories"),
     qtyInStore: v.optional(v.number()),
@@ -378,6 +382,7 @@ export const updateStoreInventory = mutation({
 });
 
 export const deleteStoreInventory = mutation({
+  access: { permission: "inventory.delete" },
   args: {
     id: v.id("storeInventories"),
   },
@@ -403,6 +408,7 @@ export const deleteStoreInventory = mutation({
 });
 
 export const adjustStoreInventory = mutation({
+  access: { permission: "inventory.update", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     beverageId: v.id("beverages"),
@@ -410,7 +416,6 @@ export const adjustStoreInventory = mutation({
     reason: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.update", args.propertyId);
     return {
       success: false,
       message: "Use a receive or issue store transaction to change quantity",

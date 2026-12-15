@@ -1,4 +1,4 @@
-import { mutation, query, internalMutation, MutationCtx } from './_generated/server';
+import { internalMutation, MutationCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import { Id } from './_generated/dataModel';
@@ -15,6 +15,7 @@ import {
   recordRoleChange,
   resolveRoleChangeProperty,
 } from './lib/auditLog';
+import { mutation, query } from './lib/functions';
 
 const roleDescription = v.object({
   reportsTo: v.optional(v.string()),
@@ -24,8 +25,8 @@ const roleDescription = v.object({
 });
 
 export const getAllRoles = query({
+  access: { permission: 'roles.read' },
   handler: async (ctx) => {
-    await requirePermission(ctx, 'roles.read');
     try {
       const roles = await ctx.db.query('roles').collect();
       return { success: true, data: roles };
@@ -37,6 +38,7 @@ export const getAllRoles = query({
 });
 
 export const getRole = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { role_id: v.id('roles') },
   handler: async (ctx, args) => {
     const auth = await tryRequirePermission(ctx, 'roles.read');
@@ -79,6 +81,7 @@ const roleWriteResult = v.object({
 });
 
 export const createRole = mutation({
+  access: { permission: 'roles.create' },
   args: {
     name: v.string(),
     summary: v.optional(v.string()),
@@ -89,7 +92,7 @@ export const createRole = mutation({
   },
   returns: roleWriteResult,
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'roles.create');
+    const auth = ctx.caller;
     if (args.isSystemRole) {
       return { success: false, message: 'System roles cannot be created from this action' };
     }
@@ -136,6 +139,7 @@ export const createRole = mutation({
 });
 
 export const updateRole = mutation({
+  access: { permission: 'roles.update' },
   args: {
     role_id: v.id('roles'),
     name: v.string(),
@@ -288,6 +292,7 @@ export const continueRoleUnlink = internalMutation({
 });
 
 export const deleteRole = mutation({
+  access: { permission: 'roles.delete' },
   args: {
     role_id: v.id('roles'),
     propertyId: v.optional(v.id('properties')),
@@ -325,9 +330,9 @@ export const deleteRole = mutation({
 });
 
 export const getRoleByName = query({
+  access: { permission: 'roles.read' },
   args: { name: v.string() },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'roles.read');
     try {
       const role = await ctx.db
         .query('roles')
@@ -377,10 +382,11 @@ const syncSystemRolesResult = v.object({
 });
 
 export const syncSystemRoles = mutation({
+  access: { permission: 'roles.update' },
   args: { propertyId: v.optional(v.id('properties')) },
   returns: syncSystemRolesResult,
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'roles.update');
+    const auth = ctx.caller;
     const property = resolveRoleChangeProperty(auth, 'roles.update', args.propertyId);
     if (property.ok === false) return { success: false, message: property.message };
 

@@ -1,7 +1,8 @@
-import { mutation } from "./_generated/server";
+
 import { v } from "convex/values";
 import { tryRequirePermission } from "./lib/rbac";
 import { recordAudit } from "./lib/audit";
+import { mutation } from "./lib/functions";
 
 const paymentMethod = v.union(
   v.literal("cash"),
@@ -18,6 +19,7 @@ const refundResult = v.object({
 
 /** Records money returned to a guest or customer and writes the audit row with it. */
 export const recordRefund = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id("properties"),
     amount: v.number(),

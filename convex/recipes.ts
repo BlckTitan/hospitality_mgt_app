@@ -1,8 +1,9 @@
-import { mutation, query, MutationCtx } from './_generated/server';
+import { MutationCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requirePermission } from './lib/rbac';
 import { recalculateRecipeAndMenuItem } from './lib/restaurantCost';
+import { mutation, query } from './lib/functions';
 
 const recipeLineInputValidator = v.object({
   restaurantInventoryItemId: v.id('restaurantInventoryItems'),
@@ -27,9 +28,9 @@ async function validateRestaurantIngredient(
 }
 
 export const listRecipes = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
     const recipes = await ctx.db
       .query('recipes')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -47,6 +48,7 @@ export const listRecipes = query({
 });
 
 export const getRecipe = query({
+  access: { permission: 'restaurant.read' },
   args: { recipeId: v.id('recipes') },
   handler: async (ctx, args) => {
     const recipe = await ctx.db.get(args.recipeId);
@@ -85,6 +87,7 @@ export const getRecipe = query({
 });
 
 export const upsertRecipeForMenuItem = mutation({
+  access: { permission: 'restaurant.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     menuItemId: v.id('restaurantMenuItems'),
@@ -93,7 +96,6 @@ export const upsertRecipeForMenuItem = mutation({
     instructions: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.update', args.propertyId);
 
     const menuItem = await ctx.db.get(args.menuItemId);
     if (!menuItem || menuItem.propertyId !== args.propertyId) {
@@ -146,6 +148,7 @@ export const upsertRecipeForMenuItem = mutation({
 });
 
 export const replaceRecipeLines = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     recipeId: v.id('recipes'),
     lines: v.array(recipeLineInputValidator),
@@ -205,6 +208,7 @@ export const replaceRecipeLines = mutation({
 });
 
 export const recalculateRecipe = mutation({
+  access: { permission: 'restaurant.update' },
   args: { recipeId: v.id('recipes') },
   handler: async (ctx, args) => {
     const recipe = await ctx.db.get(args.recipeId);
@@ -227,9 +231,9 @@ export const recalculateRecipe = mutation({
 
 /** Restaurant ingredient catalog for recipe builders (restaurant.read only). */
 export const listInventoryForRecipes = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
     const items = await ctx.db
       .query('restaurantInventoryItems')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))

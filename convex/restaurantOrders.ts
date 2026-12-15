@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { requirePermission } from './lib/rbac';
@@ -11,6 +11,7 @@ import { applyRestaurantStockChange } from './lib/restaurantStock';
 import { rowMatchesSearch } from './lib/rowSearch';
 import { activeSearchTerm, docsById, offsetPage } from './lib/listSearch';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 const orderTypeValidator = v.union(
   v.literal('dine_in'),
@@ -370,9 +371,9 @@ export async function sumRestaurantGuestRevenue(
 }
 
 export const listSellableMenuItems = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
     const items = await ctx.db
       .query('restaurantMenuItems')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -397,9 +398,10 @@ export const listSellableMenuItems = query({
 });
 
 export const listTablesForPos = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'restaurant.read', args.propertyId);
+    const auth = ctx.caller;
     const tables = await ctx.db
       .query('restaurantTables')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -420,9 +422,9 @@ export const listTablesForPos = query({
 });
 
 export const listStayReservationsForRestaurant = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
     const reservations = await ctx.db
       .query('reservations')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -540,6 +542,7 @@ async function restaurantOrdersMatching(
 }
 
 export const listOrders = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     status: v.optional(orderStatusValidator),
@@ -550,7 +553,7 @@ export const listOrders = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'restaurant.read', args.propertyId);
+    const auth = ctx.caller;
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 50);
     const seeAll = canViewTeamRecords(rolesForProperty(auth, args.propertyId));
     const term = activeSearchTerm(args.searchTerm);
@@ -630,6 +633,7 @@ export const listOrders = query({
 });
 
 export const getOrder = query({
+  access: { permission: 'restaurant.read' },
   args: { orderId: v.id('restaurantOrders') },
   handler: async (ctx, args) => {
     const order = await ctx.db.get(args.orderId);
@@ -668,12 +672,12 @@ export const getOrder = query({
 });
 
 export const listKitchenTickets = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     station: v.optional(stationValidator),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
 
     const open = await ctx.db
       .query('restaurantOrders')
@@ -738,6 +742,7 @@ export const listKitchenTickets = query({
 });
 
 export const findOrdersByCheckId = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     checkId: v.string(),
@@ -745,7 +750,7 @@ export const findOrdersByCheckId = query({
     orderType: v.optional(orderTypeValidator),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'restaurant.read', args.propertyId);
+    const auth = ctx.caller;
     const seeAll = canViewTeamRecords(rolesForProperty(auth, args.propertyId));
     const owns = (order: { serverUserId: Id<'users'> }) =>
       seeAll || order.serverUserId === auth.user._id;
@@ -806,12 +811,12 @@ export const findOrdersByCheckId = query({
 });
 
 export const backfillOrderCheckSuffix = mutation({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     cursor: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
     const page = await ctx.db
       .query('restaurantOrders')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -829,6 +834,7 @@ export const backfillOrderCheckSuffix = mutation({
 });
 
 export const createOrder = mutation({
+  access: { permission: 'restaurant.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     orderType: orderTypeValidator,
@@ -837,7 +843,7 @@ export const createOrder = mutation({
     guestLabel: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'restaurant.create', args.propertyId);
+    const auth = ctx.caller;
     const duty = await requireRestaurantSaleShift(ctx, {
       userId: auth.user._id,
       propertyId: args.propertyId,
@@ -906,6 +912,7 @@ export const createOrder = mutation({
 });
 
 export const addLine = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     orderId: v.id('restaurantOrders'),
     menuItemId: v.id('restaurantMenuItems'),
@@ -978,6 +985,7 @@ export const addLine = mutation({
 });
 
 export const adjustLineQuantity = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     orderLineId: v.id('restaurantOrderLines'),
     direction: v.union(v.literal('increase'), v.literal('decrease')),
@@ -1037,6 +1045,7 @@ export const adjustLineQuantity = mutation({
 });
 
 export const voidLine = mutation({
+  access: { permission: 'restaurant.update' },
   args: { orderLineId: v.id('restaurantOrderLines') },
   handler: async (ctx, args) => {
     const line = await ctx.db.get(args.orderLineId);
@@ -1062,6 +1071,7 @@ export const voidLine = mutation({
 });
 
 export const bumpPrepStatus = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     orderLineId: v.id('restaurantOrderLines'),
     prepStatus: v.optional(prepStatusValidator),
@@ -1102,6 +1112,7 @@ export const bumpPrepStatus = mutation({
 });
 
 export const voidOrder = mutation({
+  access: { permission: 'restaurant.update' },
   args: { orderId: v.id('restaurantOrders') },
   handler: async (ctx, args) => {
     const order = await loadOrderOrThrow(ctx, args.orderId);
@@ -1244,6 +1255,7 @@ async function settleWithTenders(
 }
 
 export const settleOrder = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     orderId: v.id('restaurantOrders'),
     tenders: v.array(tenderLineValidator),
@@ -1257,6 +1269,7 @@ export const settleOrder = mutation({
 });
 
 export const payDownTab = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     orderId: v.id('restaurantOrders'),
     tenders: v.array(tenderLineValidator),
@@ -1271,6 +1284,7 @@ export const payDownTab = mutation({
 });
 
 export const markOpenTab = mutation({
+  access: { permission: 'restaurant.update' },
   args: { orderId: v.id('restaurantOrders') },
   handler: async (ctx, args) => {
     const order = await loadOrderOrThrow(ctx, args.orderId);

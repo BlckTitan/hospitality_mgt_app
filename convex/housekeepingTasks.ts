@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx } from './_generated/server';
+import { MutationCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import {
@@ -25,6 +25,7 @@ import { Id } from './_generated/dataModel';
 import { isActiveStatus } from './lib/staffAccess';
 import { postInventoryTransaction } from './lib/inventoryStock';
 import { isHousekeeperRole } from './lib/shiftHelpers';
+import { mutation, query } from './lib/functions';
 
 const taskTypeValidator = v.union(
   v.literal('checkout'),
@@ -129,6 +130,7 @@ async function enrichTask(ctx: Parameters<typeof enrichAssignments>[0], task: {
 }
 
 export const getAllHousekeepingTasks = query({
+  access: { permission: MODULE_PERMS.housekeeping.read, propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     board: v.optional(v.union(
@@ -141,7 +143,6 @@ export const getAllHousekeepingTasks = query({
     )),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, MODULE_PERMS.housekeeping.read, args.propertyId);
     try {
       const auth = await requirePermission(ctx, MODULE_PERMS.housekeeping.read, args.propertyId);
       const linked = await linkedStaffForUser(ctx, auth.user._id);
@@ -179,6 +180,7 @@ export const getAllHousekeepingTasks = query({
 });
 
 export const getHousekeepingTask = query({
+  access: { permission: MODULE_PERMS.housekeeping.read },
   args: { taskId: v.id('housekeepingTasks') },
   handler: async (ctx, args) => {
     const task = await ctx.db.get(args.taskId);
@@ -212,6 +214,7 @@ async function assertHousekeeperChoice(
 }
 
 export const listAssignableStaff = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id('properties'),
     onlyHousekeepers: v.optional(v.boolean()),
@@ -248,6 +251,7 @@ export const listAssignableStaff = query({
 });
 
 export const createHousekeepingTask = mutation({
+  access: { permission: MODULE_PERMS.housekeeping.assign, propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     roomId: v.id('rooms'),
@@ -262,7 +266,7 @@ export const createHousekeepingTask = mutation({
     checklist: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, MODULE_PERMS.housekeeping.assign, args.propertyId);
+    const auth = ctx.caller;
     try {
       const chosenIds = [args.assignedTo, ...(args.helperIds ?? [])].filter(
         (id): id is Id<'staffs'> => Boolean(id),
@@ -297,6 +301,7 @@ export const createHousekeepingTask = mutation({
 
 /** Front desk files work for a room. No lead, helpers, status, or checklist edits. */
 export const requestHousekeepingTask = mutation({
+  access: { permission: 'housekeeping.task.request', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     roomId: v.id('rooms'),
@@ -318,7 +323,7 @@ export const requestHousekeepingTask = mutation({
     }),
   ),
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'housekeeping.task.request', args.propertyId);
+    const auth = ctx.caller;
     const notes = args.notes.trim();
     if (!notes) {
       return { success: false as const, message: 'Say what the room needs' };
@@ -354,6 +359,7 @@ export const requestHousekeepingTask = mutation({
 });
 
 export const listHousekeepingSupplies = query({
+  access: { permission: MODULE_PERMS.housekeeping.read },
   args: { taskId: v.id('housekeepingTasks') },
   handler: async (ctx, args) => {
     const task = await ctx.db.get(args.taskId);
@@ -372,6 +378,7 @@ export const listHousekeepingSupplies = query({
 });
 
 export const updateHousekeepingTask = mutation({
+  access: { permission: MODULE_PERMS.housekeeping.update },
   args: {
     taskId: v.id('housekeepingTasks'),
     roomId: v.optional(v.id('rooms')),
@@ -555,6 +562,7 @@ export const updateHousekeepingTask = mutation({
 });
 
 export const deleteHousekeepingTask = mutation({
+  access: { permission: MODULE_PERMS.housekeeping.assign },
   args: { taskId: v.id('housekeepingTasks') },
   handler: async (ctx, args) => {
     const existingTask = await ctx.db.get(args.taskId);
@@ -599,9 +607,9 @@ export const deleteHousekeepingTask = mutation({
 });
 
 export const migrateAssignedTo = mutation({
+  access: { permission: MODULE_PERMS.housekeeping.assign, propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, MODULE_PERMS.housekeeping.assign, args.propertyId);
     const tasks = await ctx.db
       .query('housekeepingTasks')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))

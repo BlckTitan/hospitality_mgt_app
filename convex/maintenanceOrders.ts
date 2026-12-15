@@ -1,4 +1,4 @@
-﻿import { mutation, query, MutationCtx, QueryCtx } from './_generated/server';
+﻿import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import { Doc, Id } from './_generated/dataModel';
@@ -23,6 +23,7 @@ import {
   createHousekeepingWork,
 } from './lib/taskAssignment';
 import { recordNotification } from './lib/notifications';
+import { mutation, query } from './lib/functions';
 
 const orderTypeValidator = v.union(
   v.literal('preventive'),
@@ -230,9 +231,9 @@ async function replaceParts(
 }
 
 export const listPartsCatalog = query({
+  access: { permission: MODULE_PERMS.maintenance.read, propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, MODULE_PERMS.maintenance.read, args.propertyId);
     const items = await ctx.db
       .query('inventoryItems')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -250,6 +251,7 @@ export const listPartsCatalog = query({
 });
 
 export const getAllMaintenanceOrders = query({
+  access: { permission: MODULE_PERMS.maintenance.read, propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     board: v.optional(v.union(
@@ -260,7 +262,7 @@ export const getAllMaintenanceOrders = query({
     )),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, MODULE_PERMS.maintenance.read, args.propertyId);
+    const auth = ctx.caller;
     const linked = await linkedStaffForUser(ctx, auth.user._id);
     const rows = await ctx.db
       .query('maintenanceOrders')
@@ -314,6 +316,7 @@ export const getAllMaintenanceOrders = query({
 });
 
 export const getMaintenanceReminders = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const auth = await tryRequirePermission(ctx, MODULE_PERMS.maintenance.read, args.propertyId);
@@ -345,6 +348,7 @@ export const getMaintenanceReminders = query({
 });
 
 export const getMaintenanceOrder = query({
+  access: { permission: MODULE_PERMS.maintenance.read },
   args: { maintenanceOrderId: v.id('maintenanceOrders') },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.maintenanceOrderId);
@@ -371,6 +375,7 @@ export const getMaintenanceOrder = query({
 });
 
 export const createMaintenanceOrder = mutation({
+  access: { permission: MODULE_PERMS.maintenance.assign, propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     assetId: v.optional(v.id('assets')),
@@ -391,7 +396,7 @@ export const createMaintenanceOrder = mutation({
     parts: v.optional(v.array(partInputValidator)),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, MODULE_PERMS.maintenance.assign, args.propertyId);
+    const auth = ctx.caller;
     if (args.orderType === 'preventive' && args.assetId) {
       const openPending = await ctx.db
         .query('maintenanceOrders')
@@ -537,6 +542,7 @@ async function scheduleNextOccurrence(
 }
 
 export const updateMaintenanceOrder = mutation({
+  access: { permission: MODULE_PERMS.maintenance.update },
   args: {
     maintenanceOrderId: v.id('maintenanceOrders'),
     assetId: v.optional(v.id('assets')),

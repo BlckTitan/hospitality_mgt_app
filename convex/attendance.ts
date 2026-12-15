@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import {
@@ -31,6 +31,7 @@ import {
 } from "./lib/barStock";
 import { staffWorksFrontOffice } from "./lib/dutyContext";
 import { placementForStaff } from "./lib/rotation";
+import { mutation, query } from "./lib/functions";
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -420,9 +421,10 @@ async function endStaffShift(ctx: MutationCtx, staff: Doc<"staffs">) {
 }
 
 export const getMyDuty = query({
+  access: { authenticated: true },
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = await ctx.db
       .query("staffs")
       .withIndex("by_userId", (q) => q.eq("userId", auth.user._id))
@@ -446,6 +448,7 @@ export const getMyDuty = query({
 });
 
 export const getFloorDuty = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {},
   handler: async (ctx) => {
     const auth = await requireAuthenticated(ctx);
@@ -505,6 +508,7 @@ export const getFloorDuty = query({
 });
 
 export const getStaffTodayDuty = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { staffId: v.id("staffs") },
   handler: async (ctx, args) => {
     const auth = await requireAuthenticated(ctx);
@@ -535,9 +539,10 @@ export const getStaffTodayDuty = query({
 });
 
 export const startShift = mutation({
+  access: { authenticated: true },
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = await ctx.db
       .query("staffs")
       .withIndex("by_userId", (q) => q.eq("userId", auth.user._id))
@@ -559,9 +564,10 @@ export const startShift = mutation({
 });
 
 export const endShift = mutation({
+  access: { authenticated: true },
   args: {},
   handler: async (ctx) => {
-    const auth = await requireAuthenticated(ctx);
+    const auth = ctx.caller;
     const staff = await ctx.db
       .query("staffs")
       .withIndex("by_userId", (q) => q.eq("userId", auth.user._id))
@@ -577,6 +583,7 @@ export const endShift = mutation({
 });
 
 export const startShiftFor = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { staffId: v.id("staffs") },
   handler: async (ctx, args) => {
     const staff = await ctx.db.get(args.staffId);
@@ -599,6 +606,7 @@ export const startShiftFor = mutation({
 });
 
 export const endShiftFor = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { staffId: v.id("staffs") },
   handler: async (ctx, args) => {
     const staff = await ctx.db.get(args.staffId);

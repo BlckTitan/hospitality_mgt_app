@@ -1,14 +1,16 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import { assertCanApproveStaff, restrictToDirectReports } from "./lib/staffAccess";
 import { startOfUtcDay, workingDaysInclusive } from "./lib/payrollHelpers";
 import { recordAudit } from "./lib/audit";
+import { mutation, query } from "./lib/functions";
 
 export const listTimeOff = query({
+  access: { permission: "payroll.leave.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "payroll.leave.read", args.propertyId);
+    const auth = ctx.caller;
     const rows = await restrictToDirectReports(
       ctx,
       auth,
@@ -35,6 +37,7 @@ export const listTimeOff = query({
 });
 
 export const createTimeOff = mutation({
+  access: { permission: "payroll.leave.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     employeeId: v.id("staffs"),
@@ -44,7 +47,6 @@ export const createTimeOff = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "payroll.leave.create", args.propertyId);
     const startDate = startOfUtcDay(args.startDate);
     const endDate = startOfUtcDay(args.endDate);
     if (endDate < startDate) {
@@ -68,6 +70,7 @@ export const createTimeOff = mutation({
 });
 
 export const approveTimeOff = mutation({
+  access: { permission: "payroll.leave.approve" },
   args: { timeOffId: v.id("timeOff") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.timeOffId);
@@ -98,6 +101,7 @@ export const approveTimeOff = mutation({
 });
 
 export const rejectTimeOff = mutation({
+  access: { permission: "payroll.leave.approve" },
   args: { timeOffId: v.id("timeOff") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.timeOffId);

@@ -1,13 +1,15 @@
-import { query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { requirePermission, tryRequirePermission } from "./lib/rbac";
 import { periodDateKeys, percentChange, propertyDateKey, resolveViewDateKey } from "./lib/barStock";
 import { isFloorSellerAtProperty } from "./lib/staffAccess";
+import { query } from "./lib/functions";
 
 const STALE_MS = 24 * 60 * 60 * 1000;
 
 export const getBarHealthMetrics = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id("properties"),
     periodType: v.union(

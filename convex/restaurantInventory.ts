@@ -1,9 +1,10 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { applyRestaurantStockChange, RESTAURANT_STOCK_TYPES } from './lib/restaurantStock';
 import { recalculateRecipesForRestaurantInventoryItem } from './lib/restaurantCost';
 import { recordAudit } from './lib/audit';
+import { mutation, query } from './lib/functions';
 
 const stockTypeValidator = v.union(
   v.literal('receive'),
@@ -13,12 +14,12 @@ const stockTypeValidator = v.union(
 );
 
 export const listInventoryItems = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
     let rows = await ctx.db
       .query('restaurantInventoryItems')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -32,13 +33,13 @@ export const listInventoryItems = query({
 });
 
 export const listTransactions = query({
+  access: { permission: 'restaurant.read', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     restaurantInventoryItemId: v.optional(v.id('restaurantInventoryItems')),
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'restaurant.read', args.propertyId);
     const limit = Math.min(Math.max(args.limit ?? 40, 1), 100);
     const rows = args.restaurantInventoryItemId
       ? await ctx.db
@@ -67,6 +68,7 @@ export const listTransactions = query({
 });
 
 export const createInventoryItem = mutation({
+  access: { permission: 'restaurant.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     sku: v.string(),
@@ -78,7 +80,7 @@ export const createInventoryItem = mutation({
     unitCost: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, 'restaurant.create', args.propertyId);
+    const auth = ctx.caller;
     const sku = args.sku.trim();
     const name = args.name.trim();
     const category = args.category.trim();
@@ -145,6 +147,7 @@ export const createInventoryItem = mutation({
 });
 
 export const updateInventoryItem = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     itemId: v.id('restaurantInventoryItems'),
     name: v.optional(v.string()),
@@ -201,6 +204,7 @@ export const updateInventoryItem = mutation({
 });
 
 export const recordMovement = mutation({
+  access: { permission: 'restaurant.update' },
   args: {
     itemId: v.id('restaurantInventoryItems'),
     transactionType: stockTypeValidator,

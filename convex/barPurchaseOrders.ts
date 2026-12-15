@@ -1,4 +1,4 @@
-import { mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import {
@@ -22,6 +22,7 @@ import {
   resolveBeverageUnitCost,
 } from "./lib/barStock";
 import { recordNotification } from "./lib/notifications";
+import { mutation, query } from "./lib/functions";
 
 type DbCtx = QueryCtx | MutationCtx;
 
@@ -348,6 +349,7 @@ async function requireCreateOrUpdate(ctx: MutationCtx, propertyId: Id<"propertie
 }
 
 export const listBarPurchaseOrders = query({
+  access: { permission: "inventory.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   returns: v.object({
     success: v.boolean(),
@@ -355,7 +357,6 @@ export const listBarPurchaseOrders = query({
     message: v.optional(v.string()),
   }),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.read", args.propertyId);
     const orders = await ctx.db
       .query("barPurchaseOrders")
       .withIndex("by_propertyId_and_orderDate", (q) => q.eq("propertyId", args.propertyId))
@@ -387,6 +388,7 @@ export const listBarPurchaseOrders = query({
 });
 
 export const getBarPurchaseOrder = query({
+  access: { permission: "inventory.read" },
   args: { purchaseOrderId: v.id("barPurchaseOrders") },
   returns: v.object({
     success: v.boolean(),
@@ -442,13 +444,13 @@ export const getBarPurchaseOrder = query({
 });
 
 export const suggestSupplyLines = query({
+  access: { permission: "inventory.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   returns: v.object({
     success: v.boolean(),
     data: v.array(suggestionValidator),
   }),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.read", args.propertyId);
     const alerts = await waitingAlerts(ctx, args.propertyId);
     const data = [];
     for (const alert of alerts) {
@@ -473,13 +475,13 @@ export const suggestSupplyLines = query({
 });
 
 export const listOrderableBeverages = query({
+  access: { permission: "inventory.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   returns: v.object({
     success: v.boolean(),
     data: v.array(orderableValidator),
   }),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.read", args.propertyId);
     const beverages = await ctx.db
       .query("beverages")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -503,6 +505,7 @@ export const listOrderableBeverages = query({
 });
 
 export const createBarPurchaseOrder = mutation({
+  access: { permission: "inventory.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     supplierId: v.id("suppliers"),
@@ -512,7 +515,7 @@ export const createBarPurchaseOrder = mutation({
   },
   returns: mutationResult,
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "inventory.create", args.propertyId);
+    const auth = ctx.caller;
     const canAdjust = hasGranularPermission(
       scopeAuthContextToProperty(auth, args.propertyId),
       "inventory.update",
@@ -572,6 +575,7 @@ export const createBarPurchaseOrder = mutation({
 });
 
 export const updateBarPurchaseOrder = mutation({
+  access: { permission: "inventory.update" },
   args: {
     purchaseOrderId: v.id("barPurchaseOrders"),
     supplierId: v.id("suppliers"),
@@ -631,6 +635,7 @@ export const updateBarPurchaseOrder = mutation({
 });
 
 export const setBarPurchaseOrderStatus = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     purchaseOrderId: v.id("barPurchaseOrders"),
     status: v.union(v.literal("sent"), v.literal("cancelled")),
@@ -659,6 +664,7 @@ export const setBarPurchaseOrderStatus = mutation({
 });
 
 export const receiveBarPurchaseOrder = mutation({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { purchaseOrderId: v.id("barPurchaseOrders") },
   returns: mutationResult,
   handler: async (ctx, args) => {

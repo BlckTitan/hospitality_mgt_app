@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+
 import { v } from "convex/values";
 import { hasGranularPermission, requirePermission, scopeAuthContextToProperty } from "./lib/rbac";
 import { assertCanApproveStaff, restrictToDirectReports } from "./lib/staffAccess";
@@ -12,6 +12,7 @@ import {
   utcDayFromIsoDate,
 } from "./lib/payrollHelpers";
 import { recordAudit } from "./lib/audit";
+import { mutation, query } from "./lib/functions";
 
 async function rejectIfLocked(sheet: { lockedAt?: number }) {
   if (sheet.lockedAt) {
@@ -21,9 +22,10 @@ async function rejectIfLocked(sheet: { lockedAt?: number }) {
 }
 
 export const listHours = query({
+  access: { permission: "payroll.timesheet.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "payroll.timesheet.read", args.propertyId);
+    const auth = ctx.caller;
     const rows = await restrictToDirectReports(
       ctx,
       auth,
@@ -50,6 +52,7 @@ export const listHours = query({
 });
 
 export const getHours = query({
+  access: { permission: "payroll.timesheet.read" },
   args: { hoursId: v.id("hours") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.hoursId);
@@ -61,6 +64,7 @@ export const getHours = query({
 });
 
 export const createHours = mutation({
+  access: { permission: "payroll.timesheet.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     employeeId: v.id("staffs"),
@@ -73,7 +77,7 @@ export const createHours = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "payroll.timesheet.create", args.propertyId);
+    const auth = ctx.caller;
     const canRecordOthers = hasGranularPermission(
       scopeAuthContextToProperty(auth, args.propertyId),
       "payroll.timesheet.read",
@@ -128,6 +132,7 @@ export const createHours = mutation({
 });
 
 export const updateHours = mutation({
+  access: { permission: "payroll.timesheet.update" },
   args: {
     hoursId: v.id("hours"),
     clockInTime: v.optional(v.number()),
@@ -164,6 +169,7 @@ export const updateHours = mutation({
 });
 
 export const approveHours = mutation({
+  access: { permission: "payroll.timesheet.approve" },
   args: { hoursId: v.id("hours") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.hoursId);
@@ -200,6 +206,7 @@ export const approveHours = mutation({
 });
 
 export const rejectHours = mutation({
+  access: { permission: "payroll.timesheet.approve" },
   args: { hoursId: v.id("hours") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.hoursId);

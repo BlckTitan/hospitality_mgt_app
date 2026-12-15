@@ -1,4 +1,4 @@
-import { mutation, query } from './_generated/server';
+
 import { v } from 'convex/values';
 import { isStaffAssignedToBar } from './lib/barAssignment';
 import { requireAuthenticated, requirePermission, tryRequirePermission } from './lib/rbac';
@@ -21,6 +21,7 @@ import {
   propertyDateKey,
   refreshSalesSummariesForLogs,
 } from './lib/barStock';
+import { mutation, query } from './lib/functions';
 
 const departmentValidator = v.union(
   v.literal('front-office'),
@@ -112,6 +113,7 @@ async function requireShiftRead(
 }
 
 export const getAllShifts = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const auth = await requireAuthenticated(ctx);
@@ -173,6 +175,7 @@ export const getAllShifts = query({
 });
 
 export const getShift = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { shiftId: v.id('shifts') },
   handler: async (ctx, args) => {
     const shift = await ctx.db.get(args.shiftId);
@@ -207,9 +210,9 @@ export const getShift = query({
 });
 
 export const listStaffForShifts = query({
+  access: { permission: 'staff.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'staff.read', args.propertyId);
     const staffs = await ctx.db
       .query('staffs')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -231,6 +234,7 @@ export const listStaffForShifts = query({
 });
 
 export const createShift = mutation({
+  access: { permission: 'staff.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     employeeId: v.id('staffs'),
@@ -241,7 +245,6 @@ export const createShift = mutation({
     endTime: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'staff.create', args.propertyId);
     try {
       const staff = await ctx.db.get(args.employeeId);
       if (!staff) {
@@ -315,6 +318,7 @@ export const createShift = mutation({
 });
 
 export const updateShift = mutation({
+  access: { permission: 'staff.update' },
   args: {
     shiftId: v.id('shifts'),
     employeeId: v.optional(v.id('staffs')),
@@ -418,6 +422,7 @@ export const updateShift = mutation({
 });
 
 export const deleteShift = mutation({
+  access: { permission: 'staff.delete' },
   args: { shiftId: v.id('shifts') },
   handler: async (ctx, args) => {
     const shift = await ctx.db.get(args.shiftId);
@@ -454,6 +459,7 @@ export const deleteShift = mutation({
 });
 
 export const finalizeShift = mutation({
+  access: { permission: 'staff.update' },
   args: { shiftId: v.id('shifts') },
   handler: async (ctx, args) => {
     const shift = await ctx.db.get(args.shiftId);
@@ -540,9 +546,9 @@ export const finalizeShift = mutation({
 });
 
 export const getActiveUsers = query({
+  access: { permission: 'staff.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'staff.read', args.propertyId);
     try {
       const users = await ctx.db
         .query('users')
@@ -557,6 +563,7 @@ export const getActiveUsers = query({
 });
 
 export const getActiveBars = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     await requireShiftRead(ctx, args.propertyId);
@@ -575,6 +582,7 @@ export const getActiveBars = query({
 });
 
 export const shiftDepartments = query({
+  access: { public: true, reason: "Handler does not call a permission helper." },
   args: {},
   handler: async () => SHIFT_DEPARTMENTS,
 });

@@ -1,4 +1,4 @@
-import { internalMutation, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { internalMutation, MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import { Doc, Id } from "./_generated/dataModel";
@@ -15,6 +15,7 @@ import {
 import { postCashOutflow } from "./lib/postCashOutflow";
 import { notifyPaymentOverdue } from "./lib/notifications";
 import { fieldChanges, recordAudit } from "./lib/audit";
+import { mutation, query } from "./lib/functions";
 
 const billTypeValidator = v.union(
   v.literal("electricity"),
@@ -100,12 +101,12 @@ async function listBillDocs(ctx: QueryCtx | MutationCtx, periodId: Id<"billPerio
 }
 
 export const listAccounts = query({
+  access: { permission: "billing.account.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     activeOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "billing.account.read", args.propertyId);
     const rows = await ctx.db
       .query("billAccounts")
       .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
@@ -117,6 +118,7 @@ export const listAccounts = query({
 });
 
 export const getAccount = query({
+  access: { permission: "billing.account.read" },
   args: { accountId: v.id("billAccounts") },
   handler: async (ctx, args) => {
     const account = await ctx.db.get(args.accountId);
@@ -129,6 +131,7 @@ export const getAccount = query({
 });
 
 export const createAccount = mutation({
+  access: { permission: "billing.account.create", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     name: v.string(),
@@ -145,7 +148,7 @@ export const createAccount = mutation({
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePermission(ctx, "billing.account.create", args.propertyId);
+    const auth = ctx.caller;
     const cycle = normalizeCycleDate(args.cycleDate);
     if (cycle.ok === false) return { success: false, message: cycle.message };
     const name = args.name.trim();
@@ -202,6 +205,7 @@ export const createAccount = mutation({
 });
 
 export const updateAccount = mutation({
+  access: { permission: "billing.account.update" },
   args: {
     accountId: v.id("billAccounts"),
     name: v.string(),
@@ -307,12 +311,12 @@ export const updateAccount = mutation({
 });
 
 export const listPeriods = query({
+  access: { permission: "billing.period.read", propertyArg: "propertyId" },
   args: {
     propertyId: v.id("properties"),
     status: v.optional(periodStatusValidator),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "billing.period.read", args.propertyId);
     const rows = args.status
       ? await ctx.db
           .query("billPeriods")
@@ -350,6 +354,7 @@ export const listPeriods = query({
 });
 
 export const getPeriod = query({
+  access: { permission: "billing.period.read" },
   args: { periodId: v.id("billPeriods") },
   handler: async (ctx, args) => {
     const period = await ctx.db.get(args.periodId);
@@ -400,6 +405,7 @@ const ANNUAL_FACTOR: Record<Frequency, number> = {
 };
 
 export const getBillingCharts = query({
+  access: { permission: "billing.period.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   returns: v.object({
     success: v.literal(true),
@@ -409,7 +415,6 @@ export const getBillingCharts = query({
     }),
   }),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "billing.period.read", args.propertyId);
     const accounts = await ctx.db
       .query("billAccounts")
       .withIndex("by_propertyId_isActive", (q) =>
@@ -477,9 +482,9 @@ export const getBillingCharts = query({
 });
 
 export const listDashboard = query({
+  access: { permission: "billing.period.read", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "billing.period.read", args.propertyId);
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
     const now = Date.now();
@@ -574,6 +579,7 @@ async function openCurrentPeriod(
 }
 
 export const ensureCurrentPeriod = mutation({
+  access: { permission: "billing.period.update" },
   args: { accountId: v.id("billAccounts") },
   handler: async (ctx, args) => {
     const account = await ctx.db.get(args.accountId);
@@ -596,6 +602,7 @@ export const ensureCurrentPeriod = mutation({
 });
 
 export const capturePeriod = mutation({
+  access: { permission: "billing.period.update" },
   args: {
     periodId: v.id("billPeriods"),
     amount: v.number(),
@@ -653,14 +660,15 @@ export const capturePeriod = mutation({
 });
 
 export const generateUploadUrl = mutation({
+  access: { permission: "billing.period.update", propertyArg: "propertyId" },
   args: { propertyId: v.id("properties") },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "billing.period.update", args.propertyId);
     return await ctx.storage.generateUploadUrl();
   },
 });
 
 export const attachDocument = mutation({
+  access: { permission: "billing.period.update" },
   args: {
     periodId: v.id("billPeriods"),
     kind: v.union(v.literal("bill"), v.literal("receipt")),
@@ -690,6 +698,7 @@ export const attachDocument = mutation({
 });
 
 export const markPeriodPaid = mutation({
+  access: { permission: "billing.pay" },
   args: {
     periodId: v.id("billPeriods"),
     paymentMethod: paymentMethodValidator,

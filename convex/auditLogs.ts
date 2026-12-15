@@ -1,4 +1,4 @@
-import { query } from "./_generated/server";
+
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import {
@@ -7,6 +7,7 @@ import {
   requirePermission,
   scopeAuthContextToProperty,
 } from "./lib/rbac";
+import { query } from "./lib/functions";
 
 const auditCategory = v.union(
   v.literal("user_admin"),
@@ -38,6 +39,7 @@ const auditLogValidator = v.object({
 });
 
 export const list = query({
+  access: { authenticated: true },
   args: {
     scope: auditScope,
     propertyId: v.optional(v.id("properties")),

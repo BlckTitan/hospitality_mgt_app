@@ -1,4 +1,4 @@
-import { query, type QueryCtx } from './_generated/server';
+import { type QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { tryRequirePermission } from './lib/rbac';
@@ -6,6 +6,7 @@ import { localDayBounds, propertyTimeZone } from './lib/billingPeriods';
 import { eachLodgingPosting, roomSellsOnDate } from './lib/lodgingRevenue';
 import { addDateKey, DAY_MS, isShortStay, utcDateKey } from './lib/stays';
 import { staffDisplayName } from './lib/shiftHelpers';
+import { query } from './lib/functions';
 
 const ROW_CAP = 4000;
 const SHIFT_LINK_CAP = 300;
@@ -243,6 +244,7 @@ function dateKeyInRange(ms: number | undefined, timeZone: string, startKey: stri
 }
 
 export const getLodgingSummary = query({
+  access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
     propertyId: v.id('properties'),
     date: v.optional(v.string()),

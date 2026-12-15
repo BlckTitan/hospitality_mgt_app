@@ -1,12 +1,13 @@
-import { mutation, query, internalMutation } from './_generated/server';
+import { internalMutation } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { maybeCreatePreventiveOrder } from './lib/taskAssignment';
+import { mutation, query } from './lib/functions';
 
 export const getAllAssets = query({
+  access: { permission: 'maintenance.read', propertyArg: "propertyId" },
   args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'maintenance.read', args.propertyId);
     const data = await ctx.db
       .query('assets')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
@@ -16,6 +17,7 @@ export const getAllAssets = query({
 });
 
 export const createAsset = mutation({
+  access: { permission: 'maintenance.update', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     roomId: v.optional(v.id('rooms')),
@@ -28,7 +30,6 @@ export const createAsset = mutation({
     nextMaintenanceDate: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'maintenance.update', args.propertyId);
     const now = Date.now();
     const id = await ctx.db.insert('assets', {
       propertyId: args.propertyId,
