@@ -8,12 +8,14 @@ import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
 import Spinner from '../../../../../shared/spinner';
 import { FormComponent } from '../components/editRoleForm';
+import { RolePropertySelect, useRoleProperty } from '../components/roleProperty';
 import { roleDescriptionParts, roleSummaryText } from '../../../../../convex/lib/roleText';
 
 export default function Page() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const searchParams = useSearchParams();
   const id = searchParams.get("role_id") ?? null;
+  const { properties, propertyId, setPropertyId } = useRoleProperty(searchParams.get('propertyId'));
   const response = useQuery(
     api.roles.getRole,
     !isLoading && isAuthenticated && id ? { role_id: id as Id<'roles'> } : 'skip',
@@ -39,6 +41,14 @@ export default function Page() {
         <BackLink />
       </header>
 
+      <div className="mb-4">
+        <RolePropertySelect
+          properties={properties}
+          propertyId={propertyId}
+          onChange={setPropertyId}
+        />
+      </div>
+
       <FormComponent
         id={role._id}
         name={role.name}
@@ -49,6 +59,7 @@ export default function Page() {
         qualifications={description.qualifications ?? ''}
         permissions={role.permissions}
         isSystemRole={role.isSystemRole}
+        propertyId={propertyId || undefined}
       />
     </div>
   );

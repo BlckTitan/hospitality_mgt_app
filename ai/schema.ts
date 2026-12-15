@@ -1585,13 +1585,28 @@ export default defineSchema({
     .index("by_propertyId_status", ["propertyId", "status"])
     .index("by_propertyId_integrationType", ["propertyId", "integrationType"]),
 
+  // Live: convex/schema.ts. Role create, update, and delete write entityType "roles"
+  // from convex/lib/auditLog.ts. View: /admin/user/role/audit (roles.read).
+  // changes for a role row: { roleName, previousPermissions, nextPermissions }.
+  // previousPermissions is null on create; nextPermissions is null on delete.
   auditLogs: defineTable({
-    propertyId: v.id("properties"),
-    userId: v.optional(v.id("users")),
-    action: v.string(),
+    scope: v.union(v.literal("property"), v.literal("organization")),
+    propertyId: v.optional(v.id("properties")),
+    category: v.union(
+      v.literal("user_admin"),
+      v.literal("finance"),
+      v.literal("inventory"),
+      v.literal("reservation"),
+      v.literal("payroll"),
+      v.literal("settings"),
+    ),
+    action: v.string(), // role rows: created | updated | deleted
+    summary: v.string(),
     entityType: v.string(),
     entityId: v.string(),
-    changes: v.optional(v.any()), // JSON object
+    userId: v.optional(v.id("users")), // administrator who performed the action
+    actorName: v.string(),
+    changes: v.optional(v.any()),
     ipAddress: v.optional(v.string()),
     userAgent: v.optional(v.string()),
     timestamp: v.number(),
@@ -1599,7 +1614,11 @@ export default defineSchema({
     .index("by_propertyId", ["propertyId"])
     .index("by_userId", ["userId"])
     .index("by_propertyId_timestamp", ["propertyId", "timestamp"])
-    .index("by_entityType_entityId", ["entityType", "entityId"]),
+    .index("by_entityType_entityId", ["entityType", "entityId"])
+    .index("by_propertyId_and_entityType_and_timestamp", ["propertyId", "entityType", "timestamp"])
+    .index("by_propertyId_and_category_and_timestamp", ["propertyId", "category", "timestamp"])
+    .index("by_scope_and_timestamp", ["scope", "timestamp"])
+    .index("by_scope_and_category_and_timestamp", ["scope", "category", "timestamp"]),
 
   // One row per property event. Management logins share the feed.
   // Live: convex/schema.ts, written by convex/lib/notifications.ts recordNotification.

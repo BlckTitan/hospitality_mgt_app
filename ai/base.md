@@ -1446,15 +1446,25 @@ interface Integration {
 ```
 
 ### AuditLog
+Append-only. Role create, update, and delete write one row (`entityType: 'roles'`, `category: 'user_admin'`, `scope: 'property'`). `changes` on those rows is `{ roleName, previousPermissions, nextPermissions }` where each permission map is the granted keys (`true` only). `previousPermissions` is null when the role is created. `nextPermissions` is null when it is deleted. `userId` / `actorName` is the administrator. `propertyId` is the property selected when the change was saved. System-role sync writes a row only when the permission map actually changes. Screen: `/admin/user/role/audit`.
+
 ```typescript
 interface AuditLog {
   auditLogId: string;
-  propertyId: string;
-  userId: string;
-  action: string;
+  scope: 'property' | 'organization';
+  propertyId?: string;
+  category: 'user_admin' | 'finance' | 'inventory' | 'reservation' | 'payroll' | 'settings';
+  action: string; // role rows: 'created' | 'updated' | 'deleted'
+  summary: string;
   entityType: string;
   entityId: string;
-  changes?: Record<string, any>;
+  userId?: string;
+  actorName: string;
+  changes?: {
+    roleName?: string;
+    previousPermissions?: Record<string, boolean> | null;
+    nextPermissions?: Record<string, boolean> | null;
+  };
   ipAddress?: string;
   userAgent?: string;
   timestamp: Date;

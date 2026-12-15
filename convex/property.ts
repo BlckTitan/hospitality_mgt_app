@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import { requirePermission, requirePermissionOrFirstProperty, getAuthContext, hasGranularPermission } from './lib/rbac';
 import { assignAdministratorRoleForProperty } from './lib/systemRoles';
 import { seedPayrollForProperty } from './lib/payrollHelpers';
+import { fieldChanges, recordAudit } from './lib/audit';
 
 function clampReminderDays(days: number | undefined): number {
   if (days === undefined || Number.isNaN(days)) return 1;
@@ -170,6 +171,24 @@ export const createProperty = mutation({
         await seedPayrollForProperty(ctx, property_id, args.country);
       }
 
+      await recordAudit(ctx, {
+        propertyId: property_id,
+        category: 'settings',
+        action: 'settings.property_created',
+        summary: `Created property ${args.name}`,
+        entityType: 'properties',
+        entityId: property_id,
+        actorUserId: authContext.user._id,
+        changes: {
+          after: {
+            name: args.name,
+            currency: args.currency || 'USD',
+            timezone: args.timezone || 'UTC',
+            country: args.country?.trim().toUpperCase() || null,
+          },
+        },
+      });
+
       return { success: true, message: 'Property created successfully', id: property_id };
     } catch (error) {
       console.log(`Failed to create property: ${error}`);
@@ -272,6 +291,39 @@ export const updateProperty = mutation({
         await seedPayrollForProperty(ctx, args.property_id, nextCountry);
       }
 
+      await recordAudit(ctx, {
+        propertyId: args.property_id,
+        category: 'settings',
+        action: 'settings.property_updated',
+        summary: `Updated property ${args.name}`,
+        entityType: 'properties',
+        entityId: args.property_id,
+        changes: fieldChanges(
+          {
+            name: existingProperty.name,
+            address: existingProperty.address ?? null,
+            phone: existingProperty.phone ?? null,
+            email: existingProperty.email ?? null,
+            timezone: existingProperty.timezone ?? null,
+            currency: existingProperty.currency ?? null,
+            country: existingProperty.country ?? null,
+            retainerReminderDays: existingProperty.retainerReminderDays ?? null,
+            isActive: existingProperty.isActive,
+          },
+          {
+            name: args.name,
+            address: args.address ?? null,
+            phone: args.phone ?? null,
+            email: args.email ?? null,
+            timezone: args.timezone ?? null,
+            currency: args.currency ?? null,
+            country: nextCountry ?? existingProperty.country ?? null,
+            retainerReminderDays: clampReminderDays(args.retainerReminderDays),
+            isActive: args.isActive,
+          },
+        ),
+      });
+
       return { success: true, message: 'Property updated successfully' };
     } catch (error) {
       console.log(`Failed to update property: ${error}`);
@@ -292,6 +344,14 @@ export const deleteProperty = mutation({
     await requirePermission(ctx, 'properties.delete', args.property_id);
 
     try {
+      await recordAudit(ctx, {
+        category: 'settings',
+        action: 'settings.property_deleted',
+        summary: `Deleted property ${property.name}`,
+        entityType: 'properties',
+        entityId: args.property_id,
+        changes: { before: { name: property.name } },
+      });
       await ctx.db.delete(args.property_id);
       return { success: true, message: 'Property deleted successfully' };
     } catch (error) {

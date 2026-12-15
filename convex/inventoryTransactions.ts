@@ -2,6 +2,7 @@ import { mutation, query } from './_generated/server';
 import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { postInventoryTransaction, reapplyTransactionEffect, reverseTransactionEffect } from './lib/inventoryStock';
+import { recordAudit } from './lib/audit';
 
 export const getAllInventoryTransactions = query({
   args: { 
@@ -153,6 +154,23 @@ export const createInventoryTransaction = mutation({
       const shortage = posted.shortageQty && posted.shortageQty > 0
         ? ` Shortage of ${posted.shortageQty} was recorded.`
         : '';
+      if (posted.id) {
+        await recordAudit(ctx, {
+          propertyId: inventoryItem.propertyId,
+          category: 'inventory',
+          action: 'inventory.movement',
+          summary: `Recorded ${args.transactionType} of ${args.quantity} for ${inventoryItem.name}`,
+          entityType: 'inventoryTransactions',
+          entityId: posted.id,
+          changes: {
+            after: {
+              transactionType: args.transactionType,
+              quantity: args.quantity,
+              reason: args.reason ?? null,
+            },
+          },
+        });
+      }
       return { success: true, message: `Inventory transaction created successfully.${shortage}`, id: posted.id };
     } catch (error) {
       console.log(`Failed to create inventory transaction: ${error}`);
@@ -222,6 +240,21 @@ export const updateInventoryTransaction = mutation({
       if (!updated) return { success: false, message: 'Inventory transaction does not exist' };
       const applied = await reapplyTransactionEffect(ctx, updated);
       if (applied.success === false) throw new Error(applied.message);
+      await recordAudit(ctx, {
+        propertyId: inventoryItem.propertyId,
+        category: 'inventory',
+        action: 'inventory.movement_updated',
+        summary: `Updated ${args.transactionType} of ${args.quantity} for ${inventoryItem.name}`,
+        entityType: 'inventoryTransactions',
+        entityId: args.transactionId,
+        changes: {
+          before: {
+            transactionType: existingTransaction.transactionType,
+            quantity: existingTransaction.quantity,
+          },
+          after: { transactionType: args.transactionType, quantity: args.quantity, reason: args.reason ?? null },
+        },
+      });
       return { success: true, message: 'Inventory transaction updated successfully' };
     } catch (error) {
       console.log(`Failed to update inventory transaction: ${error}`);
@@ -250,6 +283,20 @@ export const deleteInventoryTransaction = mutation({
     try {
       const reversed = await reverseTransactionEffect(ctx, existingTransaction);
       if (reversed.success === false) return { success: false, message: reversed.message };
+      await recordAudit(ctx, {
+        propertyId: inventoryItem.propertyId,
+        category: 'inventory',
+        action: 'inventory.movement_deleted',
+        summary: `Removed ${existingTransaction.transactionType} of ${existingTransaction.quantity} for ${inventoryItem.name}`,
+        entityType: 'inventoryTransactions',
+        entityId: args.transactionId,
+        changes: {
+          before: {
+            transactionType: existingTransaction.transactionType,
+            quantity: existingTransaction.quantity,
+          },
+        },
+      });
       await ctx.db.delete(args.transactionId);
       return { success: true, message: 'Inventory transaction deleted successfully' };
     } catch (error) {

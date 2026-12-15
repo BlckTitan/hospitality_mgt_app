@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import { resolveJurisdictionPack } from "./lib/payrollPacks";
 import { seedPayrollForProperty, startOfUtcDay } from "./lib/payrollHelpers";
+import { recordAudit } from "./lib/audit";
 
 const SETTINGS_CODE = /^\d{6}$/;
 
@@ -99,6 +100,14 @@ export const seedSettings = mutation({
 
     const pack = resolveJurisdictionPack(country);
     await seedPayrollForProperty(ctx, args.propertyId, country);
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "settings",
+      action: "settings.payroll_seeded",
+      summary: `Seeded payroll settings for ${country}`,
+      entityType: "payrollSettings",
+      entityId: args.propertyId,
+    });
     return { success: true, message: `Seeded ${pack.id} pack` };
   },
 });
@@ -131,6 +140,26 @@ export const updateSettings = mutation({
         args.punctualityGraceMinutes ?? settings.punctualityGraceMinutes ?? 5,
       defaultPayCycleId: args.defaultPayCycleId ?? settings.defaultPayCycleId,
       updatedAt: Date.now(),
+    });
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "settings",
+      action: "settings.payroll_updated",
+      summary: "Updated payroll settings",
+      entityType: "payrollSettings",
+      entityId: settings._id,
+      changes: {
+        before: {
+          regularHoursLimitDaily: settings.regularHoursLimitDaily,
+          overtimeMultiplier: settings.overtimeMultiplier,
+          punctualityGraceMinutes: settings.punctualityGraceMinutes ?? null,
+        },
+        after: {
+          regularHoursLimitDaily: args.regularHoursLimitDaily ?? settings.regularHoursLimitDaily,
+          overtimeMultiplier: args.overtimeMultiplier ?? settings.overtimeMultiplier,
+          punctualityGraceMinutes: args.punctualityGraceMinutes ?? settings.punctualityGraceMinutes ?? 5,
+        },
+      },
     });
     return { success: true, message: "Payroll settings updated" };
   },
@@ -173,6 +202,15 @@ export const savePayCycle = mutation({
       if (settings && settings.defaultPayCycleId !== current._id) {
         await ctx.db.patch(settings._id, { defaultPayCycleId: current._id, updatedAt: now });
       }
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: "settings",
+        action: "settings.pay_cycle_updated",
+        summary: `Set the pay cycle to ${name}`,
+        entityType: "payCycles",
+        entityId: current._id,
+        changes: { before: { frequency: current.frequency }, after: { frequency: args.frequency } },
+      });
       return { success: true, message: "Pay cycle updated", id: current._id };
     }
 
@@ -194,6 +232,15 @@ export const savePayCycle = mutation({
     if (settings) {
       await ctx.db.patch(settings._id, { defaultPayCycleId: id, updatedAt: now });
     }
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "settings",
+      action: "settings.pay_cycle_saved",
+      summary: `Set the pay cycle to ${name}`,
+      entityType: "payCycles",
+      entityId: id,
+      changes: { after: { frequency: args.frequency } },
+    });
     return { success: true, message: "Pay cycle saved", id };
   },
 });
@@ -234,6 +281,15 @@ export const createTimeOffType = mutation({
       isActive: true,
       createdAt: now,
       updatedAt: now,
+    });
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "settings",
+      action: "settings.time_off_type_created",
+      summary: `Added time-off type ${name}`,
+      entityType: "timeOffTypes",
+      entityId: id,
+      changes: { after: { name, code: parsed.code, paid: args.paid } },
     });
     return { success: true, message: "Time-off type created", id };
   },
@@ -280,6 +336,15 @@ export const createPayItemType = mutation({
       isActive: true,
       createdAt: now,
       updatedAt: now,
+    });
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "settings",
+      action: "settings.pay_item_created",
+      summary: `Added pay item ${name}`,
+      entityType: "payItemTypes",
+      entityId: id,
+      changes: { after: { name, kind: args.kind, calculation: args.calculation } },
     });
     return { success: true, message: "Pay item type created", id };
   },
@@ -330,6 +395,15 @@ export const createHoliday = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "settings",
+      action: "settings.holiday_added",
+      summary: `Added holiday ${name}`,
+      entityType: "holidays",
+      entityId: id,
+      changes: { after: { name, date, isPaid: args.isPaid } },
+    });
     return { success: true, message: "Holiday added", id };
   },
 });
@@ -365,6 +439,15 @@ export const createExtraPayRule = mutation({
         isActive: true,
         updatedAt: now,
       });
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: "settings",
+        action: "settings.extra_pay_updated",
+        summary: `Updated ${args.kind.replace(/_/g, " ")} pay rule`,
+        entityType: "extraPayRules",
+        entityId: existing._id,
+        changes: { before: { multiplier: existing.multiplier }, after: { multiplier: args.multiplier } },
+      });
       return { success: true, message: "Extra pay rule updated", id: existing._id };
     }
     const id = await ctx.db.insert("extraPayRules", {
@@ -376,6 +459,15 @@ export const createExtraPayRule = mutation({
       isActive: true,
       createdAt: now,
       updatedAt: now,
+    });
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "settings",
+      action: "settings.extra_pay_created",
+      summary: `Added ${args.kind.replace(/_/g, " ")} pay rule`,
+      entityType: "extraPayRules",
+      entityId: id,
+      changes: { after: { kind: args.kind, multiplier: args.multiplier } },
     });
     return { success: true, message: "Extra pay rule created", id };
   },

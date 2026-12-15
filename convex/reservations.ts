@@ -26,6 +26,7 @@ import {
 } from './lib/stays';
 import { agreedNightly, overnightTotal, shortenOvernightToDeparture } from './lib/lodgingRevenue';
 import { checkInRoomSettlement, collectionRefusal, depositAboveStay, incidentalTotal, loadStaySettlement, MONEY_EPSILON, reconcileStay, roundMoney } from './lib/staySettlement';
+import { recordAudit } from './lib/audit';
 
 function generateConfirmationNumber(timestamp: number): string {
   const date = new Date(timestamp);
@@ -513,6 +514,25 @@ export const createReservation = mutation({
 
       await syncRoomOccupancy(ctx, args.roomId);
 
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: 'reservation',
+        action: 'reservation.created',
+        summary: `Created reservation ${confirmationNumber}`,
+        entityType: 'reservations',
+        entityId: reservationId,
+        actorUserId: duty.operator.userId,
+        changes: {
+          after: {
+            confirmationNumber,
+            status: args.status,
+            totalAmount,
+            depositAmount: args.depositAmount ?? null,
+            roomId: args.roomId,
+          },
+        },
+      });
+
       return { success: true, message: 'Reservation created successfully', id: reservationId, confirmationNumber, guestId };
     } catch (error) {
       console.log(`Failed to create reservation: ${error}`);
@@ -594,6 +614,23 @@ async function recordReservationPayment(
     createdAt: now,
     includedInDeposit: false,
     ...(args.shiftId ? { shiftId: args.shiftId } : {}),
+  });
+
+  await recordAudit(ctx, {
+    propertyId: args.propertyId,
+    category: 'finance',
+    action: 'finance.payment',
+    summary: `Recorded reservation payment of ${args.amount} by ${args.paymentMethod}`,
+    entityType: 'payments',
+    entityId: paymentId,
+    actorUserId: args.createdBy,
+    changes: {
+      after: {
+        amount: args.amount,
+        paymentMethod: args.paymentMethod,
+        reservationId: args.reservationId,
+      },
+    },
   });
 
   if (args.paymentMethod === 'cash') {
@@ -765,6 +802,36 @@ export const updateReservation = mutation({
         await syncRoomOccupancy(ctx, existingReservation.roomId);
       }
 
+      await recordAudit(ctx, {
+        propertyId: existingReservation.propertyId,
+        category: 'reservation',
+        action: 'reservation.updated',
+        summary: `Updated reservation ${existingReservation.confirmationNumber}`,
+        entityType: 'reservations',
+        entityId: args.reservationId,
+        actorUserId: duty.operator.userId,
+        changes: {
+          before: {
+            roomId: existingReservation.roomId,
+            checkInDate: existingReservation.checkInDate,
+            checkOutDate: existingReservation.checkOutDate,
+            numberOfGuests: existingReservation.numberOfGuests,
+            rate: existingReservation.rate,
+            totalAmount: existingReservation.totalAmount,
+            depositAmount: existingReservation.depositAmount ?? null,
+          },
+          after: {
+            roomId: args.roomId,
+            checkInDate: args.checkInDate,
+            checkOutDate,
+            numberOfGuests: args.numberOfGuests,
+            rate,
+            totalAmount,
+            depositAmount: args.depositAmount ?? null,
+          },
+        },
+      });
+
       return { success: true, message: 'Reservation updated successfully' };
     } catch (error) {
       console.log(`Failed to update reservation: ${error}`);
@@ -797,6 +864,16 @@ export const confirmReservation = mutation({
     });
     if (conflict) return { success: false, message: conflict };
     await ctx.db.patch(args.reservationId, { status: 'confirmed', updatedAt: Date.now() });
+    await recordAudit(ctx, {
+      propertyId: reservation.propertyId,
+      category: 'reservation',
+      action: 'reservation.confirmed',
+      summary: `Confirmed reservation ${reservation.confirmationNumber}`,
+      entityType: 'reservations',
+      entityId: reservation._id,
+      actorUserId: duty.operator.userId,
+      changes: { before: { status: 'pending' }, after: { status: 'confirmed' } },
+    });
     return { success: true, message: 'Reservation confirmed' };
   },
 });
@@ -892,6 +969,16 @@ export const checkInReservation = mutation({
     if (updated) {
       await maybeCreateStayoverOnCheckIn(ctx, updated, duty.operator.userId);
     }
+    await recordAudit(ctx, {
+      propertyId: reservation.propertyId,
+      category: 'reservation',
+      action: 'reservation.checked_in',
+      summary: `Checked in ${reservation.confirmationNumber}`,
+      entityType: 'reservations',
+      entityId: reservation._id,
+      actorUserId: duty.operator.userId,
+      changes: { after: { status: 'checked-in', amountCollected: amount, paymentMethod } },
+    });
     return {
       success: true,
       message: roomSettlement.writtenOff > MONEY_EPSILON
@@ -1041,6 +1128,16 @@ export const checkOutReservation = mutation({
     if (updated) {
       await maybeCreateCheckoutOnCheckOut(ctx, updated, duty.operator.userId);
     }
+    await recordAudit(ctx, {
+      propertyId: reservation.propertyId,
+      category: 'reservation',
+      action: 'reservation.checked_out',
+      summary: `Checked out ${reservation.confirmationNumber}`,
+      entityType: 'reservations',
+      entityId: reservation._id,
+      actorUserId: duty.operator.userId,
+      changes: { after: { status: 'checked-out', amountCollected: amount, paymentMethod } },
+    });
     return { success: true, message: 'Guest checked out' };
   },
 });
@@ -1060,6 +1157,22 @@ export const cancelReservation = mutation({
     }
     await ctx.db.patch(args.reservationId, { status: 'cancelled', updatedAt: Date.now() });
     await syncRoomOccupancy(ctx, reservation.roomId);
+    const deposit = reservation.depositAmount ?? 0;
+    await recordAudit(ctx, {
+      propertyId: reservation.propertyId,
+      category: 'reservation',
+      action: 'reservation.cancelled',
+      summary: deposit > 0
+        ? `Cancelled reservation ${reservation.confirmationNumber}. Deposit ${deposit} is still on the booking.`
+        : `Cancelled reservation ${reservation.confirmationNumber}`,
+      entityType: 'reservations',
+      entityId: reservation._id,
+      actorUserId: duty.operator.userId,
+      changes: {
+        before: { status: reservation.status, depositAmount: deposit },
+        after: { status: 'cancelled' },
+      },
+    });
     return { success: true, message: 'Reservation cancelled' };
   },
 });
@@ -1083,6 +1196,22 @@ export const deleteReservation = mutation({
       }
 
       const roomId = existingReservation.roomId;
+      await recordAudit(ctx, {
+        propertyId: existingReservation.propertyId,
+        category: 'reservation',
+        action: 'reservation.deleted',
+        summary: `Deleted reservation ${existingReservation.confirmationNumber}`,
+        entityType: 'reservations',
+        entityId: args.reservationId,
+        actorUserId: duty.operator.userId,
+        changes: {
+          before: {
+            status: existingReservation.status,
+            confirmationNumber: existingReservation.confirmationNumber,
+            totalAmount: existingReservation.totalAmount,
+          },
+        },
+      });
       await ctx.db.delete(args.reservationId);
       await syncRoomOccupancy(ctx, roomId);
       return { success: true, message: 'Reservation deleted successfully' };
@@ -1144,6 +1273,19 @@ export const extendOvernightStay = mutation({
       retainerFollowedUpByUserId: duty.operator.userId,
       ...(duty.operator.staffId ? { retainerFollowedUpByEmployeeId: duty.operator.staffId } : {}),
       updatedAt: now,
+    });
+    await recordAudit(ctx, {
+      propertyId: reservation.propertyId,
+      category: 'reservation',
+      action: 'reservation.extended',
+      summary: `Extended reservation ${reservation.confirmationNumber} by ${args.extraNights} nights`,
+      entityType: 'reservations',
+      entityId: reservation._id,
+      actorUserId: duty.operator.userId,
+      changes: {
+        before: { checkOutDate: reservation.checkOutDate, totalAmount: reservation.totalAmount },
+        after: { checkOutDate, totalAmount: roundMoney(nightly * (nights + args.extraNights)) },
+      },
     });
     return {
       success: true,

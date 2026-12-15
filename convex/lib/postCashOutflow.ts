@@ -1,5 +1,6 @@
 import { MutationCtx } from "../_generated/server";
 import { Id } from "../_generated/dataModel";
+import { recordAudit } from "./audit";
 
 export { EXPENSE_CATEGORIES, type ExpenseCategory } from "./expenseCategoryCatalog";
 
@@ -63,7 +64,7 @@ export async function postCashOutflow(
 
   if (existingExpense) {
     if (!existingPayment) {
-      await ctx.db.insert("payments", {
+      const paymentId = await ctx.db.insert("payments", {
         propertyId: args.propertyId,
         paymentType,
         referenceType: args.sourceType,
@@ -75,6 +76,23 @@ export async function postCashOutflow(
         createdBy: args.createdBy,
         createdAt: now,
       });
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: "finance",
+        action: "finance.payment",
+        summary: `Recorded ${paymentType} of ${args.amount} by ${args.paymentMethod}`,
+        entityType: "payments",
+        entityId: paymentId,
+        actorUserId: args.createdBy,
+        changes: {
+          after: {
+            amount: args.amount,
+            paymentMethod: args.paymentMethod,
+            sourceType: args.sourceType,
+            vendor: args.vendor ?? null,
+          },
+        },
+      });
     }
     return { expenseId: existingExpense._id, alreadyPosted: true };
   }
@@ -84,7 +102,7 @@ export async function postCashOutflow(
     return { expenseId, alreadyPosted: false };
   }
 
-  await ctx.db.insert("payments", {
+  const paymentId = await ctx.db.insert("payments", {
     propertyId: args.propertyId,
     paymentType,
     referenceType: args.sourceType,
@@ -95,6 +113,24 @@ export async function postCashOutflow(
     paidAt: expenseDate,
     createdBy: args.createdBy,
     createdAt: now,
+  });
+  await recordAudit(ctx, {
+    propertyId: args.propertyId,
+    category: "finance",
+    action: "finance.payment",
+    summary: `Recorded ${paymentType} of ${args.amount} by ${args.paymentMethod}`,
+    entityType: "payments",
+    entityId: paymentId,
+    actorUserId: args.createdBy,
+    changes: {
+      after: {
+        amount: args.amount,
+        paymentMethod: args.paymentMethod,
+        sourceType: args.sourceType,
+        vendor: args.vendor ?? null,
+        category: args.category,
+      },
+    },
   });
   const expenseId = await insertExpense(ctx, args, expenseDate, now);
   return { expenseId, alreadyPosted: false };

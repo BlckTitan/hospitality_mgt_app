@@ -361,9 +361,25 @@ Re-running seed **overwrites** `permissions` on existing system roles (`isSystem
 | Role → boolean map builder | `convex/lib/rolePermissionCatalog.ts` |
 | Upsert / Administrator assign | `convex/lib/systemRoles.ts` |
 | Seed / sync mutations | `convex/roles.ts` |
+| Role change audit | `convex/lib/auditLog.ts` writes `auditLogs` (`entityType: roles`). List: `convex/roleAudit.ts`. Screen: `/admin/user/role/audit` |
 | Route → permission | `lib/proxy-permissions.ts` |
 | Post-login path | `lib/route-access.ts` (`getPostLoginPath`) |
 | Permission labels (Role UI) | `lib/data.ts` (`PERMISSION_GROUPS`) |
+
+### Role change audit
+
+Creating, updating, or deleting a role writes one `auditLogs` row in the same transaction:
+
+| Column | Source |
+|---|---|
+| Performed by | Signed-in administrator (`userId`, `actorName`) |
+| Action | `created`, `updated`, or `deleted` |
+| Role | `changes.roleName` (kept after the role document is deleted) |
+| Changes | `previousPermissions` and `nextPermissions` (granted keys only) |
+| Property | Property selected on the roles screen. One property is assumed when the administrator belongs to only one |
+| Timestamp | `timestamp` |
+
+A system-role sync (`roles.syncSystemRoles`) writes a row only when that role’s permission map changes. First-property seeding does not. Description-only edits of a system role are still `updated`, with the same permission map on both sides.
 
 ### Clerk invitations (first access)
 

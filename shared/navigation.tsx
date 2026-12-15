@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react'
 import { FcPhone, FcSalesPerformance , FcConferenceCall, FcMoneyTransfer , FcList, FcDepartment, FcManager } from "react-icons/fc";
 import { IoFastFoodOutline, IoRestaurantOutline } from "react-icons/io5";
-import { MdLogout, MdOutlineBedroomChild, MdMenu, MdClose } from 'react-icons/md';
+import { MdLogout, MdOutlineBedroomChild, MdMenu, MdClose, MdHistory } from 'react-icons/md';
 import { RxDashboard, RxCaretDown } from "react-icons/rx";
 import { usePermissions } from '../hooks/usePermissions';
 import { useSignedInName } from '../hooks/useSignedInName';
@@ -17,6 +17,7 @@ const navItems = [
   {id: 2, href: "/admin/property", label: "Properties", icon: <FcDepartment /> },
   {id: 3, href: "/admin/user", label: "Users", icon: <FcManager />, subLink: [
     {id: 301, href: '/admin/user/role', label: 'Role'},
+    {id: 302, href: '/admin/user/role/audit', label: 'Role changes'},
     {id: 303, href: '/admin/user', label: 'Users'},
   ]},
   {id: 4, href: "/admin/bar-management", label: "Bar Management", icon: <IoFastFoodOutline className='!text-green-600'/>,
@@ -94,6 +95,7 @@ const navItems = [
   {id: 13, href: "/admin/maintenance", label: "Maintenance", icon: <FcList />, subLink: [
     {id: 1301, href: '/admin/maintenance', label: 'Work orders'},
   ]},
+  {id: 15, href: "/admin/audit-logs", label: "Audit trail", icon: <MdHistory className="text-slate-600" /> },
 ];
 
 function NavSkeleton() {

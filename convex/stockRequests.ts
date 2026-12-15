@@ -5,6 +5,7 @@ import { requirePermission } from "./lib/rbac";
 import { canViewTeamRecords, isFloorServiceOnly, rolesForProperty } from "./lib/staffScope";
 import { issueStockToUser, resolveBeverageUnitCost } from "./lib/barStock";
 import { recordNotification } from "./lib/notifications";
+import { recordAudit } from "./lib/audit";
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -323,6 +324,18 @@ export const approveStockRequestLine = mutation({
       qtyApproved: qty,
     });
     await refreshRequestStatus(ctx, request._id, auth.user._id);
+    await recordAudit(ctx, {
+      propertyId: request.propertyId,
+      category: "inventory",
+      action: "inventory.store_issued",
+      summary: `Issued ${qty} ${beverage.name} from an approved stock request`,
+      entityType: "storeTransactions",
+      entityId: issued.transactionId,
+      actorUserId: auth.user._id,
+      changes: {
+        after: { qty, beverage: beverage.name, requestId: request._id },
+      },
+    });
     return { success: true, message: "Line approved and stock issued", transactionId: issued.transactionId };
   },
 });

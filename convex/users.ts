@@ -18,6 +18,7 @@ import {
   pickPersonName,
   userByExternalId,
 } from "./lib/userIdentity";
+import { recordAudit } from "./lib/audit";
 import { loginSearchName } from "./lib/searchNames";
 
 const inviteStatusValidator = v.union(
@@ -199,6 +200,28 @@ export const updateUser = mutation({
         searchName: loginSearchName(nextName, nextEmail),
       });
 
+      await recordAudit(ctx, {
+        category: "user_admin",
+        action: args.isActive === false ? "user.deactivated" : "user.updated",
+        summary: args.isActive === false ? `Deactivated ${existingUser.name}` : `Updated user ${nextName}`,
+        entityType: "users",
+        entityId: args.userId,
+        changes: {
+          before: {
+            name: existingUser.name,
+            email: existingUser.email,
+            phone: existingUser.phone ?? null,
+            isActive: existingUser.isActive,
+          },
+          after: {
+            name: nextName,
+            email: nextEmail,
+            phone: updateData.phone ?? existingUser.phone ?? null,
+            isActive: updateData.isActive ?? existingUser.isActive,
+          },
+        },
+      });
+
       return { success: true, message: "User updated successfully" };
     } catch (error) {
       console.log(`Failed to update user: ${error}`);
@@ -225,6 +248,14 @@ export const deleteUserRecord = internalMutation({
   handler: async (ctx, args): Promise<null> => {
     const user = await ctx.db.get(args.userId);
     if (user) {
+      await recordAudit(ctx, {
+        category: "user_admin",
+        action: "user.deleted",
+        summary: `Deleted user ${user.name}`,
+        entityType: "users",
+        entityId: user._id,
+        changes: { before: { name: user.name, email: user.email, isActive: user.isActive } },
+      });
       await ctx.db.delete(user._id);
     }
     return null;
@@ -461,6 +492,15 @@ export const deleteFromClerk = internalMutation({
     const user = await userByExternalId(ctx, clerkUserId);
 
     if (user !== null) {
+      await recordAudit(ctx, {
+        category: "user_admin",
+        action: "user.deleted",
+        summary: `Deleted user ${user.name} from the sign-in provider`,
+        entityType: "users",
+        entityId: user._id,
+        actorName: "System",
+        changes: { before: { name: user.name, email: user.email } },
+      });
       await ctx.db.delete(user._id);
     } else {
       console.warn(
@@ -665,6 +705,16 @@ export const createPendingInvite = mutation({
           expiresAt,
           createdAt: Date.now(),
         });
+        await recordAudit(ctx, {
+          propertyId: args.propertyId,
+          category: "user_admin",
+          action: "user.invited",
+          summary: `Invited ${email}`,
+          entityType: "pendingInvites",
+          entityId: existingReusable._id,
+          actorUserId: authContext.user._id,
+          changes: { after: { email, roleId: args.roleId, status: "pending" } },
+        });
         return { success: true, inviteId: existingReusable._id, message: "Invitation re-created successfully" };
       }
 
@@ -677,6 +727,17 @@ export const createPendingInvite = mutation({
         status: "pending",
         createdAt: Date.now(),
         expiresAt,
+      });
+
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: "user_admin",
+        action: "user.invited",
+        summary: `Invited ${email}`,
+        entityType: "pendingInvites",
+        entityId: inviteId,
+        actorUserId: authContext.user._id,
+        changes: { after: { email, roleId: args.roleId, status: "pending" } },
       });
 
       return { success: true, inviteId, message: "Pending invite created successfully" };
@@ -775,6 +836,15 @@ export const updateInviteStatus = mutation({
         patch.clerkInvitationId = args.clerkInvitationId;
       }
       await ctx.db.patch(args.inviteId, patch);
+      await recordAudit(ctx, {
+        propertyId: invite.propertyId,
+        category: "user_admin",
+        action: "user.invite_updated",
+        summary: `Invite for ${invite.email} marked ${args.status}`,
+        entityType: "pendingInvites",
+        entityId: invite._id,
+        changes: { before: { status: invite.status }, after: { status: args.status } },
+      });
       return { success: true, message: "Invite status updated successfully" };
     } catch (error) {
       console.log(`Failed to update invite status: ${error}`);
@@ -832,6 +902,11 @@ export const reinviteUser = mutation({
       return { success: false, message: "This invitation has already been accepted." };
     }
 
+    const role = await ctx.db.get(existingInvite.roleId);
+    if (!role) {
+      return { success: false, message: "This invitation's role no longer exists." };
+    }
+
     try {
       const newExpiresAt = Date.now() + (7 * 24 * 60 * 60 * 1000);
 
@@ -840,6 +915,19 @@ export const reinviteUser = mutation({
         expiresAt: newExpiresAt,
         createdAt: Date.now(),
         clerkInvitationId: undefined,
+      });
+
+      await recordAudit(ctx, {
+        propertyId: existingInvite.propertyId,
+        category: "user_admin",
+        action: "user.reinvited",
+        summary: `Re-invited ${existingInvite.email}`,
+        entityType: "pendingInvites",
+        entityId: existingInvite._id,
+        changes: {
+          before: { status: existingInvite.status },
+          after: { status: "pending" },
+        },
       });
 
       return {

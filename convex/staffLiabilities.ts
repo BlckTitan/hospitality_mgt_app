@@ -11,6 +11,7 @@ import {
 import { isActiveStatus, staffForUserAtProperty } from './lib/staffAccess';
 import { departmentFromRole, SHIFT_DEPARTMENTS, type ShiftDepartment } from './lib/shiftHelpers';
 import { canViewTeamRecords, rolesForProperty } from './lib/staffScope';
+import { recordAudit } from './lib/audit';
 
 const kindValidator = v.union(v.literal('cash_shortage'), v.literal('stock_shortage'));
 const statusValidator = v.union(
@@ -240,6 +241,17 @@ export const createStaffLiability = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    const staffName = `${staff.firstName} ${staff.lastName}`.trim();
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: 'finance',
+      action: 'finance.liability_created',
+      summary: `Recorded ${args.kind.replace(/_/g, ' ')} of ${amount} for ${staffName}`,
+      entityType: 'staffLiabilities',
+      entityId: id,
+      actorUserId: auth.user._id,
+      changes: { after: { amount, kind: args.kind, status: 'pending', reason } },
+    });
     return { success: true, message: 'Liability created (pending approval)', data: { id } };
   },
 });
@@ -294,6 +306,18 @@ export const approveStaffLiability = mutation({
       approvedAt: now,
       updatedAt: now,
     });
+    const staff = await ctx.db.get(row.employeeId);
+    const staffName = staff ? `${staff.firstName} ${staff.lastName}`.trim() : 'staff';
+    await recordAudit(ctx, {
+      propertyId: row.propertyId,
+      category: 'payroll',
+      action: 'payroll.liability_approved',
+      summary: `Approved ${row.kind.replace(/_/g, ' ')} of ${row.remainingAmount} for ${staffName}`,
+      entityType: 'staffLiabilities',
+      entityId: row._id,
+      actorUserId: auth.user._id,
+      changes: { before: { status: 'pending' }, after: { status: 'approved', amount: row.remainingAmount } },
+    });
     return {
       success: true,
       message: 'Approved — will deduct on next Prepare pay (or mark collected)',
@@ -326,6 +350,18 @@ export const waiveStaffLiability = mutation({
       resolvedAt: now,
       resolvedBy: auth.user._id,
       updatedAt: now,
+    });
+    const staff = await ctx.db.get(row.employeeId);
+    const staffName = staff ? `${staff.firstName} ${staff.lastName}`.trim() : 'staff';
+    await recordAudit(ctx, {
+      propertyId: row.propertyId,
+      category: 'finance',
+      action: 'finance.liability_waived',
+      summary: `Waived ${row.kind.replace(/_/g, ' ')} of ${row.remainingAmount} for ${staffName}`,
+      entityType: 'staffLiabilities',
+      entityId: row._id,
+      actorUserId: auth.user._id,
+      changes: { before: { status: row.status, remainingAmount: row.remainingAmount }, after: { status: 'waived', remainingAmount: 0 } },
     });
     return { success: true, message: 'Liability waived' };
   },
@@ -361,12 +397,28 @@ export const collectStaffLiability = mutation({
     }
     const remaining = Math.round((row.remainingAmount - take + Number.EPSILON) * 100) / 100;
     const now = Date.now();
+    const nextStatus = remaining <= 0.0001 ? 'collected' : row.status === 'pending' ? 'approved' : row.status;
     await ctx.db.patch(args.liabilityId, {
       remainingAmount: remaining,
-      status: remaining <= 0.0001 ? 'collected' : row.status === 'pending' ? 'approved' : row.status,
+      status: nextStatus,
       resolvedAt: remaining <= 0.0001 ? now : row.resolvedAt,
       resolvedBy: remaining <= 0.0001 ? auth.user._id : row.resolvedBy,
       updatedAt: now,
+    });
+    const staff = await ctx.db.get(row.employeeId);
+    const staffName = staff ? `${staff.firstName} ${staff.lastName}`.trim() : 'staff';
+    await recordAudit(ctx, {
+      propertyId: row.propertyId,
+      category: 'finance',
+      action: 'finance.liability_collected',
+      summary: `Collected ${take} of ${row.kind.replace(/_/g, ' ')} from ${staffName}`,
+      entityType: 'staffLiabilities',
+      entityId: row._id,
+      actorUserId: auth.user._id,
+      changes: {
+        before: { remainingAmount: row.remainingAmount, status: row.status },
+        after: { remainingAmount: remaining, collected: take, status: nextStatus },
+      },
     });
     return {
       success: true,

@@ -42,6 +42,12 @@ export async function fulfillPendingInviteForUser(
     return { success: false, message: "No pending invite found" };
   }
 
+  const invitedRole = await ctx.db.get(pendingInvite.roleId);
+  if (!invitedRole) {
+    await ctx.db.patch(pendingInvite._id, { status: "revoked" });
+    return { success: false, message: "Invited role no longer exists" };
+  }
+
   // Guard against duplicate webhook / login retries creating twin userRoles rows.
   const assignmentsAtProperty = await ctx.db
     .query("userRoles")

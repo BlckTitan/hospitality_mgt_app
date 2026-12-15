@@ -8,6 +8,7 @@ import {
   enrichUserRole,
   findUserRoleDuplicate,
 } from './lib/userRoleAssignment';
+import { recordAudit } from './lib/audit';
 
 export const getAllUserRoles = query({
   args: {},
@@ -108,6 +109,17 @@ export const createUserRole = mutation({
         assignedBy: authContext.user._id,
       });
 
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: 'user_admin',
+        action: 'user_role.assigned',
+        summary: `Assigned ${role.name} to ${user.name} at ${property.name}`,
+        entityType: 'userRoles',
+        entityId: userRole_id,
+        actorUserId: authContext.user._id,
+        changes: { after: { user: user.name, role: role.name, property: property.name } },
+      });
+
       return { success: true, message: 'User role assigned successfully', id: userRole_id };
     } catch (error) {
       console.log(`Failed to create user role: ${error}`);
@@ -187,6 +199,21 @@ export const updateUserRole = mutation({
         propertyId: args.propertyId,
       });
 
+      const assignedUser = await ctx.db.get(existingUserRole.userId);
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: 'user_admin',
+        action: 'user_role.updated',
+        summary: `Changed ${assignedUser?.name ?? 'a user'} from ${existingRole?.name ?? 'unknown role'} to ${role.name}`,
+        entityType: 'userRoles',
+        entityId: args.userRole_id,
+        actorUserId: authContext.user._id,
+        changes: {
+          before: { role: existingRole?.name ?? null, propertyId: existingUserRole.propertyId },
+          after: { role: role.name, propertyId: args.propertyId },
+        },
+      });
+
       return { success: true, message: 'User role updated successfully' };
     } catch (error) {
       console.log(`Failed to update user role: ${error}`);
@@ -220,6 +247,17 @@ export const deleteUserRole = mutation({
         return { success: false, message: adminGuard.message };
       }
 
+      const assignedUser = await ctx.db.get(userRole.userId);
+      await recordAudit(ctx, {
+        propertyId: userRole.propertyId,
+        category: 'user_admin',
+        action: 'user_role.removed',
+        summary: `Removed ${role?.name ?? 'a role'} from ${assignedUser?.name ?? 'a user'}`,
+        entityType: 'userRoles',
+        entityId: args.userRole_id,
+        actorUserId: authContext.user._id,
+        changes: { before: { role: role?.name ?? null, userId: userRole.userId } },
+      });
       await ctx.db.delete(args.userRole_id);
       return { success: true, message: 'User role removed successfully' };
     } catch (error) {

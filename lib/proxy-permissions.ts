@@ -9,6 +9,7 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   // Users & Roles
   '/admin/user': { granular: 'users.read' },
   '/admin/user/role': { granular: 'roles.read' },
+  '/admin/user/role/audit': { granular: 'roles.read' },
   '/admin/user/userRole': { granular: 'users.read' },
   '/admin/userRole': { granular: 'users.read' },
 
@@ -190,6 +191,7 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   '/admin/billing/accounts': { granular: 'billing.account.read' },
   '/admin/billing/accounts/edit': { granular: 'billing.account.update' },
   '/admin/billing/bills': { granular: 'billing.period.read' },
+  '/admin/audit-logs': { granular: 'system.audit' },
   '/admin/expenses': { granular: 'expenses.read' },
   '/admin/expenses/categories': { granular: 'expenses.read' },
 };

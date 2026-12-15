@@ -7,6 +7,7 @@ import { currentUsersStaff } from './lib/staffAccess';
 import { postInventoryTransaction, postedPurchaseQtyForLine } from './lib/inventoryStock';
 import { Doc, Id } from './_generated/dataModel';
 import { recordNotification } from './lib/notifications';
+import { recordAudit } from './lib/audit';
 
 async function receiveLinesIntoStock(
   ctx: MutationCtx,
@@ -491,6 +492,17 @@ export const receivePurchaseOrder = mutation({
       }
     }
 
+    await recordAudit(ctx, {
+      propertyId: order.propertyId,
+      category: 'inventory',
+      action: 'inventory.goods_received',
+      summary: fullyReceived || args.markReceived
+        ? 'Received goods and updated stock'
+        : 'Posted a partial goods receipt',
+      entityType: 'purchaseOrders',
+      entityId: order._id,
+      actorUserId: auth.user._id,
+    });
     return { success: true, message: fullyReceived || args.markReceived
       ? 'Goods received and stock updated'
       : 'Partial receipt posted to stock' };

@@ -10,6 +10,7 @@
 
 import type * as assets from "../assets.js";
 import type * as attendance from "../attendance.js";
+import type * as auditLogs from "../auditLogs.js";
 import type * as authContext from "../authContext.js";
 import type * as barHealth from "../barHealth.js";
 import type * as barPurchaseOrders from "../barPurchaseOrders.js";
@@ -34,6 +35,8 @@ import type * as inventoryCounts from "../inventoryCounts.js";
 import type * as inventoryItems from "../inventoryItems.js";
 import type * as inventoryTasks from "../inventoryTasks.js";
 import type * as inventoryTransactions from "../inventoryTransactions.js";
+import type * as lib_audit from "../lib/audit.js";
+import type * as lib_auditLog from "../lib/auditLog.js";
 import type * as lib_barAssignment from "../lib/barAssignment.js";
 import type * as lib_barDuty from "../lib/barDuty.js";
 import type * as lib_barSalesPerson from "../lib/barSalesPerson.js";
@@ -91,12 +94,14 @@ import type * as purchaseOrderLines from "../purchaseOrderLines.js";
 import type * as purchaseOrders from "../purchaseOrders.js";
 import type * as ratePlans from "../ratePlans.js";
 import type * as recipes from "../recipes.js";
+import type * as refunds from "../refunds.js";
 import type * as reorderAlerts from "../reorderAlerts.js";
 import type * as reservations from "../reservations.js";
 import type * as restaurantInventory from "../restaurantInventory.js";
 import type * as restaurantMenuItems from "../restaurantMenuItems.js";
 import type * as restaurantOrders from "../restaurantOrders.js";
 import type * as restaurantTables from "../restaurantTables.js";
+import type * as roleAudit from "../roleAudit.js";
 import type * as roles from "../roles.js";
 import type * as roomTypes from "../roomTypes.js";
 import type * as rooms from "../rooms.js";
@@ -131,6 +136,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   assets: typeof assets;
   attendance: typeof attendance;
+  auditLogs: typeof auditLogs;
   authContext: typeof authContext;
   barHealth: typeof barHealth;
   barPurchaseOrders: typeof barPurchaseOrders;
@@ -155,6 +161,8 @@ declare const fullApi: ApiFromModules<{
   inventoryItems: typeof inventoryItems;
   inventoryTasks: typeof inventoryTasks;
   inventoryTransactions: typeof inventoryTransactions;
+  "lib/audit": typeof lib_audit;
+  "lib/auditLog": typeof lib_auditLog;
   "lib/barAssignment": typeof lib_barAssignment;
   "lib/barDuty": typeof lib_barDuty;
   "lib/barSalesPerson": typeof lib_barSalesPerson;
@@ -212,12 +220,14 @@ declare const fullApi: ApiFromModules<{
   purchaseOrders: typeof purchaseOrders;
   ratePlans: typeof ratePlans;
   recipes: typeof recipes;
+  refunds: typeof refunds;
   reorderAlerts: typeof reorderAlerts;
   reservations: typeof reservations;
   restaurantInventory: typeof restaurantInventory;
   restaurantMenuItems: typeof restaurantMenuItems;
   restaurantOrders: typeof restaurantOrders;
   restaurantTables: typeof restaurantTables;
+  roleAudit: typeof roleAudit;
   roles: typeof roles;
   roomTypes: typeof roomTypes;
   rooms: typeof rooms;

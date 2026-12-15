@@ -9,6 +9,7 @@ import { findBarDayLog, isStockCorrectionOpen, lastFinalizedClosingStock, priorS
 import { requireFnBSaleShift } from './lib/dutyContext';
 import { rowMatchesSearch } from './lib/rowSearch';
 import { activeSearchTerm, docsById, offsetPage } from './lib/listSearch';
+import { recordAudit } from './lib/audit';
 
 const orderTypeValidator = v.union(
   v.literal('bar'),
@@ -162,7 +163,7 @@ async function insertOrderPayment(
     now: number;
   },
 ) {
-  return await ctx.db.insert('payments', {
+  const paymentId = await ctx.db.insert('payments', {
     propertyId: args.propertyId,
     paymentType: 'order',
     referenceType: 'Order',
@@ -174,6 +175,17 @@ async function insertOrderPayment(
     createdBy: args.createdBy,
     createdAt: args.now,
   });
+  await recordAudit(ctx, {
+    propertyId: args.propertyId,
+    category: 'finance',
+    action: 'finance.payment',
+    summary: `Recorded bar payment of ${args.amount} by ${args.paymentMethod}`,
+    entityType: 'payments',
+    entityId: paymentId,
+    actorUserId: args.createdBy,
+    changes: { after: { amount: args.amount, paymentMethod: args.paymentMethod, orderId: args.orderId } },
+  });
+  return paymentId;
 }
 
 async function applyRoomChargeToReservation(
@@ -198,7 +210,7 @@ async function applyRoomChargeToReservation(
     };
   }
 
-  await ctx.db.insert('payments', {
+  const paymentId = await ctx.db.insert('payments', {
     propertyId: args.propertyId,
     paymentType: 'fnb_room_charge',
     referenceType: 'Reservation',
@@ -209,6 +221,16 @@ async function applyRoomChargeToReservation(
     paidAt: args.now,
     createdBy: args.createdBy,
     createdAt: args.now,
+  });
+  await recordAudit(ctx, {
+    propertyId: args.propertyId,
+    category: 'finance',
+    action: 'finance.payment',
+    summary: `Charged ${args.amount} from a bar check to the room`,
+    entityType: 'payments',
+    entityId: paymentId,
+    actorUserId: args.createdBy,
+    changes: { after: { amount: args.amount, paymentMethod: 'room_charge', reservationId: args.reservationId } },
   });
 
   return { success: true as const };
@@ -1202,6 +1224,16 @@ export const voidOrder = mutation({
       subtotal: 0,
       totalAmount: 0,
       balanceDue: 0,
+    });
+    await recordAudit(ctx, {
+      propertyId: order.propertyId,
+      category: 'finance',
+      action: 'finance.void',
+      summary: `Voided bar check ${order.checkSuffix ?? order._id}`,
+      entityType: 'orders',
+      entityId: order._id,
+      actorUserId: auth.user._id,
+      changes: { before: { status: order.status, totalAmount: order.totalAmount }, after: { status: 'voided' } },
     });
     return { success: true, message: 'Order voided' };
   },

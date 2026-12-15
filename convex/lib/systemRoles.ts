@@ -7,6 +7,12 @@ import {
 } from "./rolePermissionCatalog";
 import { RoleDescription, roleSummaryToStore } from "./roleText";
 import { ROLE_JOB_DESCRIPTIONS } from "./roleJobDescriptions";
+import {
+  grantedPermissions,
+  recordRoleChange,
+  RoleChangeActor,
+  samePermissionGrants,
+} from "./auditLog";
 
 export { ADMINISTRATOR_PERMISSIONS };
 
@@ -55,14 +61,35 @@ export async function assignAdministratorRoleForProperty(
   });
 }
 
+async function logPermissionChange(
+  ctx: MutationCtx,
+  audit: RoleChangeActor | undefined,
+  roleId: Id<"roles">,
+  roleName: string,
+  previous: Record<string, boolean>,
+  next: Record<string, boolean>,
+) {
+  if (!audit || samePermissionGrants(previous, next)) return;
+  await recordRoleChange(ctx, {
+    actor: audit,
+    action: "updated",
+    roleId,
+    roleName,
+    previousPermissions: previous,
+    nextPermissions: next,
+  });
+}
+
 async function upsertSystemRole(
   ctx: MutationCtx,
   name: string,
   summary: string,
   permissions: Record<string, boolean>,
   description?: RoleDescription,
+  audit?: RoleChangeActor,
 ): Promise<Id<"roles">> {
   const now = Date.now();
+  const next = grantedPermissions(permissions);
 
   const existing = await ctx.db
     .query("roles")
@@ -70,6 +97,7 @@ async function upsertSystemRole(
     .first();
 
   if (existing) {
+    const previous = grantedPermissions(existing.permissions);
     await ctx.db.patch(existing._id, {
       ...summaryPatch(existing, summary),
       ...jobDescriptionPatch(existing, description),
@@ -77,6 +105,7 @@ async function upsertSystemRole(
       isSystemRole: true,
       updatedAt: now,
     });
+    await logPermissionChange(ctx, audit, existing._id, name, previous, next);
     return existing._id;
   }
 
@@ -84,6 +113,7 @@ async function upsertSystemRole(
     const allRoles = await ctx.db.query("roles").collect();
     const legacyAdminRole = allRoles.find((role) => isLegacyAdminRoleName(role.name));
     if (legacyAdminRole) {
+      const previous = grantedPermissions(legacyAdminRole.permissions);
       await ctx.db.patch(legacyAdminRole._id, {
         name: ADMINISTRATOR_ROLE_NAME,
         ...summaryPatch(legacyAdminRole, summary),
@@ -92,11 +122,12 @@ async function upsertSystemRole(
         isSystemRole: true,
         updatedAt: now,
       });
+      await logPermissionChange(ctx, audit, legacyAdminRole._id, name, previous, next);
       return legacyAdminRole._id;
     }
   }
 
-  return await ctx.db.insert("roles", {
+  const roleId = await ctx.db.insert("roles", {
     name,
     summary,
     ...(description ? { description } : {}),
@@ -105,6 +136,17 @@ async function upsertSystemRole(
     createdAt: now,
     updatedAt: now,
   });
+  if (audit) {
+    await recordRoleChange(ctx, {
+      actor: audit,
+      action: "created",
+      roleId,
+      roleName: name,
+      previousPermissions: null,
+      nextPermissions: next,
+    });
+  }
+  return roleId;
 }
 
 /**
@@ -168,6 +210,7 @@ export async function migrateLegacyRoleDescriptions(ctx: MutationCtx): Promise<n
  */
 export async function ensureAllSystemRoles(
   ctx: MutationCtx,
+  audit?: RoleChangeActor,
 ): Promise<{ name: string; roleId: Id<"roles"> }[]> {
   await migrateLegacyRoleDescriptions(ctx);
 
@@ -181,6 +224,7 @@ export async function ensureAllSystemRoles(
       def.summary,
       permissions,
       ROLE_JOB_DESCRIPTIONS[def.name],
+      audit,
     );
     results.push({ name: def.name, roleId });
   }

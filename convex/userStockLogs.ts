@@ -30,6 +30,7 @@ import {
   STOCK_CORRECTION_MESSAGE,
   selectBarBooks,
 } from './lib/barStock';
+import { recordAudit } from './lib/audit';
 
 async function sellerForBarWrite(
   ctx: MutationCtx,
@@ -639,6 +640,16 @@ export const reopenBarDayForCorrection = mutation({
       });
     }
     const count = finalized.length;
+    await recordAudit(ctx, {
+      propertyId: bar.propertyId,
+      category: 'inventory',
+      action: 'inventory.stock_reopened',
+      summary: `Reopened ${bar.name} stock for ${args.logDate}`,
+      entityType: 'bars',
+      entityId: bar._id,
+      actorUserId: auth.user._id,
+      changes: { after: { logDate: args.logDate, lines: count } },
+    });
     return {
       success: true,
       message:
@@ -789,6 +800,41 @@ export const updateUserStockLog = mutation({
         lastUpdatedAt: Date.now(),
       });
       if (carried.next) await ctx.db.patch(carried.next.id, carried.next.patch);
+      const correctedWaste = args.wasteQuantity ?? existingLog.wasteQuantity;
+      const correctedComp = args.compQuantity ?? existingLog.compQuantity;
+      const stockChanged =
+        args.openingStock !== existingLog.openingStock ||
+        args.closingStock !== existingLog.closingStock ||
+        newStockReceived !== existingLog.newStockReceived ||
+        correctedWaste !== existingLog.wasteQuantity ||
+        correctedComp !== existingLog.compQuantity;
+      if (isStockCorrectionOpen(existingLog) && stockChanged) {
+        await recordAudit(ctx, {
+          propertyId: existingLog.propertyId,
+          category: 'inventory',
+          action: 'inventory.adjusted',
+          summary: `Corrected ${beverage.name} stock for ${existingLog.logDate}`,
+          entityType: 'userStockLogs',
+          entityId: existingLog._id,
+          actorUserId: auth.user._id,
+          changes: {
+            before: {
+              openingStock: existingLog.openingStock,
+              closingStock: existingLog.closingStock,
+              newStockReceived: existingLog.newStockReceived,
+              wasteQuantity: existingLog.wasteQuantity,
+              compQuantity: existingLog.compQuantity,
+            },
+            after: {
+              openingStock: args.openingStock,
+              closingStock: args.closingStock,
+              newStockReceived,
+              wasteQuantity: correctedWaste,
+              compQuantity: correctedComp,
+            },
+          },
+        });
+      }
       await refreshSalesSummariesForLogs(ctx, [
         {
           ...claimed,

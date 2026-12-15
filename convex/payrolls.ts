@@ -4,6 +4,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/rbac";
 import { computePayrollLine, eachUtcDay, type CompRate } from "./lib/payrollCalc";
 import { periodFromSchedule, roundMoney, startOfUtcDay, syncStatutoryComponents } from "./lib/payrollHelpers";
+import { recordAudit } from "./lib/audit";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -130,6 +131,16 @@ export const startPayroll = mutation({
       createdBy: auth.user._id,
       createdAt: now,
       updatedAt: now,
+    });
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "payroll",
+      action: "payroll.started",
+      summary: `Started payroll for ${new Date(period.payPeriodStart).toISOString().slice(0, 10)} to ${new Date(period.payPeriodEnd).toISOString().slice(0, 10)}`,
+      entityType: "payrolls",
+      entityId: id,
+      actorUserId: auth.user._id,
+      changes: { after: { status: "draft", payPeriodStart: period.payPeriodStart, payPeriodEnd: period.payPeriodEnd } },
     });
     return { success: true, message: "Payroll started", id };
   },
@@ -439,6 +450,23 @@ export const preparePay = mutation({
       totalEmployerCost: roundMoney(totalEmployer),
       updatedAt: now,
     });
+    await recordAudit(ctx, {
+      propertyId: run.propertyId,
+      category: "payroll",
+      action: "payroll.prepared",
+      summary: `Prepared payroll. Net ${roundMoney(totalNet)}`,
+      entityType: "payrolls",
+      entityId: run._id,
+      actorUserId: auth.user._id,
+      changes: {
+        after: {
+          status: "calculated",
+          totalGrossPay: roundMoney(totalGross),
+          totalDeductions: roundMoney(totalDed),
+          totalNetPay: roundMoney(totalNet),
+        },
+      },
+    });
     return { success: true, message: "Pay prepared" };
   },
 });
@@ -566,6 +594,16 @@ export const approvePayroll = mutation({
       approvedAt: now,
       updatedAt: now,
     });
+    await recordAudit(ctx, {
+      propertyId: run.propertyId,
+      category: "payroll",
+      action: "payroll.approved",
+      summary: `Approved payroll. Net ${run.totalNetPay}`,
+      entityType: "payrolls",
+      entityId: run._id,
+      actorUserId: auth.user._id,
+      changes: { before: { status: "calculated" }, after: { status: "approved", totalNetPay: run.totalNetPay } },
+    });
     return { success: true, message: "Payroll approved" };
   },
 });
@@ -622,6 +660,16 @@ export const downloadPaymentFiles = mutation({
       createdAt: now,
     });
     await ctx.db.patch(run._id, { status: "processed", processedAt: now, updatedAt: now });
+    await recordAudit(ctx, {
+      propertyId: run.propertyId,
+      category: "payroll",
+      action: "payroll.processed",
+      summary: `Prepared payment files. Net ${run.totalNetPay}`,
+      entityType: "payrolls",
+      entityId: run._id,
+      actorUserId: auth.user._id,
+      changes: { after: { status: "processed", totalNetPay: run.totalNetPay } },
+    });
     return { success: true, message: "Payment files ready" };
   },
 });
@@ -713,6 +761,16 @@ export const markAsPaid = mutation({
       paidAt: run.paidAt ?? now,
       settlementJournalId,
       updatedAt: now,
+    });
+    await recordAudit(ctx, {
+      propertyId: run.propertyId,
+      category: "payroll",
+      action: "payroll.paid",
+      summary: `Marked payroll paid. Net ${run.totalNetPay}`,
+      entityType: "payrolls",
+      entityId: run._id,
+      actorUserId: auth.user._id,
+      changes: { after: { status: "paid", totalNetPay: run.totalNetPay } },
     });
     return { success: true, message: "Payroll marked as paid" };
   },

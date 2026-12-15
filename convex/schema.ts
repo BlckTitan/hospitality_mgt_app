@@ -78,7 +78,8 @@ export default defineSchema({
     .index("by_email", ["email"])
     .index("by_status", ["status"])
     .index("by_expiresAt", ["expiresAt"])
-    .index("by_propertyId", ["propertyId"]),
+    .index("by_propertyId", ["propertyId"])
+    .index("by_roleId_and_status", ["roleId", "status"]),
 
   // People / payroll master. Do not add an `employees` table — FKs stay Id<"staffs">.
   staffs: defineTable({
@@ -2247,6 +2248,38 @@ export default defineSchema({
     .index("by_roomId", ["roomId"])
     .index("by_propertyId_status", ["propertyId", "status"])
     .index("by_nextMaintenanceDate", ["nextMaintenanceDate"]),
+
+  // Append-only. Role history (entityType "roles") and the cross-module trail share this table.
+  auditLogs: defineTable({
+    scope: v.union(v.literal("property"), v.literal("organization")),
+    propertyId: v.optional(v.id("properties")),
+    category: v.union(
+      v.literal("user_admin"),
+      v.literal("finance"),
+      v.literal("inventory"),
+      v.literal("reservation"),
+      v.literal("payroll"),
+      v.literal("settings"),
+    ),
+    action: v.string(),
+    summary: v.string(),
+    entityType: v.string(),
+    entityId: v.string(),
+    userId: v.optional(v.id("users")),
+    actorName: v.string(),
+    changes: v.optional(v.any()),
+    ipAddress: v.optional(v.string()),
+    userAgent: v.optional(v.string()),
+    timestamp: v.number(),
+  })
+    .index("by_propertyId", ["propertyId"])
+    .index("by_userId", ["userId"])
+    .index("by_propertyId_timestamp", ["propertyId", "timestamp"])
+    .index("by_entityType_entityId", ["entityType", "entityId"])
+    .index("by_propertyId_and_entityType_and_timestamp", ["propertyId", "entityType", "timestamp"])
+    .index("by_propertyId_and_category_and_timestamp", ["propertyId", "category", "timestamp"])
+    .index("by_scope_and_timestamp", ["scope", "timestamp"])
+    .index("by_scope_and_category_and_timestamp", ["scope", "category", "timestamp"]),
 
   // One row per property event. Management logins share the feed.
   notifications: defineTable({

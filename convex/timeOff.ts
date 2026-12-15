@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { requirePermission } from "./lib/rbac";
 import { assertCanApproveStaff, restrictToDirectReports } from "./lib/staffAccess";
 import { startOfUtcDay, workingDaysInclusive } from "./lib/payrollHelpers";
+import { recordAudit } from "./lib/audit";
 
 export const listTimeOff = query({
   args: { propertyId: v.id("properties") },
@@ -80,6 +81,18 @@ export const approveTimeOff = mutation({
       approvedAt: Date.now(),
       updatedAt: Date.now(),
     });
+    const staff = await ctx.db.get(row.employeeId);
+    const name = staff ? `${staff.firstName} ${staff.lastName}`.trim() : "staff";
+    await recordAudit(ctx, {
+      propertyId: row.propertyId,
+      category: "payroll",
+      action: "payroll.time_off_approved",
+      summary: `Approved ${row.days} days off for ${name}`,
+      entityType: "timeOff",
+      entityId: row._id,
+      actorUserId: auth.user._id,
+      changes: { before: { status: row.status }, after: { status: "approved", days: row.days } },
+    });
     return { success: true, message: "Time off approved" };
   },
 });
@@ -97,6 +110,18 @@ export const rejectTimeOff = mutation({
       approvedBy: auth.user._id,
       approvedAt: Date.now(),
       updatedAt: Date.now(),
+    });
+    const staff = await ctx.db.get(row.employeeId);
+    const name = staff ? `${staff.firstName} ${staff.lastName}`.trim() : "staff";
+    await recordAudit(ctx, {
+      propertyId: row.propertyId,
+      category: "payroll",
+      action: "payroll.time_off_rejected",
+      summary: `Rejected time off for ${name}`,
+      entityType: "timeOff",
+      entityId: row._id,
+      actorUserId: auth.user._id,
+      changes: { before: { status: row.status }, after: { status: "rejected" } },
     });
     return { success: true, message: "Time off rejected" };
   },

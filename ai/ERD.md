@@ -1838,21 +1838,25 @@ Represents external system integrations (PMS, POS, accounting, etc.).
 ---
 
 #### AuditLog
-Tracks all system actions for compliance and security auditing.
+Tracks sensitive actions for compliance and security auditing. Rows are append-only.
 
 **Attributes:**
 - `auditLogId` (PK): Unique identifier
-- `propertyId` (FK): Reference to Property
-- `userId` (FK): Reference to User
-- `action`: Action performed
-- `entityType`: Entity type affected
-- `entityId`: Entity ID affected
-- `changes`: JSON object with before/after values
+- `scope`: `property` or `organization`
+- `propertyId` (FK, optional): Property where the action occurred
+- `category`: `user_admin`, `finance`, `inventory`, `reservation`, `payroll`, or `settings`
+- `action`: Action performed. Role rows use `created`, `updated`, or `deleted`
+- `summary`: One-line description
+- `entityType`: Entity type affected. Role permission history uses `roles`
+- `entityId`: Entity ID affected (kept after the role is deleted)
+- `userId` (FK, optional): Administrator who performed the action
+- `actorName`: Name captured at write time
+- `changes`: For a role row, `{ roleName, previousPermissions, nextPermissions }`. Permission maps list granted keys only. Previous is null on create. Next is null on delete
 - `ipAddress`: IP address
 - `userAgent`: User agent string
 - `timestamp`: Action timestamp
 
-**Purpose**: Provides immutable audit trail for compliance (SOC 2, GDPR) and security monitoring.
+**Purpose**: Immutable trail. Role create, update, and delete (and a system-role sync that changes permissions) write a `roles` row at the property the administrator had selected. Screen: `/admin/user/role/audit` (`roles.read`).
 
 ---
 

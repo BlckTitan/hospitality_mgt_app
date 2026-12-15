@@ -11,6 +11,7 @@ import { useState, useEffect } from "react";
 import { PERMISSION_GROUPS } from "../../../../../lib/data";
 import { ROLE_SUMMARY_MAX } from "../../../../../convex/lib/roleText";
 import { DescriptionFields } from "./descriptionFields";
+import { Id } from "../../../../../convex/_generated/dataModel";
 
 type FormData = {
   name: string;
@@ -23,7 +24,15 @@ type FormData = {
   permissions: Record<string, boolean>;
 };
 
-export function FormComponent({ onSuccess, onClose }: { onSuccess: () => void; onClose: () => void }) {
+export function FormComponent({
+  onSuccess,
+  onClose,
+  propertyId,
+}: {
+  onSuccess: () => void;
+  onClose: () => void;
+  propertyId?: Id<'properties'>;
+}) {
   const createRole = useMutation(api.roles.createRole);
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
 
@@ -62,6 +71,7 @@ export function FormComponent({ onSuccess, onClose }: { onSuccess: () => void; o
         },
         permissions: permissions,
         isSystemRole: data.isSystemRole,
+        ...(propertyId ? { propertyId } : {}),
       });
 
       if (response.success === false) {

@@ -14,6 +14,7 @@ import {
 } from "./lib/billingPeriods";
 import { postCashOutflow } from "./lib/postCashOutflow";
 import { notifyPaymentOverdue } from "./lib/notifications";
+import { fieldChanges, recordAudit } from "./lib/audit";
 
 const billTypeValidator = v.union(
   v.literal("electricity"),
@@ -144,7 +145,7 @@ export const createAccount = mutation({
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "billing.account.create", args.propertyId);
+    const auth = await requirePermission(ctx, "billing.account.create", args.propertyId);
     const cycle = normalizeCycleDate(args.cycleDate);
     if (cycle.ok === false) return { success: false, message: cycle.message };
     const name = args.name.trim();
@@ -184,6 +185,18 @@ export const createAccount = mutation({
       const property = await ctx.db.get(args.propertyId);
       await openCurrentPeriod(ctx, created, now, propertyTimeZone(property));
     }
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: "finance",
+      action: "finance.account_created",
+      summary: `Created ${args.billType.replace(/_/g, " ")} account ${name}`,
+      entityType: "billAccounts",
+      entityId: id,
+      actorUserId: auth.user._id,
+      changes: {
+        after: { name, billType: args.billType, frequency: args.frequency, provider, expectedAmount: args.expectedAmount ?? null },
+      },
+    });
     return { success: true, id, message: "Bill account created" };
   },
 });
@@ -209,7 +222,7 @@ export const updateAccount = mutation({
     if (!account) {
       return { success: false, message: "Bill account not found" };
     }
-    await requirePermission(ctx, "billing.account.update", account.propertyId);
+    const auth = await requirePermission(ctx, "billing.account.update", account.propertyId);
     const cycle = normalizeCycleDate(args.cycleDate);
     if (cycle.ok === false) return { success: false, message: cycle.message };
     const name = args.name.trim();
@@ -262,6 +275,33 @@ export const updateAccount = mutation({
         }
       }
     }
+    await recordAudit(ctx, {
+      propertyId: account.propertyId,
+      category: "finance",
+      action: "finance.account_updated",
+      summary: `Updated bill account ${name}`,
+      entityType: "billAccounts",
+      entityId: account._id,
+      actorUserId: auth.user._id,
+      changes: fieldChanges(
+        {
+          name: account.name,
+          billType: account.billType,
+          frequency: account.frequency,
+          provider: account.provider,
+          expectedAmount: account.expectedAmount ?? null,
+          isActive: account.isActive,
+        },
+        {
+          name,
+          billType: args.billType,
+          frequency: args.frequency,
+          provider,
+          expectedAmount: args.expectedAmount ?? null,
+          isActive: args.isActive,
+        },
+      ),
+    });
     return { success: true, message: "Bill account updated" };
   },
 });
@@ -571,7 +611,7 @@ export const capturePeriod = mutation({
     if (!period) {
       return { success: false, message: "Bill not found" };
     }
-    await requirePermission(ctx, "billing.period.update", period.propertyId);
+    const auth = await requirePermission(ctx, "billing.period.update", period.propertyId);
     if (period.status === "paid") {
       return { success: false, message: "Paid bills cannot be edited" };
     }
@@ -594,6 +634,20 @@ export const capturePeriod = mutation({
     if (nextStatus === "overdue" && period.status !== "overdue") {
       await notifyPaymentOverdue(ctx, period);
     }
+    const account = await ctx.db.get(period.accountId);
+    await recordAudit(ctx, {
+      propertyId: period.propertyId,
+      category: "finance",
+      action: "finance.bill_captured",
+      summary: `Captured ${args.amount} on ${account?.name ?? "a bill"}`,
+      entityType: "billPeriods",
+      entityId: period._id,
+      actorUserId: auth.user._id,
+      changes: {
+        before: { amount: period.amount ?? null, status: period.status },
+        after: { amount: args.amount, status: nextStatus, invoiceNumber: args.invoiceNumber?.trim() || null },
+      },
+    });
     return { success: true, message: "Bill captured" };
   },
 });

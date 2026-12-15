@@ -13,6 +13,7 @@ import {
 } from "./lib/barStock";
 import { cratePurchaseError, landedCratePurchase } from "../lib/crateCost";
 import { hasGranularPermission, requirePermission, scopeAuthContextToProperty } from "./lib/rbac";
+import { recordAudit } from "./lib/audit";
 
 const supplyCostValidator = v.object({
   label: v.string(),
@@ -34,7 +35,7 @@ export const createStoreInventory = mutation({
     reorderThreshold: v.number(),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, "inventory.create", args.propertyId);
+    const auth = await requirePermission(ctx, "inventory.create", args.propertyId);
     // Check if store inventory already exists for this beverage in this property
     const existingInventory = await ctx.db
       .query("storeInventories")
@@ -115,7 +116,7 @@ export const createStoreInventory = mutation({
         purchase.unitCost,
         purchase.totalCost,
       );
-      await ctx.db.insert("storeTransactions", {
+      const transactionId = await ctx.db.insert("storeTransactions", {
         propertyId: args.propertyId,
         beverageId: args.beverageId,
         txnType: "receive",
@@ -125,6 +126,18 @@ export const createStoreInventory = mutation({
         txnDate: now,
         txnDateKey: await propertyDateKey(ctx, args.propertyId, now),
         notes: "Opening quantity",
+      });
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: "inventory",
+        action: "inventory.store_received",
+        summary: `Received opening stock of ${purchase.qty} ${beverage.name}`,
+        entityType: "storeTransactions",
+        entityId: transactionId,
+        actorUserId: auth.user._id,
+        changes: {
+          after: { txnType: "receive", qty: purchase.qty, beverage: beverage.name },
+        },
       });
     }
 
@@ -320,7 +333,7 @@ export const updateStoreInventory = mutation({
       const now = Date.now();
       const txnDateKey = await propertyDateKey(ctx, storeInventory.propertyId, now);
       const newQty = await applyStoreQtyChange(ctx, storeInventory, delta);
-      await ctx.db.insert("storeTransactions", {
+      const transactionId = await ctx.db.insert("storeTransactions", {
         propertyId: storeInventory.propertyId,
         beverageId: storeInventory.beverageId,
         userId: auth.user._id,
@@ -329,6 +342,20 @@ export const updateStoreInventory = mutation({
         txnDate: now,
         txnDateKey,
         notes: "Administrator quantity correction",
+      });
+      const beverage = await ctx.db.get(storeInventory.beverageId);
+      await recordAudit(ctx, {
+        propertyId: storeInventory.propertyId,
+        category: "inventory",
+        action: "inventory.adjusted",
+        summary: `Corrected ${beverage?.name ?? "store"} quantity by ${delta}`,
+        entityType: "storeTransactions",
+        entityId: transactionId,
+        actorUserId: auth.user._id,
+        changes: {
+          before: { qtyInStore: storeInventory.qtyInStore },
+          after: { qtyInStore: newQty, delta },
+        },
       });
       await maybeOpenReorderAlert(ctx, {
         propertyId: storeInventory.propertyId,

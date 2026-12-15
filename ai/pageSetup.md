@@ -125,6 +125,30 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Rendering Strategy: SSR**
 - **Reason**: Requires authentication (admin-only), role assignments change frequently, includes real-time counts, permission-based access
 
+**Live route:** `/admin/user/role` (`roles.read`). Create, update, and delete pass the selected property into the audit row.
+
+---
+
+### 5b. Role changes (`/admin/user/role/audit`)
+**Purpose**: Audit trail of role create, update, and delete
+
+**Permission:** `roles.read`
+
+**Columns:**
+- Performed by: administrator name and email
+- Action: Created, updated, or deleted
+- Role: name captured on the row (still shown after delete)
+- Changes: previous and new granted permissions. Open the row for the lists. Summary counts added and removed keys
+- Property: property selected when the change was saved
+- Timestamp: date and time
+
+**Data Fetching:**
+- `auditLogs` where `propertyId` is the selected property and `entityType` is `roles`, newest first (`listRoleChanges`)
+- Property picker when the caller can act at more than one property
+
+**Rendering Strategy: SSR**
+- **Reason**: The trail is written in the same transaction as the role change and must show the latest row immediately
+
 ---
 
 ### 6. Role Detail Page (`/roles/[roleId]`)
@@ -1703,13 +1727,14 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 
 ---
 
-### 60. Audit Logs Page (`/audit-logs`)
-**Purpose**: View system audit trail
+### 60. Audit Logs Page (`/admin/audit-logs`)
+**Purpose**: View the cross-module audit trail. Role permission history has its own screen: `/admin/user/role/audit`.
+
+**Permission:** `system.audit`
 
 **Data Fetching:**
-- Fetch all `AuditLog` records for current property (with pagination)
-- Include joined `User` and `Property` data
-- Filter by: `userId`, `action`, `entityType`, `entityId`, `timestamp`
+- Fetch `AuditLog` records for the current property, or organization scope (with pagination)
+- Filter by category
 - Sort by: `timestamp` DESC
 
 **Related Entities to Include:**

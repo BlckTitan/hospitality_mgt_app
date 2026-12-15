@@ -8,6 +8,7 @@ import {
   propertyDateKey,
 } from "./lib/barStock";
 import { formatVariance, recordNotification } from "./lib/notifications";
+import { recordAudit } from "./lib/audit";
 
 export const listStoreCounts = query({
   args: { propertyId: v.id("properties") },
@@ -267,6 +268,16 @@ export const postStoreCount = mutation({
       href: "/admin/bar-management/store-count",
     });
 
+    await recordAudit(ctx, {
+      propertyId: count.propertyId,
+      category: "inventory",
+      action: "inventory.store_count_posted",
+      summary: `Posted bar store count. Net variance ${formatVariance(netVarianceQty)}`,
+      entityType: "storeCounts",
+      entityId: count._id,
+      actorUserId: auth.user._id,
+      changes: { after: { netVarianceQty } },
+    });
     return {
       success: true,
       message: "Store count posted",

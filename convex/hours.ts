@@ -11,6 +11,7 @@ import {
   startOfUtcDay,
   utcDayFromIsoDate,
 } from "./lib/payrollHelpers";
+import { recordAudit } from "./lib/audit";
 
 async function rejectIfLocked(sheet: { lockedAt?: number }) {
   if (sheet.lockedAt) {
@@ -178,6 +179,22 @@ export const approveHours = mutation({
       approvedAt: Date.now(),
       updatedAt: Date.now(),
     });
+    const staff = await ctx.db.get(row.employeeId);
+    const name = staff ? `${staff.firstName} ${staff.lastName}`.trim() : "staff";
+    const day = new Date(row.workDate).toISOString().slice(0, 10);
+    await recordAudit(ctx, {
+      propertyId: row.propertyId,
+      category: "payroll",
+      action: "payroll.hours_approved",
+      summary: `Approved hours for ${name} on ${day}`,
+      entityType: "hours",
+      entityId: row._id,
+      actorUserId: auth.user._id,
+      changes: {
+        before: { status: row.status },
+        after: { status: "approved", regularHours: row.regularHours, overtimeHours: row.overtimeHours },
+      },
+    });
     return { success: true, message: "Hours approved" };
   },
 });
@@ -197,6 +214,19 @@ export const rejectHours = mutation({
       approvedBy: auth.user._id,
       approvedAt: Date.now(),
       updatedAt: Date.now(),
+    });
+    const staff = await ctx.db.get(row.employeeId);
+    const name = staff ? `${staff.firstName} ${staff.lastName}`.trim() : "staff";
+    const day = new Date(row.workDate).toISOString().slice(0, 10);
+    await recordAudit(ctx, {
+      propertyId: row.propertyId,
+      category: "payroll",
+      action: "payroll.hours_rejected",
+      summary: `Rejected hours for ${name} on ${day}`,
+      entityType: "hours",
+      entityId: row._id,
+      actorUserId: auth.user._id,
+      changes: { before: { status: row.status }, after: { status: "rejected" } },
     });
     return { success: true, message: "Hours rejected" };
   },

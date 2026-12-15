@@ -198,10 +198,11 @@ export async function getAuthContext(ctx: Ctx): Promise<AuthContext | null> {
   const permissionsByProperty: Record<string, Record<string, boolean>> = {};
 
   for (const userRole of userRoles) {
-    const propertyId = userRole.propertyId;
-    propertyIds.push(propertyId);
     const role = await ctx.db.get(userRole.roleId);
     if (!role) continue;
+
+    const propertyId = userRole.propertyId;
+    propertyIds.push(propertyId);
 
     roles.push(role.name);
     if (!rolesByProperty[propertyId]) {

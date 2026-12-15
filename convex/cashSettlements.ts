@@ -6,6 +6,7 @@ import { propertyDateKey } from './lib/barStock';
 import { liabilityDateKey } from './staffLiabilities';
 import { currentUsersStaff, isActiveStatus, staffForUserAtProperty } from './lib/staffAccess';
 import { canViewTeamRecords, rolesForProperty } from './lib/staffScope';
+import { recordAudit } from './lib/audit';
 
 type DbCtx = MutationCtx | QueryCtx;
 
@@ -406,6 +407,25 @@ export const postCashSettlement = mutation({
       postedAt: now,
       createdAt: now,
       updatedAt: now,
+    });
+
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: 'finance',
+      action: 'finance.cash_up',
+      summary: `Posted cash-up. Cash variance ${varianceCash}, card variance ${varianceCard}`,
+      entityType: 'cashSettlements',
+      entityId: settlementId,
+      actorUserId: auth.user._id,
+      changes: {
+        after: {
+          countedCash: args.countedCash,
+          countedCard: args.countedCard,
+          varianceCash,
+          varianceCard,
+          settlementDateKey: dateKey,
+        },
+      },
     });
 
     let liabilityId: Id<'staffLiabilities'> | undefined;

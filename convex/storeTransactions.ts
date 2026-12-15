@@ -24,6 +24,7 @@ import {
 } from './lib/barStock';
 import { cratePurchaseError } from '../lib/crateCost';
 import { moveCatalogStockToBar, reverseTransactionEffect } from './lib/inventoryStock';
+import { recordAudit } from './lib/audit';
 
 const ISSUE_RECIPIENT_ROLES = new Set(['Bartender', 'Waiter']);
 
@@ -239,6 +240,16 @@ export const createStoreTransaction = mutation({
       if (issued.success === false) {
         return { success: false, message: issued.message };
       }
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: 'inventory',
+        action: 'inventory.store_issued',
+        summary: `Issued ${args.qty} ${beverage.name} from the bar store`,
+        entityType: 'storeTransactions',
+        entityId: issued.transactionId,
+        actorUserId: auth.user._id,
+        changes: { after: { txnType: 'issue', qty: args.qty, beverage: beverage.name } },
+      });
       return { success: true, message: 'Store transaction created successfully', id: issued.transactionId };
     }
 
@@ -273,6 +284,16 @@ export const createStoreTransaction = mutation({
         txnDateKey,
         notes: args.notes,
         inventoryTransactionId: posted.id,
+      });
+      await recordAudit(ctx, {
+        propertyId: args.propertyId,
+        category: 'inventory',
+        action: 'inventory.store_received',
+        summary: `Moved ${args.qty} ${beverage.name} from the storeroom into the bar`,
+        entityType: 'storeTransactions',
+        entityId: transactionId,
+        actorUserId: auth.user._id,
+        changes: { after: { txnType: 'receive', qty: args.qty, beverage: beverage.name } },
       });
       return {
         success: true,
@@ -313,6 +334,16 @@ export const createStoreTransaction = mutation({
       notes: args.notes,
     });
     await applyStoreQtyChange(ctx, inventory, receipt.purchase.qty);
+    await recordAudit(ctx, {
+      propertyId: args.propertyId,
+      category: 'inventory',
+      action: 'inventory.store_received',
+      summary: `Received ${receipt.purchase.qty} ${beverage.name} into the bar store`,
+      entityType: 'storeTransactions',
+      entityId: transactionId,
+      actorUserId: auth.user._id,
+      changes: { after: { txnType: 'receive', qty: receipt.purchase.qty, beverage: beverage.name } },
+    });
     return { success: true, message: 'Store transaction created successfully', id: transactionId };
   },
 });
@@ -528,6 +559,19 @@ export const updateStoreTransaction = mutation({
       ...(existing.inventoryTransactionId ? { inventoryTransactionId: existing.inventoryTransactionId } : {}),
     });
 
+    await recordAudit(ctx, {
+      propertyId: existing.propertyId,
+      category: 'inventory',
+      action: 'inventory.store_updated',
+      summary: `Updated a ${args.txnType} for the bar store`,
+      entityType: 'storeTransactions',
+      entityId: args.transactionId,
+      actorUserId: auth.user._id,
+      changes: {
+        before: { txnType: existing.txnType, qty: existing.qty },
+        after: { txnType: args.txnType, qty: args.qty ?? existing.qty },
+      },
+    });
     return { success: true, message: 'Store transaction updated successfully' };
   },
 });
@@ -549,6 +593,15 @@ export const deleteStoreTransaction = mutation({
       const reversed = await reverseTransactionEffect(ctx, linked);
       if (reversed.success === false) return { success: false, message: reversed.message };
       await ctx.db.delete(existing.inventoryTransactionId);
+      await recordAudit(ctx, {
+        propertyId: existing.propertyId,
+        category: 'inventory',
+        action: 'inventory.store_deleted',
+        summary: `Removed a bar store receipt of ${existing.qty}`,
+        entityType: 'storeTransactions',
+        entityId: args.transactionId,
+        changes: { before: { txnType: existing.txnType, qty: existing.qty } },
+      });
       await ctx.db.delete(args.transactionId);
       return { success: true, message: 'Receipt removed and stock returned to the storeroom' };
     }
@@ -597,6 +650,15 @@ export const deleteStoreTransaction = mutation({
       });
     }
     await applyStoreQtyChange(ctx, inventory, storeDelta);
+    await recordAudit(ctx, {
+      propertyId: existing.propertyId,
+      category: 'inventory',
+      action: 'inventory.store_deleted',
+      summary: `Removed a bar store ${existing.txnType} of ${existing.qty}`,
+      entityType: 'storeTransactions',
+      entityId: args.transactionId,
+      changes: { before: { txnType: existing.txnType, qty: existing.qty } },
+    });
     await ctx.db.delete(args.transactionId);
     return { success: true, message: 'Store transaction deleted successfully' };
   },

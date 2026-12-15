@@ -8,6 +8,7 @@ import {
   tryRequirePermission,
 } from "./lib/rbac";
 import { currentUsersStaff } from "./lib/staffAccess";
+import { recordAudit } from "./lib/audit";
 import {
   applyStorePurchaseCost,
   applyStoreQtyChange,
@@ -741,6 +742,14 @@ export const receiveBarPurchaseOrder = mutation({
       status: "received",
       receivedAt: now,
       updatedAt: now,
+    });
+    await recordAudit(ctx, {
+      propertyId: order.propertyId,
+      category: "inventory",
+      action: "inventory.bar_goods_received",
+      summary: `Received purchase order ${order.orderNumber} into the bar store`,
+      entityType: "barPurchaseOrders",
+      entityId: order._id,
     });
     return {
       success: true,

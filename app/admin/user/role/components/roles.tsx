@@ -22,13 +22,16 @@ interface RoleProps {
   updatedAt: number;
 }
 
-const Roles = () => {
+const Roles = ({ propertyId }: { propertyId?: Id<'properties'> }) => {
   const removeRole = useMutation(api.roles.deleteRole);
 
   const handleDelete = async (id: string, name: string) => {
     if (!confirm('Are you sure you want to delete role: ' + name + '?')) return;
     try {
-      const response = await removeRole({ role_id: id as Id<'roles'> });
+      const response = await removeRole({
+        role_id: id as Id<'roles'>,
+        ...(propertyId ? { propertyId } : {}),
+      });
 
       if (response.success === true) {
         toast.success(response.message);
@@ -88,7 +91,7 @@ const Roles = () => {
             <i className='icon'><FcDocument /></i>
           </a>
           <a
-            href={`/admin/user/role/edit?role_id=${row._id}`}
+            href={`/admin/user/role/edit?role_id=${row._id}${propertyId ? `&propertyId=${propertyId}` : ''}`}
             className='!mr-2 !no-underline !text-amber-400'
             title="Edit role"
           >

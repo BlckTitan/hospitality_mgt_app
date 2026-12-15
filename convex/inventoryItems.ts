@@ -6,6 +6,7 @@ import { maybeCreateRestockTask } from './lib/taskAssignment';
 import { postInventoryTransaction } from './lib/inventoryStock';
 import { currentUsersStaff } from './lib/staffAccess';
 import { recalculateRecipesForInventoryItem } from './lib/restaurantCost';
+import { recordAudit } from './lib/audit';
 
 export const getAllInventoryItems = query({
   args: { propertyId: v.id('properties') },
@@ -236,7 +237,7 @@ export const correctInventoryUnitCost = mutation({
   handler: async (ctx, args) => {
     const item = await ctx.db.get(args.inventoryItemId);
     if (!item) return { success: false, message: 'Inventory item does not exist' };
-    await requirePermission(ctx, 'inventory.update', item.propertyId);
+    const auth = await requirePermission(ctx, 'inventory.update', item.propertyId);
     const reason = args.reason.trim();
     if (reason.length < 5) {
       return { success: false, message: 'Explain why this cost is being corrected (at least 5 characters)' };
@@ -253,6 +254,19 @@ export const correctInventoryUnitCost = mutation({
       updatedAt: now,
     });
     await recalculateRecipesForInventoryItem(ctx, item._id);
+    await recordAudit(ctx, {
+      propertyId: item.propertyId,
+      category: 'inventory',
+      action: 'inventory.cost_corrected',
+      summary: `Corrected unit cost for ${item.name}`,
+      entityType: 'inventoryItems',
+      entityId: item._id,
+      actorUserId: auth.user._id,
+      changes: {
+        before: { unitCost: item.unitCost ?? null },
+        after: { unitCost: args.unitCost, reason },
+      },
+    });
     return { success: true, message: 'Unit cost corrected' };
   },
 });

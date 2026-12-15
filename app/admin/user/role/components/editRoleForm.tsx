@@ -28,7 +28,7 @@ type FormData = {
 };
 
 export function FormComponent({
-  id, name, summary, reportsTo, descriptionSummary, responsibilities, qualifications, permissions: initialPermissions, isSystemRole
+  id, name, summary, reportsTo, descriptionSummary, responsibilities, qualifications, permissions: initialPermissions, isSystemRole, propertyId,
 }: {
   id: Id<'roles'>;
   name: string;
@@ -39,6 +39,7 @@ export function FormComponent({
   qualifications?: string;
   permissions: any;
   isSystemRole: boolean;
+  propertyId?: Id<'properties'>;
 }) {
   const updateRole = useMutation(api.roles.updateRole);
   const [permissions, setPermissions] = useState<Record<string, boolean>>(
@@ -86,6 +87,7 @@ export function FormComponent({
         },
         permissions: permissions,
         isSystemRole: data.isSystemRole,
+        ...(propertyId ? { propertyId } : {}),
       });
 
       if (response.success === false) {

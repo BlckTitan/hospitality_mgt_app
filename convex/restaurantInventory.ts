@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import { requirePermission } from './lib/rbac';
 import { applyRestaurantStockChange, RESTAURANT_STOCK_TYPES } from './lib/restaurantStock';
 import { recalculateRecipesForRestaurantInventoryItem } from './lib/restaurantCost';
+import { recordAudit } from './lib/audit';
 
 const stockTypeValidator = v.union(
   v.literal('receive'),
@@ -228,6 +229,23 @@ export const recordMovement = mutation({
       performedByUserId: auth.user._id,
     });
     if (posted.success === false) return posted;
+
+    await recordAudit(ctx, {
+      propertyId: item.propertyId,
+      category: 'inventory',
+      action: 'inventory.restaurant_movement',
+      summary: `Recorded ${args.transactionType} of ${args.quantity} for ${item.name}`,
+      entityType: 'restaurantInventoryItems',
+      entityId: item._id,
+      actorUserId: auth.user._id,
+      changes: {
+        after: {
+          transactionType: args.transactionType,
+          quantity: args.quantity,
+          reason: args.reason ?? null,
+        },
+      },
+    });
 
     if (args.transactionType === 'receive' && args.unitCost !== undefined) {
       await recalculateRecipesForRestaurantInventoryItem(ctx, args.itemId);
