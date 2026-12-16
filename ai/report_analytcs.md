@@ -74,7 +74,7 @@ Sales by category / SKU,Revenue by `beverage.category`; top 5 and slowest 5 SKUs
 
 6. Employee turnover (live on the dashboard Staff tab and the top of `/admin/staff`)
 
-This is people turnover, not inventory turnover. Query: `getStaffTurnover` (`staff.read`). Calculation: `lib/staffTurnover.ts`.
+This is people turnover, not inventory turnover. Query: `getStaffTurnover` (`staff.read` on the selected `propertyId`). Calculation: `lib/staffTurnover.ts`.
 
 Metric,Calculation,Where
 Headcount,People employed now, including on leave,Staff tab and staff page strip

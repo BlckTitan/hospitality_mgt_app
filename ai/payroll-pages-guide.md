@@ -11,7 +11,7 @@ Sidebar: **Payroll** → Payroll, Time off, Payroll settings. **Shift Management
 1. Set **Country** on the property (create, edit, or setup). `NG` seeds the Nigeria pack; anything else uses **generic**.
 2. Open **Payroll settings**. If nothing is seeded, choose the country and click **Seed Payroll settings**.
 3. Confirm there is a default **Pay cycle**. Add Time-off types, Pay item types, Holidays, and Extra pay rules as needed.
-4. On **Staff**, each person who should be paid needs a `staffs` row (login is optional). New staff are scoped to the current property.
+4. On **Staff**, each person who should be paid needs a `staffs` row (login is optional). New staff are created for the property selected on that page. `createStaff` requires that `propertyId` and checks `staff.create` there.
 
 Then the usual cycle is: define department shifts, onboard staff, start/end shift (or finalize an ad-hoc Shift), approve **Hours** / **Time off** → **Start payroll** → **Prepare pay** → someone else **Approve payroll** → **Download payment files** → a user who did not approve **Mark as paid**.
 
@@ -138,7 +138,7 @@ Bank CSV for `paymentMethod = bank`. Cash / mobile list for everyone else. Gener
 
 ### Staff — `/admin/staff`, `/admin/staff/view?staff_id=`, `/admin/staff/myProfile`
 
-People master (`staffs` only). New staff get the current property, an employee number, employment type, opening Pay history, onboarding checklist, and the default department shift. Change bank / pay type via Pay history before you rely on payment files. Link a User login to Staff before they can use Attendance Tracker or My profile. Terminate hides the row from the default list; it does not hard-delete. Supervisors do not see salary, tax ID, or bank.
+People master (`staffs` only). New staff are stored on the property selected on `/admin/staff`. The form sends that `propertyId`. They get an employee number, employment type, opening Pay history, onboarding checklist, and the default department shift. Change bank / pay type via Pay history before you rely on payment files. Link a User login to Staff before they can use Attendance Tracker or My profile. Terminate hides the row from the default list; it does not hard-delete. Supervisors do not see salary, tax ID, or bank.
 
 ---
 

@@ -29,6 +29,9 @@ import {
  * before the handler. When it returns an auth context, the handler receives
  * that context as `ctx.caller`. Convex's own `ctx.auth` is left unchanged.
  *
+ * `ctx.caller` is `null` only for `{ public }` and `{ identity }`. Every other
+ * mode throws before the handler, so `ctx.caller` is an `AuthContext`.
+ *
  * - `{ permission, propertyArg? }` calls `requirePermission`
  * - `{ authenticated: true }` requires a signed-in user who already has a profile
  * - `{ identity: true }` requires a signed-in identity, including first login before a profile exists
@@ -50,6 +53,11 @@ export type MutationAccess =
   | { check: (ctx: MutationCtx, args: any) => Promise<AuthContext> };
 
 type AnyAccess = QueryAccess | MutationAccess;
+
+/** Signed-out modes do not attach a profile. Every other mode has already required one. */
+type CallerForAccess<Access> = Access extends { public: true } | { identity: true }
+  ? null
+  : AuthContext;
 
 type ValidatorLike =
   | PropertyValidators
@@ -101,7 +109,7 @@ function register<Ctx extends QueryCtx | MutationCtx>(
     args?: unknown;
     returns?: unknown;
     access: AnyAccess;
-    handler: (ctx: Ctx & { caller: AuthContext | null }, ...args: any[]) => any;
+    handler: (ctx: Ctx & { caller: any }, ...args: any[]) => any;
   },
 ) {
   const raw: { args?: unknown; returns?: unknown; handler: (ctx: Ctx, ...args: any[]) => any } = {
@@ -117,6 +125,7 @@ function register<Ctx extends QueryCtx | MutationCtx>(
 }
 
 export function query<
+  Access extends QueryAccess,
   ArgsValidator extends ValidatorLike = void,
   ReturnsValidator extends ValidatorLike = void,
   ReturnValue extends ReturnValueForOptionalValidator<ReturnsValidator> = any,
@@ -125,9 +134,9 @@ export function query<
 >(config: {
   args?: ArgsValidator;
   returns?: ReturnsValidator;
-  access: QueryAccess;
+  access: Access;
   handler: (
-    ctx: QueryCtx & { caller: AuthContext | null },
+    ctx: QueryCtx & { caller: CallerForAccess<NoInfer<Access>> },
     ...args: OneOrZeroArgs
   ) => ReturnValue;
 }): RegisteredQuery<"public", ArgsArrayToObject<OneOrZeroArgs>, ReturnValue> {
@@ -135,6 +144,7 @@ export function query<
 }
 
 export function mutation<
+  Access extends MutationAccess,
   ArgsValidator extends ValidatorLike = void,
   ReturnsValidator extends ValidatorLike = void,
   ReturnValue extends ReturnValueForOptionalValidator<ReturnsValidator> = any,
@@ -143,9 +153,9 @@ export function mutation<
 >(config: {
   args?: ArgsValidator;
   returns?: ReturnsValidator;
-  access: MutationAccess;
+  access: Access;
   handler: (
-    ctx: MutationCtx & { caller: AuthContext | null },
+    ctx: MutationCtx & { caller: CallerForAccess<NoInfer<Access>> },
     ...args: OneOrZeroArgs
   ) => ReturnValue;
 }): RegisteredMutation<"public", ArgsArrayToObject<OneOrZeroArgs>, ReturnValue> {

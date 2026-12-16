@@ -117,11 +117,11 @@ Money: format with the selected property’s `currency` (same pattern as invento
 
 ## Staff turnover
 
-`getStaffTurnover` in `convex/staff.ts`. `staff.read` via `tryRequirePermission`. A missing permission returns `{ success: false, message }` and does not throw. Args: optional `propertyId`, `now` (client clock — the query does not read `Date.now()`), optional `start` and `end` (`end` exclusive, same cash-period bounds as P&L).
+`getStaffTurnover` in `convex/staff.ts`. `staff.read` via `tryRequirePermission` on the given property. A missing permission returns `{ success: false, message }` and does not throw. Args: required `propertyId`, `now` (client clock — the query does not read `Date.now()`), optional `start` and `end` (`end` exclusive, same cash-period bounds as P&L).
 
-When `propertyId` is omitted, use the first property where the caller has `staff.read` (the same property as `listStaff`). When `start` and `end` are omitted, use the current calendar year in the property timezone (`cashPeriodBounds`). An incomplete or reversed range returns `{ success: false }`.
+`propertyId` is the property selected on the calling screen. When `start` and `end` are omitted, use the current calendar year in the property timezone (`cashPeriodBounds`). An incomplete or reversed range returns `{ success: false }`.
 
-The dashboard Staff tab passes the selected property and month or year bounds (default **year**; Previous / Next / This year). The strip at the top of `/admin/staff` omits the range, so it is always that property’s current year. Both surfaces use `StaffTurnoverPanel`.
+The dashboard Staff tab passes the selected property and month or year bounds (default **year**; Previous / Next / This year). The strip at the top of `/admin/staff` passes the same property as the staff list and omits the range, so it is that property’s current year. Both surfaces use `StaffTurnoverPanel`.
 
 The page guide section is `turnover` (`dashboardPageGuide.tsx`).
 

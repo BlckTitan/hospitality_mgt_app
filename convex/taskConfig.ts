@@ -1,7 +1,9 @@
 
 import { v } from 'convex/values';
+import type { Id } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
-import { ensureSlaDefaults, MODULE_PERMS, SLA_SEEDS } from './lib/taskAssignment';
+import { ensureSlaDefaults, MODULE_PERMS, SLA_SEEDS, type TaskModule } from './lib/taskAssignment';
 import { recordAudit } from './lib/audit';
 import { mutation, query } from './lib/functions';
 
@@ -35,7 +37,7 @@ export const listTemplates = query({
 
 export const upsertTemplate = mutation({
   access: {
-    check: async (ctx, args) =>
+    check: async (ctx: MutationCtx, args: { module: TaskModule; propertyId: Id<"properties"> }) =>
       requirePermission(ctx, MODULE_PERMS[args.module].assign, args.propertyId),
   },
   args: {
@@ -116,7 +118,7 @@ export const seedSlaDefaults = mutation({
 
 export const updateSlaDefault = mutation({
   access: {
-    check: async (ctx, args) =>
+    check: async (ctx: MutationCtx, args: { module: TaskModule; propertyId: Id<"properties"> }) =>
       requirePermission(ctx, MODULE_PERMS[args.module].assign, args.propertyId),
   },
   args: {

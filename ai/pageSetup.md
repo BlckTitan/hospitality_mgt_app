@@ -999,12 +999,13 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Manage staff records (Convex table `staffs`; no `employees` table)
 
 **Data Fetching:**
-- Turnover strip at the top, above the filters: `getStaffTurnover` with `now` and no period (current calendar year in the property timezone). Same property as the list. Headcount, hired, left, turnover, on leave, average tenure. Spec: `ai/dashboard.md` (Staff turnover).
-- Fetch `staffs` for current property (pagination). Default `employmentStatus = active`; toggle to include terminated.
+- Property: `listAccessibleProperties`. When the caller can switch properties and more than one property is accessible, a Property dropdown sets the page property. Otherwise the page uses the first accessible property. That id is passed to the turnover strip, `listStaff`, and the create form.
+- Turnover strip at the top, above the filters: `getStaffTurnover` with that `propertyId`, `now`, and no period (current calendar year in the property timezone). Headcount, hired, left, turnover, on leave, average tenure. Spec: `ai/dashboard.md` (Staff turnover).
+- Fetch `staffs` with `listStaff` for that `propertyId` (`staff.read` on that property; pagination). Default `employmentStatus = active`; toggle to include terminated.
 - Include joined `User` (if linked), department, employment type, employee number, manager name, assigned Department shift, pending change-request count
 - Filter by: `employmentStatus`, `department`, `employmentType`, name
 - Sort by: lastName, firstName, `dateRecruited`
-- Create (`+`) and edit (`/admin/staff/edit?staff_id=`). On create and department change, assign the department’s default **Department shift**. Auto-generate `employeeNumber`. Link a User login before Attendance Tracker.
+- Create (`+`) calls `createStaff` with that same `propertyId`. Access is `staff.create` on the submitted property. The form loads managers (`listManagers`) and department shifts (`listShiftTemplates`) for that id. On create and department change, assign the department’s default **Department shift**. Auto-generate `employeeNumber`. Link a User login before Attendance Tracker. Edit is `/admin/staff/edit?staff_id=`.
 - Terminate replaces delete. Compensation columns only when `staff.compensation.read`.
 
 **Related Entities to Include:**
