@@ -1,7 +1,7 @@
 import { MutationCtx, QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
-import { hasGranularPermission, requireAuthenticated, requirePermission, scopeAuthContextToProperty, tryRequirePermission } from './lib/rbac';
+import { requireAuthenticated, requirePermission, scopeAuthContextToProperty, tryRequirePermission } from './lib/rbac';
 import { unassignStaffFromOpenWork } from './lib/taskAssignment';
 import {
   assignDefaultShiftTemplate,
@@ -224,18 +224,17 @@ export const getStaff = query({
 });
 
 export const listStaff = query({
-  access: { permission: 'staff.read' },
+  access: { permission: 'staff.read', propertyArg: 'propertyId' },
   args: {
+    propertyId: v.id('properties'),
     includeTerminated: v.optional(v.boolean()),
     department: v.optional(v.string()),
     employmentType: v.optional(employmentTypeValidator),
   },
   handler: async (ctx, args) => {
     const auth = ctx.caller;
-    const propertyId = auth.propertyIds.find((id) =>
-      hasGranularPermission(scopeAuthContextToProperty(auth, id), 'staff.read'),
-    );
-    if (!propertyId) return [];
+    if (!auth) return [];
+    const propertyId = args.propertyId;
     const canSeePay = canReadCompensation(compensationAuth(auth, propertyId));
     const rows = await ctx.db
       .query('staffs')
@@ -257,16 +256,13 @@ export const listStaff = query({
 });
 
 export const listLinkableUsers = query({
-  access: { permission: 'staff.read' },
+  access: { permission: 'staff.read', propertyArg: 'propertyId' },
   args: {
+    propertyId: v.id('properties'),
     excludeStaffId: v.optional(v.id('staffs')),
   },
   handler: async (ctx, args) => {
-    const auth = ctx.caller;
-    const propertyId = auth.propertyIds[0];
-    if (!propertyId) {
-      return [];
-    }
+    const propertyId = args.propertyId;
 
     const roles = await ctx.db
       .query('userRoles')
@@ -274,9 +270,10 @@ export const listLinkableUsers = query({
       .collect();
     const userIds = [...new Set(roles.map((role) => role.userId))];
 
-    const currentStaff = args.excludeStaffId
+    const loadedStaff = args.excludeStaffId
       ? await ctx.db.get(args.excludeStaffId)
       : null;
+    const currentStaff = loadedStaff?.propertyId === propertyId ? loadedStaff : null;
     const allStaff = await ctx.db.query('staffs').collect();
     const takenUserIds = new Set(
       allStaff
@@ -300,12 +297,13 @@ export const listLinkableUsers = query({
 });
 
 export const listManagers = query({
-  access: { permission: 'staff.read' },
-  args: { excludeStaffId: v.optional(v.id('staffs')) },
+  access: { permission: 'staff.read', propertyArg: 'propertyId' },
+  args: {
+    propertyId: v.id('properties'),
+    excludeStaffId: v.optional(v.id('staffs')),
+  },
   handler: async (ctx, args) => {
-    const auth = ctx.caller;
-    const propertyId = auth.propertyIds[0];
-    if (!propertyId) return [];
+    const propertyId = args.propertyId;
     const rows = await ctx.db
       .query('staffs')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', propertyId))
@@ -324,13 +322,12 @@ export const listManagers = query({
 });
 
 export const getAllStaffs = query({
-  access: { permission: 'staff.read' },
-  handler: async (ctx) => {
+  access: { permission: 'staff.read', propertyArg: 'propertyId' },
+  args: { propertyId: v.id('properties') },
+  handler: async (ctx, args) => {
     const auth = ctx.caller;
-    const propertyId = auth.propertyIds.find((id) =>
-      hasGranularPermission(scopeAuthContextToProperty(auth, id), 'staff.read'),
-    );
-    if (!propertyId) return [];
+    if (!auth) return [];
+    const propertyId = args.propertyId;
     const canSeePay = canReadCompensation(compensationAuth(auth, propertyId));
     try {
       const staffs = await ctx.db
@@ -466,8 +463,9 @@ export const getStaffDetail = query({
 });
 
 export const createStaff = mutation({
-  access: { permission: 'staff.create' },
+  access: { permission: 'staff.create', propertyArg: 'propertyId' },
   args: {
+    propertyId: v.id('properties'),
     email: v.optional(v.string()),
     firstName: v.string(),
     lastName: v.string(),
@@ -510,8 +508,9 @@ export const createStaff = mutation({
   },
   handler: async (ctx, args) => {
     const auth = ctx.caller;
-    const propertyId = auth.propertyIds[0];
-    const canPay = canUpdateCompensation(auth);
+    if (!auth) return { success: false, message: 'Not authenticated' };
+    const propertyId = args.propertyId;
+    const canPay = canUpdateCompensation(compensationAuth(auth, propertyId));
 
     try {
       const trimmedImage = args.imageUrl?.trim();
@@ -1013,8 +1012,13 @@ export const upsertStaffPayItem = mutation({
 
 export const generateStaffDocumentUploadUrl = mutation({
   access: { permission: 'staff.update' },
-  args: {},
-  handler: async (ctx) => {
+  args: { employeeId: v.id('staffs') },
+  handler: async (ctx, args) => {
+    const staff = await ctx.db.get(args.employeeId);
+    if (!staff?.propertyId) {
+      throw new Error('Staff not found');
+    }
+    await requirePermission(ctx, 'staff.update', staff.propertyId);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -1472,7 +1476,7 @@ function turnoverPeriodLabel(start: number, end: number, timeZone: string): stri
 export const getStaffTurnover = query({
   access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
-    propertyId: v.optional(v.id('properties')),
+    propertyId: v.id('properties'),
     now: v.number(),
     start: v.optional(v.number()),
     end: v.optional(v.number()),
@@ -1521,14 +1525,7 @@ export const getStaffTurnover = query({
     if (!auth) {
       return { success: false as const, message: 'You do not have access to staff for this property.' };
     }
-    const propertyId =
-      args.propertyId ??
-      auth.propertyIds.find((id) =>
-        hasGranularPermission(scopeAuthContextToProperty(auth, id), 'staff.read'),
-      );
-    if (!propertyId) {
-      return { success: false as const, message: 'No property is available.' };
-    }
+    const propertyId = args.propertyId;
     const property = await ctx.db.get(propertyId);
     if (!property) {
       return { success: false as const, message: 'Property was not found.' };

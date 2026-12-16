@@ -211,11 +211,11 @@ export const getBeverage = query({
     if (!beverage) {
       return { success: false, data: null, message: 'Beverage not found' };
     }
-    await requirePermission(ctx, 'fnb.read', args.propertyId ?? beverage.propertyId);
+    if (args.propertyId && beverage.propertyId !== args.propertyId) {
+      return { success: false, data: null, message: 'Beverage does not belong to the specified property' };
+    }
+    await requirePermission(ctx, 'fnb.read', beverage.propertyId);
     try {
-      if (args.propertyId && beverage.propertyId !== args.propertyId) {
-        return { success: false, data: null, message: 'Beverage does not belong to the specified property' };
-      }
       return { success: true, data: await enrichBeverage(ctx, beverage) };
     } catch (error) {
       console.log(`Failed to fetch beverage: ${error}`);
@@ -319,7 +319,10 @@ export const updateBeverage = mutation({
     if (!beverage) {
       return { success: false, message: 'Beverage not found' };
     }
-    await requirePermission(ctx, 'fnb.update', args.propertyId ?? beverage.propertyId);
+    if (args.propertyId && beverage.propertyId !== args.propertyId) {
+      return { success: false, message: 'Beverage does not belong to the specified property' };
+    }
+    await requirePermission(ctx, 'fnb.update', beverage.propertyId);
     try {
       if (args.inventoryItemId) {
         const checked = await validateInventoryItem(ctx, args.inventoryItemId, beverage.propertyId);

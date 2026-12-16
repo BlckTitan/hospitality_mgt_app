@@ -113,7 +113,9 @@ export function FormComponent(props: {
   const terminateStaff = useMutation(api.staff.terminateStaff);
   const managers = useQuery(
     api.staff.listManagers,
-    isAuthenticated ? { excludeStaffId: props.id } : "skip",
+    isAuthenticated && props.propertyId
+      ? { propertyId: props.propertyId as Id<"properties">, excludeStaffId: props.id }
+      : "skip",
   );
   const templates = useQuery(
     api.shiftTemplates.listShiftTemplates,
@@ -545,6 +547,7 @@ export function FormComponent(props: {
       <h5 className="mb-3 mt-4">Login</h5>
       <div className={fieldRowClassName}>
         <UserAutocomplete
+          propertyId={props.propertyId ? (props.propertyId as Id<"properties">) : undefined}
           value={linkedUserId}
           excludeStaffId={props.id}
           error={errors.userId}

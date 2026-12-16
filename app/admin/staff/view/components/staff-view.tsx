@@ -427,7 +427,7 @@ export default function StaffViewComponent() {
                 onChange={async (event) => {
                   const file = event.target.files?.[0]
                   if (!file || !id) return
-                  const postUrl = await generateUploadUrl()
+                  const postUrl = await generateUploadUrl({ employeeId: id as Id<'staffs'> })
                   const result = await fetch(postUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': file.type },

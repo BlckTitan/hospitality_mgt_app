@@ -283,7 +283,7 @@ export async function requirePermission(
     throw new Error("Unauthorized");
   }
 
-  return authContext;
+  return scoped;
 }
 
 export async function tryRequirePermission(
@@ -298,7 +298,7 @@ export async function tryRequirePermission(
     ? scopeAuthContextToProperty(authContext, propertyId)
     : authContext;
   if (!hasGranularPermission(scoped, granularPermission)) return null;
-  return authContext;
+  return scoped;
 }
 
 export async function requireAuthenticated(ctx: Ctx): Promise<AuthContext> {

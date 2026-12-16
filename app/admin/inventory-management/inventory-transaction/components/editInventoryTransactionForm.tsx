@@ -48,7 +48,12 @@ export function EditInventoryTransactionForm({ transactionData, transactionId }:
   const locations = locationsResponse?.data || [];
 
   // Get all staffs for dropdown
-  const staffsResponse = useQuery(api.staff.getAllStaffs);
+  const staffsResponse = useQuery(
+    api.staff.getAllStaffs,
+    transactionData.inventoryItem?.propertyId
+      ? { propertyId: transactionData.inventoryItem.propertyId as Id<'properties'> }
+      : 'skip',
+  );
   const staffs = Array.isArray(staffsResponse) ? staffsResponse : [];
 
   const { register, handleSubmit, formState: { errors }, watch } = useForm<FormData>({

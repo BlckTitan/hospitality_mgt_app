@@ -35,7 +35,9 @@ export function FormComponent({ onSuccess, onClose, propertyId }: { onSuccess: (
   const locations = locationsResponse?.data || [];
 
   // Get all staffs for dropdown
-  const staffsResponse = useQuery(api.staff.getAllStaffs);
+  const staffsResponse = useQuery(api.staff.getAllStaffs, {
+    propertyId: propertyId as Id<'properties'>,
+  });
   const staffs = Array.isArray(staffsResponse) ? staffsResponse : [];
 
   const { register, handleSubmit, formState: { errors }, reset, watch } = useForm<FormData>({

@@ -1,10 +1,12 @@
 'use client'
 
+import { useState } from 'react';
 import { Button } from '../../../../../shared/button';
 import { useMutation, useQuery, useConvexAuth } from 'convex/react';
 import { toast } from 'sonner';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
+import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty';
 import { PunctualityStatusLabel } from '../../punctuality/components/punctualityReport';
 import { DEPARTMENT_LABELS, SHIFT_DEPARTMENTS } from '../../shift/components/validation';
 import { ExportBar } from '../../../../../shared/exportBar';
@@ -30,8 +32,16 @@ function clockLabel(method?: string | null) {
 
 export default function Attendance() {
   const { isAuthenticated } = useConvexAuth();
+  const canSelectProperty = useCanSelectProperty();
+  const propertiesResponse = useQuery(api.property.listAccessibleProperties, isAuthenticated ? {} : 'skip');
+  const properties = propertiesResponse?.data ?? [];
+  const [propertyId, setPropertyId] = useState('');
+  const currentPropertyId = (propertyId || properties[0]?._id || '') as Id<'properties'> | '';
   const duty = useQuery(api.attendance.getMyDuty, isAuthenticated ? {} : 'skip');
-  const floor = useQuery(api.attendance.getFloorDuty, isAuthenticated ? {} : 'skip');
+  const floor = useQuery(
+    api.attendance.getFloorDuty,
+    isAuthenticated && currentPropertyId ? { propertyId: currentPropertyId } : 'skip',
+  );
   const startShift = useMutation(api.attendance.startShift);
   const endShift = useMutation(api.attendance.endShift);
   const startShiftFor = useMutation(api.attendance.startShiftFor);
@@ -119,13 +129,29 @@ export default function Attendance() {
         )}
       </section>
 
-      {floor === undefined && (
+      {currentPropertyId && floor === undefined && (
         <p className="text-sm text-gray-600">Loading today&apos;s floor...</p>
       )}
       {floor?.canView && (
         <section>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h4 className="mb-0">Today&apos;s floor</h4>
+            {canSelectProperty && properties.length > 1 && (
+              <label className="text-sm">
+                Property
+                <select
+                  className="ml-2 border rounded px-2 py-1"
+                  value={currentPropertyId}
+                  onChange={(event) => setPropertyId(event.target.value)}
+                >
+                  {properties.map((property) => (
+                    <option key={property._id} value={property._id}>
+                      {property.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <ExportBar
               title="Today's floor"
               subtitle={floor.shiftDate}

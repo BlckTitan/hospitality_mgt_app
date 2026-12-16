@@ -4,6 +4,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import {
   AuthContext,
   requireAuthenticated,
+  scopeAuthContextToProperty,
   tryRequirePermission,
 } from "./lib/rbac";
 import { currentUtcHHmm } from "./lib/payrollHelpers";
@@ -182,8 +183,9 @@ async function resolveFloorAccess(ctx: DbCtx, propertyId: Id<"properties">) {
   const canRead = await tryRequirePermission(ctx, "staff.read", propertyId);
   const auth = canUpdate ?? canApprove ?? canRead;
   if (!auth) return null;
+  const scoped = scopeAuthContextToProperty(auth, propertyId);
   const canProxy = Boolean(canUpdate || canApprove);
-  const seeAll = Boolean(canUpdate || canSeeAllTeamRecords(auth) || (canRead && !canApprove));
+  const seeAll = Boolean(canUpdate || canSeeAllTeamRecords(scoped) || (canRead && !canApprove));
   return { auth, canProxy, canView: true, seeAll };
 }
 
@@ -436,7 +438,7 @@ export const getMyDuty = query({
         data: null,
       };
     }
-    const propertyId = staff.propertyId ?? auth.propertyIds[0];
+    const propertyId = staff.propertyId;
     if (!propertyId) {
       return { success: false, message: "Staff is not assigned to a property.", data: null };
     }
@@ -449,14 +451,11 @@ export const getMyDuty = query({
 
 export const getFloorDuty = query({
   access: { public: true, reason: "Handler returns its own result when access is missing." },
-  args: {},
-  handler: async (ctx) => {
-    const auth = await requireAuthenticated(ctx);
-    const propertyId = auth.propertyIds[0];
-    const shiftDate = propertyId ? await propertyDateKey(ctx, propertyId) : "";
-    if (!propertyId) {
-      return { success: true, canView: false, canProxy: false, shiftDate, data: [] };
-    }
+  args: { propertyId: v.id("properties") },
+  handler: async (ctx, args) => {
+    await requireAuthenticated(ctx);
+    const propertyId = args.propertyId;
+    const shiftDate = await propertyDateKey(ctx, propertyId);
     const access = await resolveFloorAccess(ctx, propertyId);
     if (!access) {
       return { success: true, canView: false, canProxy: false, shiftDate, data: [] };
@@ -516,7 +515,7 @@ export const getStaffTodayDuty = query({
     if (!staff) {
       return { success: false, message: "Staff not found.", data: null, canProxy: false };
     }
-    const propertyId = staff.propertyId ?? auth.propertyIds[0];
+    const propertyId = staff.propertyId;
     if (!propertyId) {
       return { success: false, message: "Staff is not assigned to a property.", data: null, canProxy: false };
     }
@@ -550,7 +549,7 @@ export const startShift = mutation({
     if (!staff) {
       return { success: false, message: "No staff record is linked to your login." };
     }
-    const propertyId = staff.propertyId ?? auth.propertyIds[0];
+    const propertyId = staff.propertyId;
     if (!propertyId) {
       return { success: false, message: "Staff is not assigned to a property." };
     }

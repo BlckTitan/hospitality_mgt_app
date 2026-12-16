@@ -26,16 +26,15 @@ async function denyBarRead(
 
 export const getAllBars = query({
   access: { public: true, reason: "Handler returns its own result when access is missing." },
-  args: { propertyId: v.optional(v.id('properties')) },
+  args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const denied = await denyBarRead(ctx, args.propertyId);
     if (denied) return { success: false, data: [], message: denied };
     try {
-      let barsQuery = ctx.db.query('bars');
-      if (args.propertyId) {
-        barsQuery = barsQuery.filter((q: any) => q.eq(q.field('propertyId'), args.propertyId));
-      }
-      const bars = await barsQuery.collect();
+      const bars = await ctx.db
+        .query('bars')
+        .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
+        .collect();
       return { success: true, data: bars };
     } catch (error) {
       console.log(`Failed to fetch bars: ${error}`);
@@ -46,16 +45,15 @@ export const getAllBars = query({
 
 export const getBars = query({
   access: { public: true, reason: "Handler returns its own result when access is missing." },
-  args: { propertyId: v.optional(v.id('properties')) },
+  args: { propertyId: v.id('properties') },
   handler: async (ctx, args) => {
     const denied = await denyBarRead(ctx, args.propertyId);
     if (denied) return { success: false, data: [], message: denied };
     try {
-      let barsQuery = ctx.db.query('bars');
-      if (args.propertyId) {
-        barsQuery = barsQuery.filter((q: any) => q.eq(q.field('propertyId'), args.propertyId));
-      }
-      const bars = await barsQuery.collect();
+      const bars = await ctx.db
+        .query('bars')
+        .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
+        .collect();
       return { success: true, data: bars };
     } catch (error) {
       console.log(`Failed to fetch bars: ${error}`);
@@ -72,12 +70,12 @@ export const getBar = query({
     if (!bar) {
       return { success: false, data: null, message: 'Bar not found' };
     }
-    const denied = await denyBarRead(ctx, args.propertyId ?? bar.propertyId);
+    if (args.propertyId && bar.propertyId !== args.propertyId) {
+      return { success: false, data: null, message: 'Bar does not belong to the specified property' };
+    }
+    const denied = await denyBarRead(ctx, bar.propertyId);
     if (denied) return { success: false, data: null, message: denied };
     try {
-      if (args.propertyId && bar.propertyId !== args.propertyId) {
-        return { success: false, data: null, message: 'Bar does not belong to the specified property' };
-      }
       return { success: true, data: bar };
     } catch (error) {
       console.log(`Failed to fetch bar: ${error}`);
@@ -132,9 +130,13 @@ export const updateBar = mutation({
     if (!bar) {
       return { success: false, message: 'Bar not found' };
     }
-    await requirePermission(ctx, 'fnb.update', args.propertyId ?? bar.propertyId);
+    if (args.propertyId && bar.propertyId !== args.propertyId) {
+      return { success: false, message: 'Bar does not belong to the specified property' };
+    }
+    await requirePermission(ctx, 'fnb.update', bar.propertyId);
     try {
-      const { barId, ...updates } = args;
+      const { barId, propertyId: _propertyId, ...updates } = args;
+      void _propertyId;
       await ctx.db.patch(barId, updates);
       return { success: true, message: 'Bar updated successfully' };
     } catch (error) {

@@ -28,12 +28,14 @@ export function applyLinkedUserToStaff(
 }
 
 export default function UserAutocomplete({
+  propertyId,
   value,
   onChange,
   excludeStaffId,
   error,
   inputWidth = 'w-1/2',
 }: {
+  propertyId?: Id<'properties'>
   value?: string
   onChange: (userId: string | undefined, user?: LinkableUser) => void
   excludeStaffId?: Id<'staffs'>
@@ -42,7 +44,9 @@ export default function UserAutocomplete({
 }) {
   const users = useQuery(
     api.staff.listLinkableUsers,
-    excludeStaffId ? { excludeStaffId } : {},
+    propertyId
+      ? { propertyId, ...(excludeStaffId ? { excludeStaffId } : {}) }
+      : 'skip',
   )
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)

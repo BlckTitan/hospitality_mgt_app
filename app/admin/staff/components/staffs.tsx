@@ -11,7 +11,7 @@ import ImageThumbnail from "../../../../shared/imageThumbnail";
 import { staffAvatarSrc } from "../../../../lib/staffAvatar";
 import { ExportBar } from "../../../../shared/exportBar";
 
-export default function Staff() {
+export default function Staff({ propertyId }: { propertyId?: Id<'properties'> }) {
   const [includeTerminated, setIncludeTerminated] = useState(false);
   const [department, setDepartment] = useState("");
   const [employmentType, setEmploymentType] = useState("");
@@ -22,8 +22,9 @@ export default function Staff() {
   const terminateStaff = useMutation(api.staff.terminateStaff);
   const rows = useQuery(
     api.staff.listStaff,
-    isAuthenticated
+    isAuthenticated && propertyId
       ? {
+          propertyId,
           includeTerminated,
           department: department || undefined,
           employmentType: employmentType
@@ -47,6 +48,10 @@ export default function Staff() {
       toast.error("Failed to terminate staff");
     }
   };
+
+  if (!propertyId) {
+    return <p className="p-4">Select a property</p>;
+  }
 
   if (rows === undefined) {
     return <p className="p-4">Loading</p>;

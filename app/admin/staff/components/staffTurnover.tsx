@@ -82,15 +82,14 @@ export function StaffTurnoverPanel({
 
   const report = useQuery(
     api.staff.getStaffTurnover,
-    !isAuthenticated
+    !isAuthenticated || !propertyId
       ? 'skip'
       : variant === 'dashboard'
-        ? propertyId
-          ? { propertyId, now, start: range.start, end: range.end }
-          : 'skip'
-        : { now },
+        ? { propertyId, now, start: range.start, end: range.end }
+        : { propertyId, now },
   );
 
+  if (!propertyId) return null;
   if (isLoading || (isAuthenticated && report === undefined)) {
     return <section className="border p-4 mb-4">Loading turnover…</section>;
   }

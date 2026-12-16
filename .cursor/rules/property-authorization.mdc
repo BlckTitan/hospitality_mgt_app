@@ -1,0 +1,31 @@
+---
+description: Property-scoped authorization for Convex queries and mutations
+globs: convex/**/*.ts
+alwaysApply: false
+---
+
+# Property context before the operation
+
+Every operation on a property-specific resource must establish that resource's property, then call `requirePermission` with that property id. An unscoped `requirePermission(ctx, permission)` only checks the caller's permissions merged across every property. That is not authorization for one property.
+
+Org-wide records (the role catalog, the user account itself) may stay unscoped. Property-owned rows may not.
+
+## How to scope
+
+1. **Selected property.** If the caller is acting in a chosen property, require that id in args and pass it through: `access: { permission, propertyArg: "propertyId" }`. `property_id` is the existing name on property records.
+2. **Resource id only.** Load the row first and use its `propertyId`. Do this in the handler or in `access: { check }`. The wrapper's unscoped `{ permission }` gate is not enough on its own.
+3. **Permission.** Call `requirePermission(ctx, permission, propertyId)` for that derived or selected id. A later filter such as `canReadUsersAtProperty` does not replace that call when the wrapper check was unscoped.
+4. **No first-property fallback.** Never use `auth.propertyIds[0]`, or "the first property where the permission holds," as the property for a write or a list. The selected property or the loaded row decides.
+5. **Uploads.** `generateUploadUrl` must be tied to an authorized property and the target resource. Check `requirePermission` on that property, and confirm the resource belongs to it, before issuing the URL and again when attaching the file.
+
+When changing `convex/lib/functions.ts`, keep property-scoped authorization the default. A new `{ permission }` access for property data includes `propertyArg`, or a `check` that loads the resource and passes its `propertyId`. Do not add another bare `requirePermission(ctx, permission)` for property data.
+
+```typescript
+// Selected property
+access: { permission: "staff.read", propertyArg: "propertyId" }
+
+// Resource id: load, then scope
+const staff = await ctx.db.get(args.staffId);
+if (!staff) throw new Error("Staff not found");
+await requirePermission(ctx, "staff.update", staff.propertyId);
+```

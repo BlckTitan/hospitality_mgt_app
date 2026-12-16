@@ -51,12 +51,13 @@ const DEPARTMENTS = [
   { value: "other", label: "Other" },
 ];
 
-export function FormComponent() {
+export function FormComponent({ propertyId }: { propertyId: Id<"properties"> }) {
   const { isAuthenticated } = useConvexAuth();
   const createStaff = useMutation(api.staff.createStaff);
-  const managers = useQuery(api.staff.listManagers, isAuthenticated ? {} : "skip");
-  const properties = useQuery(api.property.listAccessibleProperties, isAuthenticated ? {} : "skip");
-  const propertyId = properties?.data?.[0]?._id;
+  const managers = useQuery(
+    api.staff.listManagers,
+    isAuthenticated ? { propertyId } : "skip",
+  );
   const templates = useQuery(
     api.shiftTemplates.listShiftTemplates,
     propertyId ? { propertyId } : "skip",
@@ -102,6 +103,7 @@ export function FormComponent() {
   const onSubmit: SubmitHandler<FormData> = async (data) => {
     try {
       const response = await createStaff({
+        propertyId,
         firstName: data.firstName,
         lastName: data.lastName,
         phone: data.phone,
@@ -353,6 +355,7 @@ export function FormComponent() {
 
       <div className={fieldRowClassName}>
         <UserAutocomplete
+          propertyId={propertyId}
           value={linkedUserId}
           error={errors.userId}
           onChange={(userId, user) => {

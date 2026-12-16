@@ -5,6 +5,7 @@ import {
   AuthContext,
   requireAuthenticated,
   requirePermission,
+  scopeAuthContextToProperty,
   tryRequirePermission,
 } from "./lib/rbac";
 import { canSeeAllTeamRecords, currentUsersStaff, restrictToDirectReports } from "./lib/staffAccess";
@@ -87,7 +88,7 @@ export const getMyReport = query({
         data: null,
       };
     }
-    const propertyId = staff.propertyId ?? auth.propertyIds[0];
+    const propertyId = staff.propertyId;
     if (!propertyId) {
       return { success: false, message: "Staff is not assigned to a property.", data: null };
     }
@@ -134,7 +135,11 @@ export const getStaffReport = query({
       return { success: false, message: "Staff is not assigned to a property.", data: null };
     }
     const auth = await requirePunctualityRead(ctx, propertyId);
-    const denied = await assertCanViewStaffPunctuality(ctx, auth, args.staffId);
+    const denied = await assertCanViewStaffPunctuality(
+      ctx,
+      scopeAuthContextToProperty(auth, propertyId),
+      args.staffId,
+    );
     if (denied) {
       return { success: false, message: denied, data: null };
     }
@@ -177,7 +182,10 @@ export const listPropertySummary = query({
     department: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const auth = await requirePunctualityRead(ctx, args.propertyId);
+    const auth = scopeAuthContextToProperty(
+      await requirePunctualityRead(ctx, args.propertyId),
+      args.propertyId,
+    );
     if (!isIsoDate(args.fromDate) || !isIsoDate(args.toDate) || args.fromDate > args.toDate) {
       return { success: false, message: "Choose a valid date range.", data: [] };
     }
