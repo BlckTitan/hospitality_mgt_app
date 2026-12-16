@@ -7,6 +7,7 @@ import {
   canReadUsersAtProperty,
   enrichUserRole,
   findUserRoleDuplicate,
+  rememberRoleHome,
 } from './lib/userRoleAssignment';
 import { recordAudit } from './lib/audit';
 import { mutation, query } from './lib/functions';
@@ -94,6 +95,11 @@ export const createUserRole = mutation({
         return { success: false, message: 'Property does not exist' };
       }
 
+      const roleProperty = await rememberRoleHome(ctx, role, args.propertyId);
+      if (roleProperty) {
+        return { success: false, message: roleProperty };
+      }
+
       const adminGuard = await assertAdministratorAssignmentChange(ctx, authContext, {
         targetUserId: args.userId,
         propertyId: args.propertyId,
@@ -171,6 +177,11 @@ export const updateUserRole = mutation({
       }
       if (!property) {
         return { success: false, message: 'Property does not exist' };
+      }
+
+      const roleProperty = await rememberRoleHome(ctx, role, args.propertyId);
+      if (roleProperty) {
+        return { success: false, message: roleProperty };
       }
 
       const oldPropertyGuard = await assertAdministratorAssignmentChange(ctx, authContext, {

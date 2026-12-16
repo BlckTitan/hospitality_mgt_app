@@ -191,7 +191,7 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   '/admin/billing/accounts': { granular: 'billing.account.read' },
   '/admin/billing/accounts/edit': { granular: 'billing.account.update' },
   '/admin/billing/bills': { granular: 'billing.period.read' },
-  '/admin/audit-logs': { granular: 'system.audit' },
+  '/admin/audit-logs': { granular: 'system.admin' },
   '/admin/expenses': { granular: 'expenses.read' },
   '/admin/expenses/categories': { granular: 'expenses.read' },
 };

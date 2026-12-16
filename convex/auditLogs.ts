@@ -52,7 +52,7 @@ export const list = query({
       if (!args.propertyId) {
         throw new Error("Choose a property");
       }
-      await requirePermission(ctx, "system.audit", args.propertyId);
+      await requirePermission(ctx, "system.admin", args.propertyId);
       if (args.category) {
         const category = args.category;
         const propertyId = args.propertyId;
@@ -74,7 +74,7 @@ export const list = query({
 
     const auth = await requireAuthContext(ctx);
     const allowed = auth.propertyIds.some((propertyId) =>
-      hasGranularPermission(scopeAuthContextToProperty(auth, propertyId), "system.audit"),
+      hasGranularPermission(scopeAuthContextToProperty(auth, propertyId), "system.admin"),
     );
     if (!allowed) {
       throw new Error("Unauthorized");

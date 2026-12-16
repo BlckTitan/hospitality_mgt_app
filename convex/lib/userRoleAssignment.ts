@@ -1,5 +1,6 @@
-import { Id } from "../_generated/dataModel";
+import { Doc, Id } from "../_generated/dataModel";
 import { MutationCtx, QueryCtx } from "../_generated/server";
+import { ROLE_AUDIT_ENTITY } from "./auditLog";
 import {
   AuthContext,
   hasGranularPermission,
@@ -14,6 +15,87 @@ export type AssignmentGuardResult = { ok: true } | { ok: false; message: string 
 
 export function isAdministratorRoleName(name: string | undefined | null): boolean {
   return name === ADMINISTRATOR_ROLE_NAME;
+}
+
+const ROLE_PROPERTY_MISMATCH = "This role belongs to another property.";
+
+type RoleHome =
+  | { kind: "system" }
+  | { kind: "owned"; propertyId: Id<"properties"> }
+  | { kind: "shared"; propertyIds: Id<"properties">[] }
+  | { kind: "unset" };
+
+async function propertyIdsForRole(
+  ctx: Ctx,
+  roleId: Id<"roles">,
+): Promise<Id<"properties">[]> {
+  const assignments = await ctx.db
+    .query("userRoles")
+    .withIndex("by_roleId", (q) => q.eq("roleId", roleId))
+    .collect();
+  return [...new Set(assignments.map((row) => row.propertyId))];
+}
+
+async function createdAtProperty(
+  ctx: Ctx,
+  roleId: Id<"roles">,
+): Promise<Id<"properties"> | undefined> {
+  const audits = await ctx.db
+    .query("auditLogs")
+    .withIndex("by_entityType_entityId", (q) =>
+      q.eq("entityType", ROLE_AUDIT_ENTITY).eq("entityId", roleId),
+    )
+    .collect();
+  const created = audits
+    .filter((row) => row.action === "created" && row.propertyId)
+    .sort((a, b) => a.timestamp - b.timestamp)[0];
+  return created?.propertyId;
+}
+
+/** System roles are shared. A custom role belongs to the property where it was created. */
+async function classifyRoleHome(ctx: Ctx, role: Doc<"roles">): Promise<RoleHome> {
+  if (role.isSystemRole) return { kind: "system" };
+  if (role.propertyId) return { kind: "owned", propertyId: role.propertyId };
+
+  const created = await createdAtProperty(ctx, role._id);
+  if (created) return { kind: "owned", propertyId: created };
+
+  const used = await propertyIdsForRole(ctx, role._id);
+  if (used.length === 1) return { kind: "owned", propertyId: used[0] };
+  if (used.length > 1) return { kind: "shared", propertyIds: used };
+  return { kind: "unset" };
+}
+
+function roleHomeMismatch(home: RoleHome, propertyId: Id<"properties">): string | null {
+  if (home.kind === "system" || home.kind === "unset") return null;
+  if (home.kind === "owned") {
+    return home.propertyId === propertyId ? null : ROLE_PROPERTY_MISMATCH;
+  }
+  return home.propertyIds.includes(propertyId) ? null : ROLE_PROPERTY_MISMATCH;
+}
+
+export async function rolePropertyError(
+  ctx: Ctx,
+  role: Doc<"roles">,
+  propertyId: Id<"properties">,
+): Promise<string | null> {
+  return roleHomeMismatch(await classifyRoleHome(ctx, role), propertyId);
+}
+
+/** Reject a cross-property custom role, and store the home property once it is known. */
+export async function rememberRoleHome(
+  ctx: MutationCtx,
+  role: Doc<"roles">,
+  propertyId: Id<"properties">,
+): Promise<string | null> {
+  const home = await classifyRoleHome(ctx, role);
+  const mismatch = roleHomeMismatch(home, propertyId);
+  if (mismatch) return mismatch;
+  if (role.isSystemRole || role.propertyId) return null;
+  if (home.kind === "shared") return null;
+  const owned = home.kind === "owned" ? home.propertyId : propertyId;
+  await ctx.db.patch(role._id, { propertyId: owned, updatedAt: Date.now() });
+  return null;
 }
 
 export function canReadUsersAtProperty(

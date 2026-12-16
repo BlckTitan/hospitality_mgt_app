@@ -49,6 +49,7 @@ import type * as lib_deskOperator from "../lib/deskOperator.js";
 import type * as lib_dutyContext from "../lib/dutyContext.js";
 import type * as lib_expenseCategoryCatalog from "../lib/expenseCategoryCatalog.js";
 import type * as lib_fieldText from "../lib/fieldText.js";
+import type * as lib_functions from "../lib/functions.js";
 import type * as lib_inventoryStock from "../lib/inventoryStock.js";
 import type * as lib_listSearch from "../lib/listSearch.js";
 import type * as lib_lodgingRevenue from "../lib/lodgingRevenue.js";
@@ -175,6 +176,7 @@ declare const fullApi: ApiFromModules<{
   "lib/dutyContext": typeof lib_dutyContext;
   "lib/expenseCategoryCatalog": typeof lib_expenseCategoryCatalog;
   "lib/fieldText": typeof lib_fieldText;
+  "lib/functions": typeof lib_functions;
   "lib/inventoryStock": typeof lib_inventoryStock;
   "lib/listSearch": typeof lib_listSearch;
   "lib/lodgingRevenue": typeof lib_lodgingRevenue;

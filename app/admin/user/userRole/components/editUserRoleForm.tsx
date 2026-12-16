@@ -9,6 +9,7 @@ import { yupResolver } from "@hookform/resolvers/yup";
 import { toast } from "sonner";
 import { Button } from '../../../../../shared/button';
 import { Id } from "../../../../../convex/_generated/dataModel";
+import { roleFitsProperty } from "../../../../../lib/roleProperty";
 
 type FormData = {
   id: Id<'userRoles'>;
@@ -32,7 +33,7 @@ export function FormComponent({
   const rolesResult = useQuery(api.roles.getAllRoles);
   const propertiesResult = useQuery(api.property.getAllProperties);
 
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<FormData>({
+  const { register, handleSubmit, formState: { errors }, reset, watch } = useForm<FormData>({
     resolver: yupResolver(formSchema) as any,
     defaultValues: {
       userId: userId,
@@ -64,7 +65,12 @@ export function FormComponent({
   };
 
   const users = usersResult?.data || [];
-  const roles = rolesResult?.data || [];
+  const selectedPropertyId = watch("propertyId");
+  const roles = (rolesResult?.data || []).filter(
+    (role) =>
+      roleFitsProperty(role, selectedPropertyId) ||
+      (role._id === roleId && selectedPropertyId === propertyId),
+  );
   const properties = propertiesResult?.data || [];
 
   return (

@@ -38,8 +38,8 @@ export function samePermissionGrants(
 }
 
 /**
- * Roles are global. The trail still records the property the administrator was acting at.
- * One eligible property is used when the client does not send one.
+ * The property recorded for a custom role is also the property that role may be assigned at.
+ * System roles stay shared. One eligible property is used when the client does not send one.
  */
 export function resolveRoleChangeProperty(
   auth: AuthContext,

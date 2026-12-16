@@ -43,6 +43,8 @@ export default defineSchema({
     ),
     permissions: v.any(), // JSON object defining permissions
     isSystemRole: v.boolean(),
+    // Custom roles belong to the property where they were created. System roles omit this and stay shared.
+    propertyId: v.optional(v.id("properties")),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

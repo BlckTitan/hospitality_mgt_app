@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import InputComponent from "../../../../shared/input";
 import { Button } from '../../../../shared/button';
 import { useState } from "react";
+import { roleFitsProperty } from "../../../../lib/roleProperty";
 
 type FormData = {
   email: string;
@@ -50,7 +51,7 @@ export function InviteUserForm({ onSuccess, onClose }: InviteUserFormProps) {
   const roles = useQuery(api.roles.getAllRoles) || { success: true, data: [] };
   const properties = useQuery(api.property.getAllProperties) || { success: true, data: [] };
 
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<FormData>({
+  const { register, handleSubmit, formState: { errors }, reset, watch } = useForm<FormData>({
     defaultValues: {
       email: '',
       roleId: '',
@@ -93,7 +94,7 @@ goToList('/admin/user');
             className="w-full border rounded p-2"
           >
             <option value="">Select a role</option>
-            {roles.data?.map((role) => (
+            {roles.data?.filter((role) => roleFitsProperty(role, watch("propertyId"))).map((role) => (
               <option key={role._id} value={role._id}>
                 {role.name}
               </option>

@@ -121,6 +121,7 @@ export const createRole = mutation({
       ...(description !== undefined ? { description } : {}),
       permissions,
       isSystemRole: false,
+      propertyId: property.propertyId,
       createdAt: now,
       updatedAt: now,
     });

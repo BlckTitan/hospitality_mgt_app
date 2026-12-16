@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import { UserJSON } from "@clerk/backend";
 import { v, Validator } from "convex/values";
 import { getAuthContext, hasGranularPermission, requireAuthenticated, requirePermission, scopeAuthContextToProperty } from "./lib/rbac";
-import { assertAdministratorAssignmentChange } from "./lib/userRoleAssignment";
+import { assertAdministratorAssignmentChange, rememberRoleHome, rolePropertyError } from "./lib/userRoleAssignment";
 import {
   fulfillPendingInviteForUser,
   normalizeInviteEmail,
@@ -642,6 +642,11 @@ async function authorizeNewInvite(
     return { success: false, message: "Role does not exist" };
   }
 
+  const roleProperty = await rolePropertyError(ctx, role, args.propertyId);
+  if (roleProperty) {
+    return { success: false, message: roleProperty };
+  }
+
   const adminGuard = await assertAdministratorAssignmentChange(ctx, authContext, {
     propertyId: args.propertyId,
     existingRoleName: null,
@@ -692,6 +697,10 @@ export const createPendingInvite = mutation({
     const gate = await authorizeNewInvite(ctx, args);
     if (gate.success === false) {
       return { success: false as const, message: gate.message };
+    }
+    const roleProperty = await rememberRoleHome(ctx, gate.role, args.propertyId);
+    if (roleProperty) {
+      return { success: false as const, message: roleProperty };
     }
     const { authContext, email } = gate;
 

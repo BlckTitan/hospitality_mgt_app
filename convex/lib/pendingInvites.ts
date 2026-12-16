@@ -1,5 +1,6 @@
 import { Id } from "../_generated/dataModel";
 import { MutationCtx } from "../_generated/server";
+import { rememberRoleHome } from "./userRoleAssignment";
 
 /** Clerk may preserve original casing; we store/compare lowercase for reliable matching. */
 export function normalizeInviteEmail(email: string): string {
@@ -46,6 +47,12 @@ export async function fulfillPendingInviteForUser(
   if (!invitedRole) {
     await ctx.db.patch(pendingInvite._id, { status: "revoked" });
     return { success: false, message: "Invited role no longer exists" };
+  }
+
+  const roleProperty = await rememberRoleHome(ctx, invitedRole, pendingInvite.propertyId);
+  if (roleProperty) {
+    await ctx.db.patch(pendingInvite._id, { status: "revoked" });
+    return { success: false, message: roleProperty };
   }
 
   // Guard against duplicate webhook / login retries creating twin userRoles rows.

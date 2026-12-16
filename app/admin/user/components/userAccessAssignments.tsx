@@ -8,6 +8,7 @@ import { Button } from '../../../../shared/button';
 import Spinner from '../../../../shared/spinner';
 import { toast } from 'sonner';
 import { usePermissions } from '../../../../hooks/usePermissions';
+import { roleFitsProperty } from '../../../../lib/roleProperty';
 
 export function UserAccessAssignments({ userId }: { userId: Id<'users'> }) {
   const { hasGranularPermission } = usePermissions();
@@ -146,7 +147,12 @@ export function UserAccessAssignments({ userId }: { userId: Id<'users'> }) {
                           handleRoleChange(row._id, row.propertyId, event.target.value)
                         }
                       >
-                        {roles.map((role: { _id: string; name: string }) => (
+                        {roles
+                          .filter(
+                            (role: { _id: string; name: string; isSystemRole?: boolean; propertyId?: string }) =>
+                              role._id === row.roleId || roleFitsProperty(role, row.propertyId),
+                          )
+                          .map((role: { _id: string; name: string }) => (
                           <option key={role._id} value={role._id}>
                             {role.name}
                           </option>
@@ -193,7 +199,20 @@ export function UserAccessAssignments({ userId }: { userId: Id<'users'> }) {
                 id="assignPropertyId"
                 className="w-full border rounded p-2"
                 value={propertyId}
-                onChange={(event) => setPropertyId(event.target.value)}
+                onChange={(event) => {
+                  const nextPropertyId = event.target.value;
+                  setPropertyId(nextPropertyId);
+                  const selected = roles.find((role: { _id: string }) => role._id === roleId);
+                  if (
+                    selected &&
+                    !roleFitsProperty(
+                      selected as { isSystemRole?: boolean; propertyId?: string },
+                      nextPropertyId,
+                    )
+                  ) {
+                    setRoleId('');
+                  }
+                }}
               >
                 <option value="">Select a property</option>
                 {properties.map((property: { _id: string; name: string }) => (
@@ -212,7 +231,11 @@ export function UserAccessAssignments({ userId }: { userId: Id<'users'> }) {
                 onChange={(event) => setRoleId(event.target.value)}
               >
                 <option value="">Select a role</option>
-                {roles.map((role: { _id: string; name: string }) => (
+                {roles
+                  .filter((role: { _id: string; isSystemRole?: boolean; propertyId?: string }) =>
+                    roleFitsProperty(role, propertyId),
+                  )
+                  .map((role: { _id: string; name: string }) => (
                   <option key={role._id} value={role._id}>
                     {role.name}
                   </option>

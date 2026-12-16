@@ -95,7 +95,6 @@ const navItems = [
   {id: 13, href: "/admin/maintenance", label: "Maintenance", icon: <FcList />, subLink: [
     {id: 1301, href: '/admin/maintenance', label: 'Work orders'},
   ]},
-  {id: 15, href: "/admin/audit-logs", label: "Audit trail", icon: <MdHistory className="text-slate-600" /> },
 ];
 
 function NavSkeleton() {
@@ -120,7 +119,8 @@ export default function Navigation() {
   const path = usePathname()
   const { user, isLoaded } = useUser();
   const signedInName = useSignedInName();
-  const { canAccessRoute, isLoading } = usePermissions();
+  const { canAccessRoute, hasGranularPermission, isLoading } = usePermissions();
+  const canOpenAudit = hasGranularPermission('system.admin');
   const [menuOpen, setMenuOpen] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -238,6 +238,20 @@ export default function Navigation() {
                       role="menu"
                       className="absolute right-0 top-[calc(100%+0.35rem)] z-50 min-w-40 rounded-md border border-neutral-200 bg-white py-1 shadow-lg"
                     >
+                      {canOpenAudit ? (
+                        <>
+                          <p className="px-3 pb-0.5 pt-1 text-xs font-medium uppercase tracking-wide text-neutral-500">Settings</p>
+                          <Link
+                            href="/admin/audit-logs"
+                            role="menuitem"
+                            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-neutral-800 no-underline hover:bg-neutral-100"
+                            onClick={() => setProfileOpen(false)}
+                          >
+                            <MdHistory className="text-lg" />
+                            <span>Audit trail</span>
+                          </Link>
+                        </>
+                      ) : null}
                       <SignOutButton redirectUrl="/">
                         <button
                           type="button"
@@ -306,6 +320,15 @@ export default function Navigation() {
                 })}
 
                 <div className="w-full h-fit py-2 px-3 mt-8 mb-6 lg:hidden">
+                  {canOpenAudit ? (
+                    <div className="mb-3">
+                      <p className="mb-1 text-xs font-medium uppercase tracking-wide text-neutral-500">Settings</p>
+                      <Link href="/admin/audit-logs" className="flex w-full items-center !text-[#333] no-underline">
+                        <i className="icon mr-2"><MdHistory /></i>
+                        <span>Audit trail</span>
+                      </Link>
+                    </div>
+                  ) : null}
                   <SignOutButton redirectUrl="/">
                     <button className="w-full flex !text-[#333]">
                       <i className="icon mr-2"><MdLogout /></i>
