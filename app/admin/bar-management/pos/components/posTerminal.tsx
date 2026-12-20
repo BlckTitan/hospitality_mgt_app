@@ -10,6 +10,8 @@ import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-management/components/money'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
+import { PaymentReferenceField } from '../../../../../shared/paymentReferenceField'
+import { transactionRefError } from '../../../../../lib/paymentReference'
 
 type OrderMode = 'bar' | 'room_service'
 type TenderMethod = 'cash' | 'card' | 'room_charge' | 'other'
@@ -40,6 +42,7 @@ export default function PosTerminal() {
   const [category, setCategory] = useState<string>('All')
   const [tenderMethod, setTenderMethod] = useState<TenderMethod>('cash')
   const [tenderAmount, setTenderAmount] = useState('')
+  const [transactionRefLastDigits, setTransactionRefLastDigits] = useState('')
   const [busy, setBusy] = useState(false)
   const [salesUserId, setSalesUserId] = useState('')
   const [saleBarId, setSaleBarId] = useState('')
@@ -253,11 +256,20 @@ export default function PosTerminal() {
     if (tenderMethod === 'room_charge' && reservationId && !order.reservationId) {
       await handleLinkRoom()
     }
+    const refError = transactionRefError(tenderMethod, transactionRefLastDigits)
+    if (refError) {
+      toast.error(refError)
+      return
+    }
     setBusy(true)
     try {
       const response = await settleOrder({
         orderId,
-        tenders: [{ paymentMethod: tenderMethod, amount }],
+        tenders: [{
+          paymentMethod: tenderMethod,
+          amount,
+          ...(transactionRefLastDigits ? { transactionRefLastDigits } : {}),
+        }],
       })
       if (!response.success) {
         toast.error(response.message)
@@ -265,6 +277,7 @@ export default function PosTerminal() {
       }
       toast.success(response.message)
       setTenderAmount('')
+      setTransactionRefLastDigits('')
       if (response.data?.status === 'settled') {
         setOrderId(null)
       }
@@ -294,6 +307,7 @@ export default function PosTerminal() {
   const handleNewCheck = () => {
     setOrderId(null)
     setTenderAmount('')
+    setTransactionRefLastDigits('')
   }
 
   const resumeOrder = (id: Id<'orders'>, orderType: OrderMode) => {
@@ -301,6 +315,7 @@ export default function PosTerminal() {
     setTenderMethod(orderType === 'room_service' ? 'room_charge' : 'cash')
     setOrderId(id)
     setTenderAmount('')
+    setTransactionRefLastDigits('')
   }
 
   return (
@@ -588,6 +603,7 @@ export default function PosTerminal() {
                 variant={tenderMethod === id ? 'dark' : 'outline-secondary'}
                 onClick={() => {
                   setTenderMethod(id)
+                  setTransactionRefLastDigits('')
                   if (order && tenderAmount === '') {
                     setTenderAmount(String(order.balanceDue))
                   }
@@ -609,6 +625,12 @@ export default function PosTerminal() {
               onChange={(e) => setTenderAmount(e.target.value)}
             />
           </label>
+          <PaymentReferenceField
+            method={tenderMethod}
+            value={transactionRefLastDigits}
+            onChange={setTransactionRefLastDigits}
+            className={tenderInputClassName + ' mt-1 text-left'}
+          />
           <div className="flex gap-2">
             <Button
               variant="outline-dark"

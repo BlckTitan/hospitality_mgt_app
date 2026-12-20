@@ -266,7 +266,8 @@ Waiter and Bartender, who is linked to the bar and has an F&B shift there.
   open. The stock sheet for that calendar day may still be saved and finalized
   after the shift has ended, and the sale stays with the waiter who worked it.
 - `orders.serverUserId` and `orders.employeeId` are that waiter. The payment
-  `createdBy` stays the login that settled the check.
+  `createdBy` stays the login that settled the check. A card tender stores the
+  last 4 RRN digits. Other stores the last 4 digits of the transaction reference.
 - `getSalesByUserPeriod` and the hub waiter ranks include only Waiter and
   Bartender logins.
 

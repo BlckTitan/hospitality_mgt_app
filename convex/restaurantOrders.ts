@@ -11,6 +11,7 @@ import { applyRestaurantStockChange } from './lib/restaurantStock';
 import { rowMatchesSearch } from './lib/rowSearch';
 import { activeSearchTerm, docsById, offsetPage } from './lib/listSearch';
 import { recordAudit } from './lib/audit';
+import { resolvedTransactionRef } from './lib/paymentReference';
 import { mutation, query } from './lib/functions';
 
 const orderTypeValidator = v.union(
@@ -36,6 +37,7 @@ const tenderMethodValidator = v.union(
 const tenderLineValidator = v.object({
   paymentMethod: tenderMethodValidator,
   amount: v.number(),
+  transactionRefLastDigits: v.optional(v.string()),
 });
 
 const stationValidator = v.union(
@@ -174,8 +176,13 @@ async function insertOrderPayment(
     paymentMethod: string;
     createdBy: Id<'users'>;
     now: number;
+    transactionRefLastDigits?: string;
   },
 ) {
+  const resolvedRef = resolvedTransactionRef(args.paymentMethod, args.transactionRefLastDigits);
+  if (resolvedRef && 'error' in resolvedRef) {
+    throw new Error(resolvedRef.error);
+  }
   const paymentId = await ctx.db.insert('payments', {
     propertyId: args.propertyId,
     paymentType: 'restaurant_order',
@@ -187,6 +194,12 @@ async function insertOrderPayment(
     paidAt: args.now,
     createdBy: args.createdBy,
     createdAt: args.now,
+    ...(resolvedRef && !('error' in resolvedRef)
+      ? {
+          transactionRefKind: resolvedRef.transactionRefKind,
+          transactionRefLastDigits: resolvedRef.transactionRefLastDigits,
+        }
+      : {}),
   });
   await recordAudit(ctx, {
     propertyId: args.propertyId,
@@ -196,7 +209,19 @@ async function insertOrderPayment(
     entityType: 'payments',
     entityId: paymentId,
     actorUserId: args.createdBy,
-    changes: { after: { amount: args.amount, paymentMethod: args.paymentMethod, orderId: args.orderId } },
+    changes: {
+      after: {
+        amount: args.amount,
+        paymentMethod: args.paymentMethod,
+        orderId: args.orderId,
+        ...(resolvedRef && !('error' in resolvedRef)
+          ? {
+              transactionRefKind: resolvedRef.transactionRefKind,
+              transactionRefLastDigits: resolvedRef.transactionRefLastDigits,
+            }
+          : {}),
+      },
+    },
   });
   return paymentId;
 }
@@ -1161,7 +1186,7 @@ async function settleWithTenders(
   ctx: MutationCtx,
   args: {
     orderId: Id<'restaurantOrders'>;
-    tenders: Array<{ paymentMethod: string; amount: number }>;
+    tenders: Array<{ paymentMethod: string; amount: number; transactionRefLastDigits?: string }>;
     allowOpenTabOnly?: boolean;
   },
 ) {
@@ -1197,6 +1222,10 @@ async function settleWithTenders(
     if (tender.paymentMethod === 'room_charge' && !fresh.reservationId) {
       return { success: false as const, message: 'Link a reservation before using room charge' };
     }
+    const resolvedRef = resolvedTransactionRef(tender.paymentMethod, tender.transactionRefLastDigits);
+    if (resolvedRef && 'error' in resolvedRef) {
+      return { success: false as const, message: resolvedRef.error };
+    }
   }
 
   const now = Date.now();
@@ -1208,6 +1237,7 @@ async function settleWithTenders(
       paymentMethod: tender.paymentMethod,
       createdBy: auth.user._id,
       now,
+      transactionRefLastDigits: tender.transactionRefLastDigits,
     });
     if (tender.paymentMethod === 'room_charge' && fresh.reservationId) {
       const posted = await applyRoomChargeToReservation(ctx, {

@@ -15,6 +15,7 @@ import { ReservationLifecycleActions, ReservationStatusBadge } from "./reservati
 import { useDeskOperator } from "../../components/deskOperator";
 import { formatPropertyMoney, usePropertyCurrency } from "../../../inventory-management/components/money";
 import { formatPropertyWhen } from "../../stayDates";
+import { formatDeskPaymentSummaries } from "../../../../../lib/paymentReference";
 
 const RESERVATION_STATUSES = [
   { value: 'all', label: 'All statuses' },
@@ -47,6 +48,11 @@ interface ReservationProps {
     balance: number;
     depositCoversStay: boolean;
   };
+  deskPayments?: Array<{
+    paymentMethod: string;
+    transactionRefKind?: string | null;
+    transactionRefLastDigits?: string | null;
+  }>;
   status: string;
   stayKind?: 'overnight' | 'short';
   durationHours?: number;
@@ -216,6 +222,13 @@ const Reservations = ({ propertyId, timeZone }: { propertyId: string; timeZone?:
           })()}
         </span>
       )
+    },
+    {
+      label: 'Payment',
+      key: 'deskPayments',
+      render: (_value, row) => (
+        <span>{formatDeskPaymentSummaries(row.deskPayments)}</span>
+      ),
     },
     {
       label: 'Status',

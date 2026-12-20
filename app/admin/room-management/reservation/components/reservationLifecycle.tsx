@@ -11,14 +11,18 @@ import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
 import { formatPropertyMoney } from '../../../inventory-management/components/money';
 import { useDeskOperator } from '../../components/deskOperator';
+import { PaymentReferenceField } from '../../../../../shared/paymentReferenceField';
+import { formatTransactionRef, transactionRefError } from '../../../../../lib/paymentReference';
 
 type PaymentMethod = 'cash' | 'card' | 'bank_transfer' | 'other';
 
 type PaymentEvidence = {
-  kind: 'receipt' | 'cash_attestation';
+  kind: 'receipt' | 'cash_attestation' | 'transaction_ref';
   fileName?: string | null;
   note?: string | null;
   fileUrl?: string | null;
+  transactionRefKind?: string | null;
+  transactionRefLastDigits?: string | null;
   createdAt: number;
 };
 
@@ -27,6 +31,8 @@ type ReservationPayment = {
   amount: number;
   paymentMethod: string;
   paidAt?: number;
+  transactionRefKind?: string | null;
+  transactionRefLastDigits?: string | null;
   evidence?: PaymentEvidence | null;
 };
 
@@ -60,6 +66,68 @@ const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
+export function DepositPaymentFields({
+  amount,
+  method,
+  cashAttested,
+  transactionRefLastDigits,
+  onMethodChange,
+  onCashAttestedChange,
+  onTransactionRefChange,
+}: {
+  amount: number;
+  method: PaymentMethod | '';
+  cashAttested: boolean;
+  transactionRefLastDigits: string;
+  onMethodChange: (method: PaymentMethod | '') => void;
+  onCashAttestedChange: (value: boolean) => void;
+  onTransactionRefChange: (value: string) => void;
+}) {
+  if (!(amount > 0.009)) return null;
+
+  return (
+    <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <label className="text-sm sm:col-span-2">
+        Payment type *
+        <select
+          value={method}
+          onChange={(event) => {
+            onMethodChange(event.target.value as PaymentMethod | '');
+            onCashAttestedChange(false);
+            onTransactionRefChange('');
+          }}
+          className="mt-1 w-full rounded border p-2"
+        >
+          <option value="">Choose how this deposit was paid</option>
+          {PAYMENT_METHODS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {method === 'cash' && (
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={cashAttested}
+            onChange={(event) => onCashAttestedChange(event.target.checked)}
+          />
+          <span>Cash received and counted at the desk</span>
+        </label>
+      )}
+      {method && method !== 'cash' && (
+        <PaymentReferenceField
+          method={method}
+          value={transactionRefLastDigits}
+          onChange={onTransactionRefChange}
+        />
+      )}
+    </div>
+  );
+}
+
 export function ReservationStatusBadge({ status }: { status: string }) {
   const config = STATUS_LABEL[status] || { bg: 'bg-gray-400', text: status };
   return (
@@ -86,39 +154,48 @@ export function ReservationPaymentHistory({
     <div className="mb-4 rounded border border-gray-200 p-3">
       <p className="mb-2 text-xs uppercase tracking-wide text-gray-500">Payment evidence</p>
       <ul className="mb-0 space-y-2 text-sm">
-        {payments.map((payment) => (
-          <li key={payment._id} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-100 pb-2 last:border-0 last:pb-0">
-            <div>
-              <p className="mb-0 font-medium">
-                {formatPropertyMoney(payment.amount, currency)} · {payment.paymentMethod.replace('_', ' ')}
-              </p>
-              <p className="mb-0 text-gray-600">
-                {payment.paidAt ? new Date(payment.paidAt).toLocaleString() : '—'}
-              </p>
-              {payment.evidence?.kind === 'cash_attestation' && (
-                <p className="mb-0 text-gray-700">
-                  Cash attested{payment.evidence.note ? `: ${payment.evidence.note}` : ''}
+        {payments.map((payment) => {
+          const recordedRef = formatTransactionRef(
+            payment.evidence?.transactionRefKind ?? payment.transactionRefKind ?? undefined,
+            payment.evidence?.transactionRefLastDigits ?? payment.transactionRefLastDigits ?? undefined,
+          );
+          return (
+            <li key={payment._id} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-100 pb-2 last:border-0 last:pb-0">
+              <div>
+                <p className="mb-0 font-medium">
+                  {formatPropertyMoney(payment.amount, currency)} · {payment.paymentMethod.replace('_', ' ')}
                 </p>
-              )}
-              {payment.evidence?.kind === 'receipt' && (
-                <p className="mb-0 text-gray-700">
-                  Receipt: {payment.evidence.fileName || 'file'}
-                  {payment.evidence.fileUrl ? (
-                    <>
-                      {' · '}
-                      <a href={payment.evidence.fileUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline">
-                        View
-                      </a>
-                    </>
-                  ) : null}
+                <p className="mb-0 text-gray-600">
+                  {payment.paidAt ? new Date(payment.paidAt).toLocaleString() : '—'}
                 </p>
-              )}
-              {!payment.evidence && (
-                <p className="mb-0 text-amber-700">No evidence on file</p>
-              )}
-            </div>
-          </li>
-        ))}
+                {payment.evidence?.kind === 'cash_attestation' && (
+                  <p className="mb-0 text-gray-700">
+                    Cash attested{payment.evidence.note ? `: ${payment.evidence.note}` : ''}
+                  </p>
+                )}
+                {recordedRef && (
+                  <p className="mb-0 text-gray-700">{recordedRef}</p>
+                )}
+                {payment.evidence?.kind === 'receipt' && (
+                  <p className="mb-0 text-gray-700">
+                    Receipt: {payment.evidence.fileName || 'file'}
+                    {payment.evidence.fileUrl ? (
+                      <>
+                        {' · '}
+                        <a href={payment.evidence.fileUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline">
+                          View
+                        </a>
+                      </>
+                    ) : null}
+                  </p>
+                )}
+                {!payment.evidence && !recordedRef && (
+                  <p className="mb-0 text-amber-700">No evidence on file</p>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -152,7 +229,6 @@ export function ReservationLifecycleActions({
   const checkInReservation = useMutation(api.reservations.checkInReservation);
   const checkOutReservation = useMutation(api.reservations.checkOutReservation);
   const cancelReservation = useMutation(api.reservations.cancelReservation);
-  const generateUploadUrl = useMutation(api.reservations.generateReservationPaymentUploadUrl);
 
   const [busy, setBusy] = useState(false);
   const [collecting, setCollecting] = useState<'check-in' | 'check-out' | null>(null);
@@ -177,7 +253,7 @@ export function ReservationLifecycleActions({
   const [amount, setAmount] = useState(balance);
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [cashAttested, setCashAttested] = useState(false);
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [transactionRefLastDigits, setTransactionRefLastDigits] = useState('');
   const roomDue = Math.max(0, Math.round((dueStay - dueDeposit - dueCash) * 100) / 100);
   const appliedToRoom = Math.min(roomDue, Number.isFinite(amount) ? Math.max(0, amount) : 0);
   const removedFromStay = Math.round((roomDue - appliedToRoom) * 100) / 100;
@@ -197,7 +273,7 @@ export function ReservationLifecycleActions({
         toast.success(response.message);
         setCollecting(null);
         setCashAttested(false);
-        setReceiptFile(null);
+        setTransactionRefLastDigits('');
       } else {
         toast.error(response.message);
       }
@@ -213,7 +289,7 @@ export function ReservationLifecycleActions({
     setAmount(balance);
     setMethod('cash');
     setCashAttested(false);
-    setReceiptFile(null);
+    setTransactionRefLastDigits('');
     setCollecting(kind);
   };
 
@@ -246,7 +322,7 @@ export function ReservationLifecycleActions({
     setAmount(due);
     setMethod('cash');
     setCashAttested(false);
-    setReceiptFile(null);
+    setTransactionRefLastDigits('');
     setCollecting('check-out');
   };
 
@@ -261,43 +337,27 @@ export function ReservationLifecycleActions({
         toast.error('Confirm cash was received and counted');
         return;
       }
-      if (method !== 'cash' && !receiptFile) {
-        toast.error('Attach a receipt or transfer confirmation');
-        return;
+      if (method !== 'cash') {
+        const refError = transactionRefError(method, transactionRefLastDigits);
+        if (refError) {
+          toast.error(refError);
+          return;
+        }
       }
     }
 
     let evidence:
       | {
           cashAttested?: boolean;
-          evidenceStorageId?: Id<'_storage'>;
-          evidenceFileName?: string;
-          evidenceMimeType?: string;
-          evidenceFileSize?: number;
+          transactionRefLastDigits?: string;
         }
       | undefined;
 
     if (collected > 0) {
       if (method === 'cash') {
         evidence = { cashAttested: true };
-      } else if (receiptFile) {
-        const postUrl = await generateUploadUrl({ reservationId, ...desk.userArgs });
-        const result = await fetch(postUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': receiptFile.type || 'application/octet-stream' },
-          body: receiptFile,
-        });
-        if (!result.ok) {
-          toast.error('Failed to upload payment evidence');
-          return;
-        }
-        const { storageId } = (await result.json()) as { storageId: Id<'_storage'> };
-        evidence = {
-          evidenceStorageId: storageId,
-          evidenceFileName: receiptFile.name,
-          evidenceMimeType: receiptFile.type || undefined,
-          evidenceFileSize: receiptFile.size,
-        };
+      } else {
+        evidence = { transactionRefLastDigits };
       }
     }
 
@@ -386,7 +446,7 @@ export function ReservationLifecycleActions({
                       onChange={(event) => {
                         setMethod(event.target.value as PaymentMethod);
                         setCashAttested(false);
-                        setReceiptFile(null);
+                        setTransactionRefLastDigits('');
                       }}
                       className="mt-1 w-full rounded border p-2"
                     >
@@ -409,15 +469,11 @@ export function ReservationLifecycleActions({
                     </label>
                   )}
                   {needsEvidence && method !== 'cash' && (
-                    <label className="text-sm sm:col-span-2">
-                      Receipt / transfer confirmation *
-                      <input
-                        type="file"
-                        accept="image/*,.pdf"
-                        className="mt-1 block w-full text-sm"
-                        onChange={(event) => setReceiptFile(event.target.files?.[0] ?? null)}
-                      />
-                    </label>
+                    <PaymentReferenceField
+                      method={method}
+                      value={transactionRefLastDigits}
+                      onChange={setTransactionRefLastDigits}
+                    />
                   )}
                 </div>
                 <Modal.Footer>
@@ -526,7 +582,7 @@ export function ReservationLifecycleActions({
             ? 'Cash you collect settles the room. A balance you leave at zero is removed from the stay charge. A deposit is not taken again. Food and extra nights are collected at checkout.'
             : canCheckOut
               ? 'Checkout collects only the balance still due. Extra nights added on the retainer list are included in that balance.'
-              : 'Payment over zero needs evidence — cash attestation or a receipt file.'}
+              : 'Payment over zero needs evidence — cash attestation, the last 4 digits of the RRN from the POS printout, or the last 4 digits of the sending account.'}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {canConfirm && (

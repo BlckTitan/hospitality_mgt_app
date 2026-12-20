@@ -1493,16 +1493,48 @@ export default defineSchema({
     amount: v.number(),
     paymentMethod: v.string(), // cash, card, bank_transfer, check
     status: v.string(), // pending, completed, failed, refunded
-    // False when reservation desk cash is stored only on this payment, not also on depositAmount.
+    // True when this row is the booking deposit already stored on depositAmount.
+    // False when reservation desk cash is stored only on this payment.
     includedInDeposit: v.optional(v.boolean()),
     // Front-office shift that took a reservation payment. Older rows omit it.
     shiftId: v.optional(v.id("shifts")),
     paidAt: v.optional(v.number()),
     createdBy: v.id("users"),
     createdAt: v.number(),
+    // Last 4 digits used to match a card, transfer, or other electronic payment to the company account.
+    transactionRefKind: v.optional(
+      v.union(v.literal("rrn"), v.literal("sender_account"), v.literal("reference")),
+    ),
+    transactionRefLastDigits: v.optional(v.string()),
   })
     .index("by_propertyId", ["propertyId"])
+    .index("by_propertyId_and_paidAt", ["propertyId", "paidAt"])
     .index("by_reference", ["referenceType", "referenceId"]),
+
+  // Cash uses attestation. Card / transfer / other store last digits.
+  // Older card / transfer rows may still have a receipt file in _storage.
+  reservationPaymentDocuments: defineTable({
+    reservationId: v.id("reservations"),
+    paymentId: v.id("payments"),
+    kind: v.union(
+      v.literal("receipt"),
+      v.literal("cash_attestation"),
+      v.literal("transaction_ref"),
+    ),
+    storageId: v.optional(v.id("_storage")),
+    fileName: v.optional(v.string()),
+    mimeType: v.optional(v.string()),
+    fileSize: v.optional(v.number()),
+    note: v.optional(v.string()),
+    transactionRefKind: v.optional(
+      v.union(v.literal("rrn"), v.literal("sender_account"), v.literal("reference")),
+    ),
+    transactionRefLastDigits: v.optional(v.string()),
+    uploadedBy: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_reservationId", ["reservationId"])
+    .index("by_paymentId", ["paymentId"]),
 
   // ============================================
   // Document Management

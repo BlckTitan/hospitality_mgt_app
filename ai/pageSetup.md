@@ -308,7 +308,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Data Fetching:**
 - Fetch all `Reservation` records for current property (with pagination)
 - Include joined `Guest`, `Room`, `RoomType`, and `bookedBy` (User name/email from `bookedByUserId`)
-- Include `Payment` records for each reservation (optional on list)
+- Include desk `Payment` summaries (`deskPayments`) for the Payment column: cash, or card / transfer / other with the last 4 digits stored on the payment
 - Filter by: `status`, `checkInDate`, `checkOutDate`, `guestId`, `roomId`, `source`
 - Sort by: `checkInDate`, `createdAt`, `confirmationNumber`
 
@@ -319,7 +319,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 - Overnight form can mark **May extend**
 - One submit → `createReservation` with either `guestId` or `newGuest`; server sets `bookedByUserId` from the receptionist on the desk
 - An administrator is not a receptionist. The reservation dropdown lists every active receptionist at the property, on duty or not. Administrators are left out. The administrator picks one; that person is recorded on the booking
-- Deposit cannot be more than the room charge. When the deposit covers the room charge and nothing incidental is due, check-in does not take cash. The list shows Deposit and Balance beside the stay total. Balance is the room charge plus food-and-beverage incidentals, minus the booking deposit, minus completed desk payments. A negative balance is shown as a credit. Checkout of an overnight guest uses the balance after unused nights are released.
+- Deposit cannot be more than the room charge. A deposit above zero requires a payment type. Cash needs desk attestation. Card needs the last 4 digits of the RRN from the POS printout. Bank transfer needs the last 4 digits of the sending account. Other needs the last 4 digits of the transaction reference. `createReservation` stores `depositAmount` and a `Payment` (`includedInDeposit: true`) so the list can show the method and last 4 digits without counting the money twice. Raising the deposit on edit records a payment only for the increase. When the deposit covers the room charge and nothing incidental is due, check-in does not take cash. The list shows Deposit, Balance, and Payment beside the stay total. Balance is the room charge plus food-and-beverage incidentals, minus the booking deposit, minus completed desk payments that are not folded into the deposit. A negative balance is shown as a credit. Checkout of an overnight guest uses the balance after unused nights are released.
 - Optional deep link `?guest_id=` from Guests **Book stay**
 - List shows Stay: Overnight, or Short plus hours
 
@@ -342,7 +342,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 - Fetch joined `Guest`, `Room`, `RoomType`, `Property`, and `bookedBy` User
 - Fetch all `Payment` records for this reservation (with payment evidence)
 - Fetch `Order` records (room service orders linked to this reservation)
-- Fetch related `Document` / evidence records (if any)
+- Fetch `reservationPaymentDocuments`. Cash is an attestation. Card, transfer, and other store last 4 digits (`transaction_ref`). Older card and transfer rows may still have a receipt file in `_storage`. Check-in and checkout no longer upload a receipt image.
 - Display read-only **Booked by** (receptionist); lifecycle actions Confirm / Check in / Check out / Cancel
 - Checked-in overnight stays show retainer follow-up. − and + set the new length of stay, then **Extend stay** calls `extendOvernightStay` with that many extra nights (1–30). Follow-up state is `recordRetainerFollowUp`. The extra charge is the new balance and is collected at checkout, not as a second deposit.
 
@@ -463,7 +463,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 ---
 
 ### 17e. Beverage POS terminal (`/admin/pos`)
-**Purpose**: Bar-first POS — open checks, add beverage lines, settle with cash / card (record) / room charge / open tab. No payment gateway. The check's waiter is the waiter or bartender with an open F&B shift at the bar. An administrator does not need their own bar shift: one waiter is used automatically, and several require a choice. The sale is refused until a waiter's shift is started. `serverUserId` and `employeeId` are that waiter. The payment `createdBy` is the login that settled.
+**Purpose**: Bar-first POS — open checks, add beverage lines, settle with cash / card (record) / room charge / other / open tab. No payment gateway. Card needs the last 4 digits of the RRN from the POS printout. Other needs the last 4 digits of the transaction reference. Those digits are stored on the payment as `transactionRefKind` and `transactionRefLastDigits`. The check's waiter is the waiter or bartender with an open F&B shift at the bar. An administrator does not need their own bar shift: one waiter is used automatically, and several require a choice. The sale is refused until a waiter's shift is started. `serverUserId` and `employeeId` are that waiter. The payment `createdBy` is the login that settled.
 
 **Permission:** `beverages.read` to view; `beverages.create` to open checks; `beverages.update` to add/void lines and settle.
 
@@ -479,7 +479,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 ---
 
 ### 17f. Beverage POS orders (`/admin/pos/orders`)
-**Purpose**: List open / open_tab / settled / voided beverage orders; pay down open tabs. Separate from restaurant orders.
+**Purpose**: List open / open_tab / settled / voided beverage orders; pay down open tabs. Separate from restaurant orders. Card and other pay-downs require the same last 4 digits as settle. The check detail shows the stored reference.
 
 **Permission:** `beverages.read`; pay down needs `beverages.update`.
 
@@ -646,10 +646,10 @@ Upsert recipe per menu item; ingredient lines from restaurant inventory; cost re
 Status board; create/update; setStatus.
 
 ### Restaurant POS (`/admin/restaurant/pos`) — R2
-Requires a logged-in staff member on an open `restaurant` shift (`requireRestaurantSaleShift`). dine_in / takeout / room_service; food photos on menu buttons; settle cash/card/room charge (`restaurant_room_charge`) / open tab. New checks store `shiftId` and `employeeId`.
+Requires a logged-in staff member on an open `restaurant` shift (`requireRestaurantSaleShift`). dine_in / takeout / room_service; food photos on menu buttons; settle cash/card/room charge (`restaurant_room_charge`) / other / open tab. Card needs the last 4 RRN digits. Other needs the last 4 reference digits. New checks store `shiftId` and `employeeId`.
 
 ### Orders (`/admin/restaurant/orders`) — R2
-Check ID lookup, waiter, opened date, pay down open tabs. Parallel to `/admin/pos/orders`, different table.
+Check ID lookup, waiter, opened date, pay down open tabs. Parallel to `/admin/pos/orders`, different table. Card and other pay-downs store the last 4 digits. The order view shows a Reference column.
 
 ### Kitchen board (`/admin/restaurant/kitchen`) — R2
 Station filter; bump prep status pending → preparing → ready → served.

@@ -822,7 +822,7 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
               <tr>
                 <th className="p-2 text-left">Waiter</th>
                 <th className="p-2 text-left">Bar</th>
-                <th className="p-2 text-right">Age</th>
+                <th className="p-2 text-right">Requested</th>
               </tr>
             </thead>
             <tbody>
@@ -830,10 +830,15 @@ const SalesSummaryCharts: React.FC<SalesSummaryChartsProps> = ({ currentProperty
                 <tr key={row.requestId} className="border-t">
                   <td className="p-2">{row.waiterName}</td>
                   <td className="p-2">{row.barName}</td>
-                  <td className="p-2 text-right">
-                    {row.ageMinutes < 60
-                      ? `${row.ageMinutes}m`
-                      : `${Math.floor(row.ageMinutes / 60)}h ${row.ageMinutes % 60}m`}
+                  <td className="p-2 text-right whitespace-nowrap">
+                    {new Date(row.requestedAt).toLocaleString(undefined, {
+                      year: 'numeric',
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    })}
                   </td>
                 </tr>
               ))}

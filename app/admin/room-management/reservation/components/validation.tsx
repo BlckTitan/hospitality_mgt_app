@@ -111,6 +111,18 @@ const sharedReservationFields = {
       return value <= total + 0.009;
     }),
 
+  paymentMethod: yup
+    .string()
+    .transform((value, original) => (original === "" || original == null ? undefined : value))
+    .when("depositAmount", {
+      is: (value: number) => Number(value) > 0.009,
+      then: (schema) =>
+        schema
+          .oneOf(["cash", "card", "bank_transfer", "other"], "Choose how the deposit was paid")
+          .required("Choose how the deposit was paid"),
+      otherwise: (schema) => schema.notRequired(),
+    }),
+
   status: yup
     .string()
     .oneOf(["pending", "confirmed"], "Choose pending or confirmed")
@@ -228,6 +240,15 @@ export const editFormSchema = yup.object().shape({
   rate: sharedReservationFields.rate,
   totalAmount: sharedReservationFields.totalAmount,
   depositAmount: sharedReservationFields.depositAmount,
+  paymentMethod: yup
+    .string()
+    .transform((value, original) => (original === "" || original == null ? undefined : value))
+    .test("required-when-deposit-increases", "Choose how the additional deposit was paid", function (value) {
+      const previous = Number(this.options.context?.previousDeposit ?? 0);
+      const next = Number(this.parent?.depositAmount ?? 0);
+      if (!(next - previous > 0.009)) return true;
+      return value === "cash" || value === "card" || value === "bank_transfer" || value === "other";
+    }),
   source: sharedReservationFields.source,
   specialRequests: sharedReservationFields.specialRequests,
 });

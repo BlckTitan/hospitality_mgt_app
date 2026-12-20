@@ -19,6 +19,8 @@ import { usePermissions } from '../../../../../hooks/usePermissions'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
 import { collectQueryPages } from '../../../../../lib/tableExport'
 import { ExportBar } from '../../../../../shared/exportBar'
+import { PaymentReferenceField } from '../../../../../shared/paymentReferenceField'
+import { transactionRefError } from '../../../../../lib/paymentReference'
 
 type StatusFilter = 'all' | 'open' | 'open_tab' | 'settled' | 'voided'
 type TypeFilter = 'all' | 'dine_in' | 'takeout' | 'room_service'
@@ -60,6 +62,7 @@ export default function Orders() {
   const [payOrderId, setPayOrderId] = useState<Id<'restaurantOrders'> | null>(null)
   const [payAmount, setPayAmount] = useState('')
   const [payMethod, setPayMethod] = useState<TenderMethod>('cash')
+  const [payRefLastDigits, setPayRefLastDigits] = useState('')
   const [busy, setBusy] = useState(false)
   const [paging, setPaging] = useState(false)
   const { ready, currentPage, setCurrentPage, cursorHistory, setCursorHistory } = useRememberedList(
@@ -212,16 +215,26 @@ export default function Orders() {
       toast.error('Enter a valid amount')
       return
     }
+    const refError = transactionRefError(payMethod, payRefLastDigits)
+    if (refError) {
+      toast.error(refError)
+      return
+    }
     setBusy(true)
     try {
       const response = await payDownTab({
         orderId: payOrderId,
-        tenders: [{ paymentMethod: payMethod, amount }],
+        tenders: [{
+          paymentMethod: payMethod,
+          amount,
+          ...(payRefLastDigits ? { transactionRefLastDigits: payRefLastDigits } : {}),
+        }],
       })
       if (response.success) {
         toast.success(response.message)
         setPayOrderId(null)
         setPayAmount('')
+        setPayRefLastDigits('')
       } else toast.error(response.message)
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Pay down failed')
@@ -491,7 +504,10 @@ export default function Orders() {
               <select
                 className="border rounded px-2 mt-2"
                 value={payMethod}
-                onChange={(event) => setPayMethod(event.target.value as TenderMethod)}
+                onChange={(event) => {
+                  setPayMethod(event.target.value as TenderMethod)
+                  setPayRefLastDigits('')
+                }}
               >
                 <option value="cash">Cash</option>
                 <option value="card">Card</option>
@@ -499,6 +515,12 @@ export default function Orders() {
                 <option value="other">Other</option>
               </select>
             </label>
+            <PaymentReferenceField
+              method={payMethod}
+              value={payRefLastDigits}
+              onChange={setPayRefLastDigits}
+              className="border rounded px-2 mt-2"
+            />
             <label className="flex flex-col text-sm">
               Amount
               <input

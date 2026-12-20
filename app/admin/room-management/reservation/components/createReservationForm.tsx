@@ -14,6 +14,8 @@ import { formatPropertyMoney, usePropertyCurrency } from "../../../inventory-man
 import { DeskOperatorBar, useDeskOperator } from "../../components/deskOperator";
 import { nightsBetweenDateInputs } from "../../stayDates";
 import { roomSaleNote } from "../../../../../lib/roomHousekeeping";
+import { DepositPaymentFields } from "./reservationLifecycle";
+import { transactionRefError } from "../../../../../lib/paymentReference";
 
 type GuestMode = "existing" | "new";
 
@@ -34,6 +36,7 @@ type FormData = {
   rate: number;
   totalAmount: number;
   depositAmount?: number;
+  paymentMethod?: "cash" | "card" | "bank_transfer" | "other" | "";
   status: "pending" | "confirmed";
   source?: "direct" | "ota" | "walk-in" | "phone" | "other";
   specialRequests?: string;
@@ -135,6 +138,8 @@ export function FormComponent({
   const [showResults, setShowResults] = useState(false);
   const [nights, setNights] = useState(1);
   const [calculatedTotal, setCalculatedTotal] = useState(0);
+  const [cashAttested, setCashAttested] = useState(false);
+  const [transactionRefLastDigits, setTransactionRefLastDigits] = useState("");
   const searchWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -204,6 +209,7 @@ export function FormComponent({
       rate: 0,
       totalAmount: 0,
       depositAmount: 0,
+      paymentMethod: "",
       status: "pending",
       source: "direct",
       specialRequests: "",
@@ -211,6 +217,8 @@ export function FormComponent({
   });
 
   const guestMode = watch("guestMode");
+  const watchDeposit = Number(watch("depositAmount") ?? 0);
+  const watchPaymentMethod = (watch("paymentMethod") ?? "") as "cash" | "card" | "bank_transfer" | "other" | "";
   const watchStayKind = watch("stayKind");
   const watchDuration = watch("durationHours");
   const watchCheckIn = watch("checkInDate");
@@ -371,6 +379,25 @@ export function FormComponent({
           ? { newGuest: contact }
           : { guestId: data.guestId as Id<"guests">, guestProfile: contact };
 
+      const depositAmount = Number(data.depositAmount ?? 0);
+      if (depositAmount > 0.009) {
+        if (!data.paymentMethod) {
+          toast.error("Choose how the deposit was paid");
+          return;
+        }
+        if (data.paymentMethod === "cash" && !cashAttested) {
+          toast.error("Confirm cash was received and counted");
+          return;
+        }
+        if (data.paymentMethod !== "cash") {
+          const refError = transactionRefError(data.paymentMethod, transactionRefLastDigits);
+          if (refError) {
+            toast.error(refError);
+            return;
+          }
+        }
+      }
+
       const response = await createReservation({
         propertyId: propertyId as Id<"properties">,
         roomId: data.roomId as Id<"rooms">,
@@ -384,6 +411,14 @@ export function FormComponent({
         durationHours: data.stayKind === "short" ? Number(data.durationHours) : undefined,
         mayExtend: data.stayKind === "overnight" ? Boolean(data.mayExtend) : false,
         depositAmount: data.depositAmount,
+        ...(depositAmount > 0.009 && data.paymentMethod
+          ? {
+              paymentMethod: data.paymentMethod,
+              ...(data.paymentMethod === "cash"
+                ? { cashAttested: true }
+                : { transactionRefLastDigits }),
+            }
+          : {}),
         status: data.status,
         source: data.source,
         specialRequests: data.specialRequests,
@@ -398,6 +433,8 @@ export function FormComponent({
         );
         reset();
         setSelectedGuest(null);
+        setCashAttested(false);
+        setTransactionRefLastDigits("");
         onSuccess();
 goToList("/admin/room-management/reservation");
       }
@@ -724,6 +761,18 @@ goToList("/admin/room-management/reservation");
           error={errors.depositAmount}
         />
       </div>
+      <DepositPaymentFields
+        amount={watchDeposit}
+        method={watchPaymentMethod}
+        cashAttested={cashAttested}
+        transactionRefLastDigits={transactionRefLastDigits}
+        onMethodChange={(method) => setValue("paymentMethod", method)}
+        onCashAttestedChange={setCashAttested}
+        onTransactionRefChange={setTransactionRefLastDigits}
+      />
+      {errors.paymentMethod && (
+        <span className="-mt-3 mb-3 block text-sm text-red-500">{errors.paymentMethod.message}</span>
+      )}
       <p className="-mt-1 mb-4 text-xs text-gray-500">
         {fixedOneHour
           ? "The 1-hour price stays fixed on the room type. Deposit can be any amount, including more than that price. Money above the price stays on the booking as a credit. Food and beverage charged to the room is collected at checkout."

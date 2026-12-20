@@ -27,6 +27,7 @@ import {
 import { agreedNightly, overnightTotal, shortenOvernightToDeparture } from './lib/lodgingRevenue';
 import { checkInRoomSettlement, collectionRefusal, depositAboveStay, incidentalTotal, loadStaySettlement, MONEY_EPSILON, reconcileStay, roundMoney } from './lib/staySettlement';
 import { recordAudit } from './lib/audit';
+import { resolvedTransactionRef } from './lib/paymentReference';
 import { mutation, query } from './lib/functions';
 
 function generateConfirmationNumber(timestamp: number): string {
@@ -324,6 +325,45 @@ const newGuestValidator = v.object({
   phone: v.optional(v.string()),
 });
 
+const paymentMethodValidator = v.union(
+  v.literal('cash'),
+  v.literal('card'),
+  v.literal('bank_transfer'),
+  v.literal('other'),
+);
+
+const paymentEvidenceArgs = {
+  cashAttested: v.optional(v.boolean()),
+  transactionRefLastDigits: v.optional(v.string()),
+  evidenceNote: v.optional(v.string()),
+};
+
+type PaymentEvidenceInput = {
+  cashAttested?: boolean;
+  transactionRefLastDigits?: string;
+  evidenceNote?: string;
+};
+
+function validatePaymentEvidence(
+  amount: number,
+  paymentMethod: 'cash' | 'card' | 'bank_transfer' | 'other',
+  evidence: PaymentEvidenceInput,
+): string | null {
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  if (paymentMethod === 'cash') {
+    if (!evidence.cashAttested) {
+      return 'Confirm cash was received and counted before recording payment';
+    }
+    return null;
+  }
+  const resolved = resolvedTransactionRef(paymentMethod, evidence.transactionRefLastDigits);
+  if (resolved && 'error' in resolved) return resolved.error;
+  if (!resolved) {
+    return 'Enter the last 4 digits from the POS printout or sending account before recording payment';
+  }
+  return null;
+}
+
 export const createReservation = mutation({
   access: { permission: 'reservations.create', propertyArg: "propertyId" },
   args: {
@@ -341,6 +381,8 @@ export const createReservation = mutation({
     rate: v.number(),
     totalAmount: v.number(),
     depositAmount: v.optional(v.number()),
+    paymentMethod: v.optional(paymentMethodValidator),
+    ...paymentEvidenceArgs,
     status: v.union(v.literal('pending'), v.literal('confirmed')),
     source: v.optional(v.union(v.literal("direct"), v.literal("ota"), v.literal("walk-in"), v.literal("phone"), v.literal("other"))),
     specialRequests: v.optional(v.string()),
@@ -416,6 +458,15 @@ export const createReservation = mutation({
         stayKind === 'short' ? 'Deposit cannot be more than the stay charge.' : undefined,
       );
       if (depositError) return { success: false, message: depositError };
+
+      const depositAmount = args.depositAmount ?? 0;
+      if (depositAmount > 0) {
+        if (!args.paymentMethod) {
+          return { success: false, message: 'Choose how the deposit was paid' };
+        }
+        const evidenceError = validatePaymentEvidence(depositAmount, args.paymentMethod, args);
+        if (evidenceError) return { success: false, message: evidenceError };
+      }
 
       const now = Date.now();
       if (
@@ -517,6 +568,24 @@ export const createReservation = mutation({
 
       await syncRoomOccupancy(ctx, args.roomId);
 
+      if (depositAmount > 0 && args.paymentMethod) {
+        const posted = await recordReservationPayment(ctx, {
+          propertyId: args.propertyId,
+          reservationId,
+          amount: depositAmount,
+          paymentMethod: args.paymentMethod,
+          createdBy: duty.operator.userId,
+          ...(duty.operator.shiftId ? { shiftId: duty.operator.shiftId } : {}),
+          includedInDeposit: true,
+          cashAttested: args.cashAttested,
+          transactionRefLastDigits: args.transactionRefLastDigits,
+          evidenceNote: args.evidenceNote,
+        });
+        if (posted && 'error' in posted) {
+          return { success: false, message: posted.error };
+        }
+      }
+
       await recordAudit(ctx, {
         propertyId: args.propertyId,
         category: 'reservation',
@@ -531,6 +600,7 @@ export const createReservation = mutation({
             status: args.status,
             totalAmount,
             depositAmount: args.depositAmount ?? null,
+            ...(depositAmount > 0 && args.paymentMethod ? { paymentMethod: args.paymentMethod } : {}),
             roomId: args.roomId,
           },
         },
@@ -544,49 +614,6 @@ export const createReservation = mutation({
   },
 });
 
-const paymentMethodValidator = v.union(
-  v.literal('cash'),
-  v.literal('card'),
-  v.literal('bank_transfer'),
-  v.literal('other'),
-);
-
-const paymentEvidenceArgs = {
-  cashAttested: v.optional(v.boolean()),
-  evidenceStorageId: v.optional(v.id('_storage')),
-  evidenceFileName: v.optional(v.string()),
-  evidenceMimeType: v.optional(v.string()),
-  evidenceFileSize: v.optional(v.number()),
-  evidenceNote: v.optional(v.string()),
-};
-
-type PaymentEvidenceInput = {
-  cashAttested?: boolean;
-  evidenceStorageId?: Id<'_storage'>;
-  evidenceFileName?: string;
-  evidenceMimeType?: string;
-  evidenceFileSize?: number;
-  evidenceNote?: string;
-};
-
-function validatePaymentEvidence(
-  amount: number,
-  paymentMethod: 'cash' | 'card' | 'bank_transfer' | 'other',
-  evidence: PaymentEvidenceInput,
-): string | null {
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  if (paymentMethod === 'cash') {
-    if (!evidence.cashAttested) {
-      return 'Confirm cash was received and counted before recording payment';
-    }
-    return null;
-  }
-  if (!evidence.evidenceStorageId) {
-    return 'Attach a receipt or transfer confirmation before recording payment';
-  }
-  return null;
-}
-
 async function recordReservationPayment(
   ctx: MutationCtx,
   args: {
@@ -596,12 +623,19 @@ async function recordReservationPayment(
     paymentMethod: 'cash' | 'card' | 'bank_transfer' | 'other';
     createdBy: Id<'users'>;
     shiftId?: Id<'shifts'>;
+    includedInDeposit?: boolean;
   } & PaymentEvidenceInput,
 ): Promise<{ paymentId: Id<'payments'> } | { error: string } | null> {
   if (!Number.isFinite(args.amount) || args.amount <= 0) return null;
 
   const evidenceError = validatePaymentEvidence(args.amount, args.paymentMethod, args);
   if (evidenceError) return { error: evidenceError };
+
+  const resolvedRef =
+    args.paymentMethod === 'cash'
+      ? null
+      : resolvedTransactionRef(args.paymentMethod, args.transactionRefLastDigits);
+  if (resolvedRef && 'error' in resolvedRef) return { error: resolvedRef.error };
 
   const now = Date.now();
   const paymentId = await ctx.db.insert('payments', {
@@ -615,8 +649,14 @@ async function recordReservationPayment(
     paidAt: now,
     createdBy: args.createdBy,
     createdAt: now,
-    includedInDeposit: false,
+    includedInDeposit: args.includedInDeposit === true,
     ...(args.shiftId ? { shiftId: args.shiftId } : {}),
+    ...(resolvedRef && !('error' in resolvedRef)
+      ? {
+          transactionRefKind: resolvedRef.transactionRefKind,
+          transactionRefLastDigits: resolvedRef.transactionRefLastDigits,
+        }
+      : {}),
   });
 
   await recordAudit(ctx, {
@@ -632,6 +672,12 @@ async function recordReservationPayment(
         amount: args.amount,
         paymentMethod: args.paymentMethod,
         reservationId: args.reservationId,
+        ...(resolvedRef && !('error' in resolvedRef)
+          ? {
+              transactionRefKind: resolvedRef.transactionRefKind,
+              transactionRefLastDigits: resolvedRef.transactionRefLastDigits,
+            }
+          : {}),
       },
     },
   });
@@ -645,15 +691,13 @@ async function recordReservationPayment(
       uploadedBy: args.createdBy,
       createdAt: now,
     });
-  } else if (args.evidenceStorageId) {
+  } else if (resolvedRef && !('error' in resolvedRef)) {
     await ctx.db.insert('reservationPaymentDocuments', {
       reservationId: args.reservationId,
       paymentId,
-      kind: 'receipt',
-      storageId: args.evidenceStorageId,
-      fileName: args.evidenceFileName || 'receipt',
-      mimeType: args.evidenceMimeType,
-      fileSize: args.evidenceFileSize,
+      kind: 'transaction_ref',
+      transactionRefKind: resolvedRef.transactionRefKind,
+      transactionRefLastDigits: resolvedRef.transactionRefLastDigits,
       note: args.evidenceNote,
       uploadedBy: args.createdBy,
       createdAt: now,
@@ -662,23 +706,6 @@ async function recordReservationPayment(
 
   return { paymentId };
 }
-
-export const generateReservationPaymentUploadUrl = mutation({
-  access: { permission: 'reservations.update' },
-  args: { reservationId: v.id('reservations'), ...deskActorArgs },
-  handler: async (ctx, args) => {
-    const reservation = await ctx.db.get(args.reservationId);
-    if (!reservation) {
-      throw new Error('Reservation not found');
-    }
-    const auth = await requirePermission(ctx, 'reservations.update', reservation.propertyId);
-    const duty = await guardFrontOffice(ctx, auth, reservation.propertyId, args.deskUserId);
-    if (duty.ok === false) {
-      throw new Error(duty.message);
-    }
-    return await ctx.storage.generateUploadUrl();
-  },
-});
 
 export const updateReservation = mutation({
   access: { permission: 'reservations.update' },
@@ -691,6 +718,8 @@ export const updateReservation = mutation({
     rate: v.number(),
     totalAmount: v.number(),
     depositAmount: v.optional(v.number()),
+    paymentMethod: v.optional(paymentMethodValidator),
+    ...paymentEvidenceArgs,
     source: v.optional(v.union(v.literal("direct"), v.literal("ota"), v.literal("walk-in"), v.literal("phone"), v.literal("other"))),
     specialRequests: v.optional(v.string()),
     durationHours: v.optional(v.number()),
@@ -773,6 +802,17 @@ export const updateReservation = mutation({
       );
       if (depositError) return { success: false, message: depositError };
 
+      const previousDeposit = existingReservation.depositAmount ?? 0;
+      const nextDeposit = args.depositAmount ?? 0;
+      const depositIncrease = Math.round((nextDeposit - previousDeposit) * 100) / 100;
+      if (depositIncrease > 0.009) {
+        if (!args.paymentMethod) {
+          return { success: false, message: 'Choose how the additional deposit was paid' };
+        }
+        const evidenceError = validatePaymentEvidence(depositIncrease, args.paymentMethod, args);
+        if (evidenceError) return { success: false, message: evidenceError };
+      }
+
       if (isBlockingStatus(existingReservation.status)) {
         const conflict = await bookingConflict(ctx, {
           roomId: args.roomId,
@@ -805,6 +845,24 @@ export const updateReservation = mutation({
       await syncRoomOccupancy(ctx, args.roomId);
       if (args.roomId !== existingReservation.roomId) {
         await syncRoomOccupancy(ctx, existingReservation.roomId);
+      }
+
+      if (depositIncrease > 0.009 && args.paymentMethod) {
+        const posted = await recordReservationPayment(ctx, {
+          propertyId: existingReservation.propertyId,
+          reservationId: args.reservationId,
+          amount: depositIncrease,
+          paymentMethod: args.paymentMethod,
+          createdBy: duty.operator.userId,
+          ...(duty.operator.shiftId ? { shiftId: duty.operator.shiftId } : {}),
+          includedInDeposit: true,
+          cashAttested: args.cashAttested,
+          transactionRefLastDigits: args.transactionRefLastDigits,
+          evidenceNote: args.evidenceNote,
+        });
+        if (posted && 'error' in posted) {
+          return { success: false, message: posted.error };
+        }
       }
 
       await recordAudit(ctx, {
@@ -950,10 +1008,7 @@ export const checkInReservation = mutation({
       createdBy: duty.operator.userId,
       ...(duty.operator.shiftId ? { shiftId: duty.operator.shiftId } : {}),
       cashAttested: args.cashAttested,
-      evidenceStorageId: args.evidenceStorageId,
-      evidenceFileName: args.evidenceFileName,
-      evidenceMimeType: args.evidenceMimeType,
-      evidenceFileSize: args.evidenceFileSize,
+      transactionRefLastDigits: args.transactionRefLastDigits,
       evidenceNote: args.evidenceNote,
     });
     if (posted && 'error' in posted) {
@@ -1111,10 +1166,7 @@ export const checkOutReservation = mutation({
       createdBy: duty.operator.userId,
       ...(duty.operator.shiftId ? { shiftId: duty.operator.shiftId } : {}),
       cashAttested: args.cashAttested,
-      evidenceStorageId: args.evidenceStorageId,
-      evidenceFileName: args.evidenceFileName,
-      evidenceMimeType: args.evidenceMimeType,
-      evidenceFileSize: args.evidenceFileSize,
+      transactionRefLastDigits: args.transactionRefLastDigits,
       evidenceNote: args.evidenceNote,
     });
     if (posted && 'error' in posted) {

@@ -16,6 +16,8 @@ import { goToPage } from '../../../../../shared/cursorPages'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
 import { collectQueryPages } from '../../../../../lib/tableExport'
 import { ExportBar } from '../../../../../shared/exportBar'
+import { PaymentReferenceField } from '../../../../../shared/paymentReferenceField'
+import { formatTransactionRef, transactionRefError } from '../../../../../lib/paymentReference'
 
 type StatusFilter = 'all' | 'open' | 'open_tab' | 'settled' | 'voided'
 type TypeFilter = 'all' | 'bar' | 'room_service'
@@ -73,6 +75,7 @@ export default function PosOrders() {
   const [payOrderId, setPayOrderId] = useState<Id<'orders'> | null>(null)
   const [payAmount, setPayAmount] = useState('')
   const [payMethod, setPayMethod] = useState<'cash' | 'card' | 'room_charge' | 'other'>('cash')
+  const [payRefLastDigits, setPayRefLastDigits] = useState('')
   const [busy, setBusy] = useState(false)
   const [paging, setPaging] = useState(false)
   const { ready, currentPage, setCurrentPage, cursorHistory, setCursorHistory } = useRememberedList(
@@ -239,16 +242,26 @@ export default function PosOrders() {
       toast.error('Enter a valid amount')
       return
     }
+    const refError = transactionRefError(payMethod, payRefLastDigits)
+    if (refError) {
+      toast.error(refError)
+      return
+    }
     setBusy(true)
     try {
       const response = await payDownTab({
         orderId: payOrderId,
-        tenders: [{ paymentMethod: payMethod, amount }],
+        tenders: [{
+          paymentMethod: payMethod,
+          amount,
+          ...(payRefLastDigits ? { transactionRefLastDigits: payRefLastDigits } : {}),
+        }],
       })
       if (response.success) {
         toast.success(response.message)
         setPayOrderId(null)
         setPayAmount('')
+        setPayRefLastDigits('')
       } else toast.error(response.message)
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Pay down failed')
@@ -525,7 +538,10 @@ export default function PosOrders() {
             <select
               className={selectClassName + ' mt-1'}
               value={payMethod}
-              onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
+              onChange={(e) => {
+                setPayMethod(e.target.value as typeof payMethod)
+                setPayRefLastDigits('')
+              }}
             >
               <option value="cash">Cash</option>
               <option value="card">Card (record)</option>
@@ -533,6 +549,12 @@ export default function PosOrders() {
               <option value="other">Other</option>
             </select>
           </label>
+          <PaymentReferenceField
+            method={payMethod}
+            value={payRefLastDigits}
+            onChange={setPayRefLastDigits}
+            className={selectClassName + ' mt-1'}
+          />
           <label className="text-sm block">
             Amount
             <input
@@ -606,6 +628,8 @@ function CheckDetail({
       createdAt: number
       createdByName: string | null
       status: string
+      transactionRefKind?: string
+      transactionRefLastDigits?: string
     }>
   } | null
   money: (n: number) => string
@@ -699,6 +723,9 @@ function CheckDetail({
                       {' '}
                       · {formatWhen(payment.paidAt ?? payment.createdAt)}
                       {payment.createdByName ? ` · ${payment.createdByName}` : ''}
+                      {formatTransactionRef(payment.transactionRefKind, payment.transactionRefLastDigits)
+                        ? ` · ${formatTransactionRef(payment.transactionRefKind, payment.transactionRefLastDigits)}`
+                        : ''}
                     </span>
                   </span>
                   <span>{money(payment.amount)}</span>

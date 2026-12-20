@@ -10,6 +10,8 @@ import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../inventory-management/components/money'
 import { useCanSelectProperty } from '../../../../../hooks/useCanSelectProperty'
+import { PaymentReferenceField } from '../../../../../shared/paymentReferenceField'
+import { transactionRefError } from '../../../../../lib/paymentReference'
 
 type OrderType = 'dine_in' | 'takeout' | 'room_service'
 type TenderMethod = 'cash' | 'card' | 'room_charge' | 'other'
@@ -50,6 +52,7 @@ export default function RestaurantPos() {
   const [category, setCategory] = useState('All')
   const [tenderMethod, setTenderMethod] = useState<TenderMethod>('cash')
   const [tenderAmount, setTenderAmount] = useState('')
+  const [transactionRefLastDigits, setTransactionRefLastDigits] = useState('')
   const [busy, setBusy] = useState(false)
 
   const duty = useQuery(api.attendance.getMyDuty, {})
@@ -248,11 +251,20 @@ export default function RestaurantPos() {
       toast.error('Link a reservation for room charge')
       return
     }
+    const refError = transactionRefError(tenderMethod, transactionRefLastDigits)
+    if (refError) {
+      toast.error(refError)
+      return
+    }
     setBusy(true)
     try {
       const response = await settleOrder({
         orderId,
-        tenders: [{ paymentMethod: tenderMethod, amount }],
+        tenders: [{
+          paymentMethod: tenderMethod,
+          amount,
+          ...(transactionRefLastDigits ? { transactionRefLastDigits } : {}),
+        }],
       })
       if (!response.success) {
         toast.error(response.message)
@@ -260,6 +272,7 @@ export default function RestaurantPos() {
       }
       toast.success(response.message)
       setTenderAmount('')
+      setTransactionRefLastDigits('')
       if (response.data?.status === 'settled') setOrderId(null)
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Settle failed')
@@ -289,6 +302,7 @@ export default function RestaurantPos() {
     setTenderMethod(type === 'room_service' ? 'room_charge' : 'cash')
     setOrderId(id)
     setTenderAmount('')
+    setTransactionRefLastDigits('')
   }
 
   return (
@@ -576,6 +590,7 @@ export default function RestaurantPos() {
                 variant={tenderMethod === id ? 'dark' : 'outline-secondary'}
                 onClick={() => {
                   setTenderMethod(id)
+                  setTransactionRefLastDigits('')
                   if (order && tenderAmount === '') setTenderAmount(String(order.balanceDue))
                 }}
               >
@@ -595,6 +610,12 @@ export default function RestaurantPos() {
               onChange={(event) => setTenderAmount(event.target.value)}
             />
           </label>
+          <PaymentReferenceField
+            method={tenderMethod}
+            value={transactionRefLastDigits}
+            onChange={setTransactionRefLastDigits}
+            className={tenderInputClassName + ' mt-1 text-left'}
+          />
           <div className="flex gap-2">
             <Button
               variant="outline-dark"

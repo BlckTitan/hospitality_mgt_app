@@ -197,7 +197,7 @@ interface Reservation {
   numberOfGuests: number;
   rate: number;
   totalAmount: number;
-  /** Booking deposit. Desk cash is a separate payment and is not added here. */
+  /** Booking deposit. A deposit also writes a payment with includedInDeposit true. Check-in and checkout cash are separate payments. */
   depositAmount: number;
   status: 'pending' | 'confirmed' | 'checked-in' | 'checked-out' | 'cancelled';
   source: 'direct' | 'ota' | 'walk-in' | 'phone' | 'other';
@@ -1282,9 +1282,15 @@ interface Payment {
   referenceType: string;
   referenceId: string;
   amount: number;
-  paymentMethod: 'cash' | 'card' | 'bank_transfer' | 'digital_wallet' | 'check';
+  paymentMethod: 'cash' | 'card' | 'bank_transfer' | 'room_charge' | 'other' | 'digital_wallet' | 'check';
   paymentDate: Date;
   transactionId?: string;
+  /** rrn for card, sender_account for transfer, reference for other electronic payments. */
+  transactionRefKind?: 'rrn' | 'sender_account' | 'reference';
+  /** Last 4 digits of the RRN, sending account, or other reference. */
+  transactionRefLastDigits?: string;
+  /** True when this reservation payment is already counted in depositAmount. */
+  includedInDeposit?: boolean;
   status: 'pending' | 'completed' | 'failed' | 'refunded';
   processedBy?: string;
   notes?: string;

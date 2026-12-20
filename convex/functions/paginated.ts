@@ -4,7 +4,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { getAuthContext, hasGranularPermission, scopeAuthContextToProperty } from "../lib/rbac";
 import { canReadCompensation, stripCompensation } from "../lib/staffAccess";
 import { rowMatchesSearch } from "../lib/rowSearch";
-import { loadStaySettlement } from "../lib/staySettlement";
+import { loadDeskPaymentSummaries, loadStaySettlement } from "../lib/staySettlement";
 import { query } from "../lib/functions";
 
 const TABLE_READ_PERMISSIONS = {
@@ -305,6 +305,7 @@ async function searchReservations(
           ? { _id: bookedByUser._id, name: bookedByUser.name, email: bookedByUser.email }
           : null,
         settlement: await loadStaySettlement(ctx, reservation),
+        deskPayments: await loadDeskPaymentSummaries(ctx, reservation._id),
       };
     })),
   };
@@ -554,6 +555,7 @@ export const getPaginatedData = query({
               room: room ? { ...room, roomType } : null,
               bookedBy,
               settlement: await loadStaySettlement(ctx, reservation),
+              deskPayments: await loadDeskPaymentSummaries(ctx, reservation._id),
             };
           }),
         );

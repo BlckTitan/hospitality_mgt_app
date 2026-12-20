@@ -93,11 +93,15 @@ export default function StockRequests({
     }
   }
 
-  const formatAge = (requestedAt: number) => {
-    const minutes = Math.max(0, Math.floor((Date.now() - requestedAt) / 60_000))
-    if (minutes < 60) return `${minutes}m`
-    return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-  }
+  const formatRequestedAt = (requestedAt: number) =>
+    new Date(requestedAt).toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
 
   const loading = statusFilter === 'all' ? requestsAll === undefined : requestsOpen === undefined
 
@@ -109,7 +113,7 @@ export default function StockRequests({
     request.lines.map((line) => ({
       waiter: request.requester?.name || 'Unknown',
       bar: request.bar?.name || 'Unknown bar',
-      age: formatAge(request.requestedAt),
+      requestedAt: formatRequestedAt(request.requestedAt),
       requestStatus: request.status,
       note: request.note || '',
       item: line.beverage?.name || 'Unknown',
@@ -145,7 +149,7 @@ export default function StockRequests({
             columns={[
               { label: 'Waiter', value: (row) => row.waiter },
               { label: 'Bar', value: (row) => row.bar },
-              { label: 'Age', value: (row) => row.age },
+              { label: 'Requested at', value: (row) => row.requestedAt },
               { label: 'Request status', value: (row) => row.requestStatus },
               { label: 'Note', value: (row) => row.note },
               { label: 'Item', value: (row) => row.item },
@@ -171,7 +175,7 @@ export default function StockRequests({
                     {request.requester?.name || 'Unknown'} · {request.bar?.name || 'Unknown bar'}
                   </div>
                   <div className="text-sm text-gray-500">
-                    {formatAge(request.requestedAt)} ago · {request.status}
+                    {formatRequestedAt(request.requestedAt)} · {request.status}
                     {request.reviewedCount > 0 ? ` · ${request.reviewedCount} already reviewed` : ''}
                     {request.note ? ` · ${request.note}` : ''}
                   </div>

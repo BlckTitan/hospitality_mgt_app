@@ -58,7 +58,7 @@ The running app is Next.js on Netlify, Convex for data, jobs, and file storage, 
 | **Backend** | Convex production deployment | Separate from `npx convex dev`. Crons ship with the functions and run in UTC. Production starts empty. |
 | **Auth** | Clerk production instance | `pk_live_` / `sk_live_`. JWT template name `convex`, application ID `convex`. |
 | **Images** | Cloudinary | Signed uploads via `/api/cloudinary/sign`. Production folder from `CLOUDINARY_UPLOAD_FOLDER` (for example `hospitality-prod`). |
-| **Documents** | Convex `_storage` | Bill PDFs, staff documents, and payment receipts. Files stay on the deployment that received the upload. |
+| **Documents** | Convex `_storage` | Bill PDFs, staff documents, and older guest receipt files. New guest card and transfer payments store last 4 digits instead of a receipt image. Files stay on the deployment that received the upload. |
 | **CI/CD** | Netlify Git deploys | The production branch is the only context that runs `convex deploy`. |
 | **Secrets** | Netlify Production context and Convex env | See `.env.example`. |
 | **Monitoring** | Convex logs, Netlify deploy logs, Clerk logs | Sentry can be added after the site is serving traffic. |

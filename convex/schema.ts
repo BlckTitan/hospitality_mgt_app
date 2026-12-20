@@ -2208,22 +2208,36 @@ export default defineSchema({
     paidAt: v.optional(v.number()),
     createdBy: v.id("users"),
     createdAt: v.number(),
+    /** Last 4 digits used to match a card, transfer, or other electronic payment to the company account. */
+    transactionRefKind: v.optional(
+      v.union(v.literal("rrn"), v.literal("sender_account"), v.literal("reference")),
+    ),
+    transactionRefLastDigits: v.optional(v.string()),
   })
     .index("by_propertyId", ["propertyId"])
     .index("by_propertyId_and_paidAt", ["propertyId", "paidAt"])
     .index("by_reference", ["referenceType", "referenceId"]),
 
   // Guest payment evidence for reservation check-in / check-out collections.
-  // Cash uses attestation; card / transfer / other use a receipt file in _storage.
+  // Cash uses attestation. Card / transfer / other store last digits from the POS printout or sending account.
+  // Older card / transfer rows may still have a receipt file in _storage.
   reservationPaymentDocuments: defineTable({
     reservationId: v.id("reservations"),
     paymentId: v.id("payments"),
-    kind: v.union(v.literal("receipt"), v.literal("cash_attestation")),
+    kind: v.union(
+      v.literal("receipt"),
+      v.literal("cash_attestation"),
+      v.literal("transaction_ref"),
+    ),
     storageId: v.optional(v.id("_storage")),
     fileName: v.optional(v.string()),
     mimeType: v.optional(v.string()),
     fileSize: v.optional(v.number()),
     note: v.optional(v.string()),
+    transactionRefKind: v.optional(
+      v.union(v.literal("rrn"), v.literal("sender_account"), v.literal("reference")),
+    ),
+    transactionRefLastDigits: v.optional(v.string()),
     uploadedBy: v.id("users"),
     createdAt: v.number(),
   })

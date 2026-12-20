@@ -7,6 +7,7 @@ import { Id } from '../../../../../../convex/_generated/dataModel'
 import Spinner from '../../../../../../shared/spinner'
 import { formatPropertyMoney, usePropertyCurrency } from '../../../../inventory-management/components/money'
 import { ExportBar } from '../../../../../../shared/exportBar'
+import { formatTransactionRef } from '../../../../../../lib/paymentReference'
 
 const ORDER_TYPE_LABELS: Record<string, string> = {
   dine_in: 'Dine in',
@@ -122,6 +123,11 @@ export default function OrderViewComponent() {
               columns={[
                 { label: 'Method', value: (payment) => payment.paymentMethod },
                 { label: 'Amount', value: (payment) => money(payment.amount) },
+                {
+                  label: 'Reference',
+                  value: (payment) =>
+                    formatTransactionRef(payment.transactionRefKind, payment.transactionRefLastDigits) || '—',
+                },
               ]}
             />
           </div>
@@ -130,6 +136,7 @@ export default function OrderViewComponent() {
               <tr className="bg-slate-50 text-left">
                 <th className="p-2">Method</th>
                 <th className="p-2">Amount</th>
+                <th className="p-2">Reference</th>
               </tr>
             </thead>
             <tbody>
@@ -137,6 +144,9 @@ export default function OrderViewComponent() {
                 <tr key={payment._id} className="border-t">
                   <td className="p-2">{payment.paymentMethod}</td>
                   <td className="p-2">{money(payment.amount)}</td>
+                  <td className="p-2">
+                    {formatTransactionRef(payment.transactionRefKind, payment.transactionRefLastDigits) || '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>

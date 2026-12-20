@@ -214,7 +214,7 @@ Represents room bookings/reservations.
 - `numberOfGuests`: Number of guests
 - `rate`: Agreed nightly rate, or the short-stay package price. A discount is a lower rate.
 - `totalAmount`: Overnight total is `rate` × nights, set by the server. A short stay total is the package price. Early checkout reduces this to the nights the guest kept.
-- `depositAmount`: Booking deposit for the room. Desk cash is a payment, not added here. Food and beverage charged to the room is an incidental on the folio, not part of this deposit. On create it cannot exceed `totalAmount`.
+- `depositAmount`: Booking deposit for the room. Food and beverage charged to the room is an incidental on the folio, not part of this deposit. On create it cannot exceed `totalAmount`. A deposit above zero also writes a `Payment` with `includedInDeposit: true` and the payment type the desk chose. Check-in and checkout cash stay on their own payments (`includedInDeposit: false`) and are not added here.
 - `status`: Status (pending, confirmed, checked-in, checked-out, cancelled)
 - `source`: Booking source (direct, OTA, walk-in, phone, other)
 - `specialRequests`: Special requests/notes
@@ -1370,13 +1370,29 @@ Represents payments received or made (for reservations, orders, expenses, payrol
 - `referenceType`: Source entity type (`PropertyBill`, `Payroll`, `MaintenanceOrder`, `PurchaseOrder`, `Manual`, …)
 - `referenceId`: Source entity ID (the period / run / WO / PO / Manual id — not the Expense id this ship)
 - `amount`: Payment amount
-- `paymentMethod`: Method (cash, card, bank_transfer, check)
-- `paidAt`: Payment timestamp (cash)
+- `paymentMethod`: Method (cash, card, bank_transfer, room_charge, other, check)
+- `paidAt`: Payment timestamp
 - `status`: Status (pending, completed, failed, refunded)
+- `includedInDeposit`: True when this reservation payment is the booking deposit already stored on `depositAmount`. False when desk cash is only this payment.
+- `shiftId`: Front-office shift that took a reservation payment. Older rows omit it.
+- `transactionRefKind`: `rrn` for card, `sender_account` for bank transfer, `reference` for other electronic payments
+- `transactionRefLastDigits`: Last 4 digits used to match the payment to the company account
 - `createdBy` (FK): User who recorded the payment
 - `createdAt`: Timestamp of creation
 
-**Purpose**: Tracks all payments for cash flow management and reconciliation. Written together with Expense by `postCashOutflow`. **Document Requirement**: Payment receipts, bank statements, and transaction confirmations should be linked via the Document entity for payment verification and bank reconciliation. Billing this ship stores bill/receipt files on `billDocuments`.
+**Purpose**: Tracks all payments for cash flow management and reconciliation. Written together with Expense by `postCashOutflow`. Guest card and transfer payments store the last 4 digits of the RRN or sending account instead of a receipt image. Billing this ship stores bill and receipt files on `billDocuments`.
+
+#### ReservationPaymentDocument
+Evidence for a reservation payment.
+
+**Attributes:**
+- `reservationId` (FK), `paymentId` (FK)
+- `kind`: `cash_attestation`, `transaction_ref`, or `receipt` (older uploads only)
+- `transactionRefKind`, `transactionRefLastDigits`: copied from the payment for card, transfer, and other
+- `storageId`, `fileName`, `mimeType`, `fileSize`: present only on older receipt files
+- `uploadedBy`, `createdAt`
+
+**Purpose**: Cash is attested at the desk. Card, transfer, and other store last 4 digits so the payment can be matched to the company account. New collections do not upload a receipt image.
 
 ---
 

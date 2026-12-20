@@ -16,6 +16,8 @@ import { DeskOperatorBar, useDeskOperator } from "../../components/deskOperator"
 import { roomSaleNote } from "../../../../../lib/roomHousekeeping";
 import { nightsBetweenDateInputs } from "../../stayDates";
 import { RetainerActions } from "../../components/deskReminders";
+import { DepositPaymentFields } from "./reservationLifecycle";
+import { transactionRefError } from "../../../../../lib/paymentReference";
 
 type FormData = {
   id: Id<'reservations'>;
@@ -29,6 +31,7 @@ type FormData = {
   rate: number;
   totalAmount: number;
   depositAmount?: number;
+  paymentMethod?: 'cash' | 'card' | 'bank_transfer' | 'other' | '';
   source?: 'direct' | 'ota' | 'walk-in' | 'phone' | 'other';
   specialRequests?: string;
 };
@@ -96,11 +99,15 @@ export function FormComponent({
     amount: number;
     paymentMethod: string;
     paidAt?: number;
+    transactionRefKind?: string | null;
+    transactionRefLastDigits?: string | null;
     evidence?: {
-      kind: 'receipt' | 'cash_attestation';
+      kind: 'receipt' | 'cash_attestation' | 'transaction_ref';
       fileName?: string | null;
       note?: string | null;
       fileUrl?: string | null;
+      transactionRefKind?: string | null;
+      transactionRefLastDigits?: string | null;
       createdAt: number;
     } | null;
   }>;
@@ -129,12 +136,18 @@ export function FormComponent({
   };
 
   const maxOccupancyRef = useRef<number | undefined>(undefined);
+  const previousDepositRef = useRef(depositAmount ?? 0);
+  previousDepositRef.current = depositAmount ?? 0;
   const resolver = useMemo(() => {
     const resolve = yupResolver(editFormSchema);
     return (values: unknown, context: unknown, options: unknown) =>
       resolve(
         values as never,
-        { ...(context as object), maxOccupancy: maxOccupancyRef.current },
+        {
+          ...(context as object),
+          maxOccupancy: maxOccupancyRef.current,
+          previousDeposit: previousDepositRef.current,
+        },
         options as never,
       );
   }, []);
@@ -152,6 +165,7 @@ export function FormComponent({
       rate: rate,
       totalAmount: totalAmount,
       depositAmount: depositAmount,
+      paymentMethod: '',
       source: source as 'direct' | 'ota' | 'walk-in' | 'phone' | 'other' | undefined,
       specialRequests: specialRequests || '',
     },
@@ -162,6 +176,11 @@ export function FormComponent({
   const watchRate = watch('rate');
   const watchDuration = watch('durationHours');
   const watchRoomId = watch('roomId');
+  const watchDeposit = Number(watch('depositAmount') ?? 0);
+  const watchPaymentMethod = (watch('paymentMethod') ?? '') as 'cash' | 'card' | 'bank_transfer' | 'other' | '';
+  const depositIncrease = Math.max(0, Math.round((watchDeposit - (depositAmount ?? 0)) * 100) / 100);
+  const [cashAttested, setCashAttested] = useState(false);
+  const [transactionRefLastDigits, setTransactionRefLastDigits] = useState('');
   const selectedRoom = rooms.find((room: { _id: string; roomTypeId?: string; roomType?: { maxOccupancy?: number } }) => room._id === watchRoomId);
   const maxOccupancy = selectedRoom?.roomType?.maxOccupancy;
   maxOccupancyRef.current = typeof maxOccupancy === "number" ? maxOccupancy : undefined;
@@ -236,6 +255,26 @@ export function FormComponent({
         ? checkInTimestamp
         : new Date(data.checkOutDate as string).getTime();
 
+      const nextDeposit = Number(data.depositAmount ?? 0);
+      const addedDeposit = Math.round((nextDeposit - (depositAmount ?? 0)) * 100) / 100;
+      if (addedDeposit > 0.009) {
+        if (!data.paymentMethod) {
+          toast.error('Choose how the additional deposit was paid');
+          return;
+        }
+        if (data.paymentMethod === 'cash' && !cashAttested) {
+          toast.error('Confirm cash was received and counted');
+          return;
+        }
+        if (data.paymentMethod !== 'cash') {
+          const refError = transactionRefError(String(data.paymentMethod), transactionRefLastDigits);
+          if (refError) {
+            toast.error(refError);
+            return;
+          }
+        }
+      }
+
       const response = await updateReservation({
         reservationId: id,
         roomId: data.roomId as Id<'rooms'>,
@@ -245,6 +284,14 @@ export function FormComponent({
         rate: data.rate as number,
         totalAmount: data.totalAmount as number,
         depositAmount: data.depositAmount,
+        ...(addedDeposit > 0.009 && data.paymentMethod
+          ? {
+              paymentMethod: data.paymentMethod as 'cash' | 'card' | 'bank_transfer' | 'other',
+              ...(data.paymentMethod === 'cash'
+                ? { cashAttested: true }
+                : { transactionRefLastDigits }),
+            }
+          : {}),
         durationHours: stayKind === 'short' ? Number(data.durationHours) : undefined,
         mayExtend: stayKind === 'overnight' ? Boolean(data.mayExtend) : false,
         source: data.source as 'direct' | 'ota' | 'walk-in' | 'phone' | 'other' | undefined,
@@ -509,6 +556,18 @@ export function FormComponent({
           error={errors.depositAmount}
         />
       </div>
+      <DepositPaymentFields
+        amount={depositIncrease}
+        method={watchPaymentMethod}
+        cashAttested={cashAttested}
+        transactionRefLastDigits={transactionRefLastDigits}
+        onMethodChange={(method) => setValue('paymentMethod', method)}
+        onCashAttestedChange={setCashAttested}
+        onTransactionRefChange={setTransactionRefLastDigits}
+      />
+      {errors.paymentMethod && (
+        <span className="-mt-3 mb-3 block text-sm text-red-500">{String(errors.paymentMethod.message ?? '')}</span>
+      )}
       <p className="-mt-2 mb-4 text-xs text-gray-500">
         {fixedOneHour
           ? 'The 1-hour price stays fixed on the room type. Deposit can be any amount, including more than that price. Money above the price stays on the booking as a credit. Food and beverage charged to the room is collected at checkout.'

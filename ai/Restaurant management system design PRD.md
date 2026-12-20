@@ -101,7 +101,7 @@ Dashboard: **Restaurant today** tab (`restaurant.read`); P&L shows Restaurant re
 
 ### Settle & room charge
 
-- Tenders: cash | card | room_charge | other (record only).
+- Tenders: cash | card | room_charge | other (record only). Card requires the last 4 RRN digits from the POS printout. Other requires the last 4 digits of the transaction reference. Both are stored on the payment.
 - Room charge payment type: **`restaurant_room_charge`** (not `fnb_room_charge`). The payment is an incidental on the guest folio. It is not added to `depositAmount`. The guest pays it with the room balance at checkout.
 - Opening a check requires `restaurant.create` and `requireRestaurantSaleShift`: staff linked to the login, open shift, department `restaurant`. The check stores `shiftId`, `employeeId`, and `serverUserId`.
 - Adding, voiding, settling, holding a tab, or paying a tab down requires the same open restaurant shift. A check with `shiftId` can only be changed by that waiter. Checks opened before the shift link (`shiftId` unset) stay editable.

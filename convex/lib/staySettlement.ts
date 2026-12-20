@@ -168,6 +168,50 @@ export async function loadStaySettlement(
   });
 }
 
+export type DeskPaymentSummary = {
+  paymentMethod: string;
+  transactionRefKind: string | null;
+  transactionRefLastDigits: string | null;
+};
+
+function isDeskCollection(payment: Doc<'payments'>): boolean {
+  if (payment.status !== 'completed') return false;
+  if (payment.amount <= 0) return false;
+  return !payment.paymentType || payment.paymentType === 'reservation';
+}
+
+/** Desk collections for the reservations list: method, plus last 4 digits for card or transfer. */
+export async function loadDeskPaymentSummaries(
+  ctx: DbCtx,
+  reservationId: Doc<'reservations'>['_id'],
+): Promise<DeskPaymentSummary[]> {
+  const [payments, evidenceRows] = await Promise.all([
+    ctx.db
+      .query('payments')
+      .withIndex('by_reference', (q) =>
+        q.eq('referenceType', 'Reservation').eq('referenceId', reservationId),
+      )
+      .collect(),
+    ctx.db
+      .query('reservationPaymentDocuments')
+      .withIndex('by_reservationId', (q) => q.eq('reservationId', reservationId))
+      .collect(),
+  ]);
+  const evidenceByPayment = new Map(evidenceRows.map((row) => [row.paymentId, row]));
+  return payments
+    .filter(isDeskCollection)
+    .sort((a, b) => (a.paidAt ?? a.createdAt) - (b.paidAt ?? b.createdAt))
+    .map((payment) => {
+      const evidence = evidenceByPayment.get(payment._id);
+      return {
+        paymentMethod: payment.paymentMethod,
+        transactionRefKind: payment.transactionRefKind ?? evidence?.transactionRefKind ?? null,
+        transactionRefLastDigits:
+          payment.transactionRefLastDigits ?? evidence?.transactionRefLastDigits ?? null,
+      };
+    });
+}
+
 /**
  * Deposits cannot exceed the room charge, except an unchanged legacy value already stored higher.
  * A 1-hour short stay accepts any non-negative deposit. Pass capAtStay: false.

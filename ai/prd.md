@@ -54,11 +54,12 @@ Hospitality operators juggle siloed systems for reservations, POS, payroll, proc
   - Short stays: 1–7 hour day-use with a package price per length. A room reserved overnight is not offered for a short stay on those nights.
   - Check-in cannot be in the past for a receptionist. An administrator can book a stay that already started. Check-out must still be after check-in.
   - Retainer follow-up: reminder list for checked-in overnight guests whose checkout is near or who may extend. − and + set the new length, then Extend stay adds those nights (1–30). A deposit that covers the booked stay is not collected again at check-in. Extra nights are collected at checkout.
+  - A deposit, and any later increase to that deposit, requires a payment type. Cash is attested. Card stores the last 4 RRN digits. Transfer stores the last 4 digits of the sending account. The reservations list shows that payment type.
   - Revenue tracking: room sales, discounts, net revPAR metrics.
   - Housekeeping assignments, checklists, supplies usage (lead + helpers; see Task Assignment).
 2. **Beverages Management** *(independent module — live)*
   - Beverage catalog, bar outlets, float ledger, store inventory, stock requests, reorder alerts, period analytics.
-  - Native beverage POS (`/admin/pos`): bar + room-service checks; cash / card (record) / room charge / open tab; cash-up and staff liabilities.
+  - Native beverage POS (`/admin/pos`): bar + room-service checks; cash / card (record, last 4 RRN digits) / room charge / other (last 4 reference digits) / open tab; cash-up and staff liabilities.
   - Spec: `ai/Bar inventory and sales management system design PRD.md`. Permissions target: `beverages.*` (live code may still use `fnb.*` until migrated).
 3. **Restaurant Management** *(independent module — live)*
   - Food menu catalog (kitchen + grill stations together), recipe costing, tables, restaurant POS / kitchen routing.
@@ -149,7 +150,7 @@ Hospitality operators juggle siloed systems for reservations, POS, payroll, proc
 ### Beverages Management
 
 - **Live bar stock & sales hub** (`/admin/bar-management`, target `beverages.read`): the bar holds the stock (My Stock Today for people linked to that bar). Sales belong to the waiter or bartender on shift; an administrator may enter them and is not the salesperson. A blank past day can be recorded from User Stock Logs by Food & Beverage FULL; that catch-up does not create POS checks or store issues. Waiter stock requests → store approve/issue onto the bar, store physical counts, reorder alerts, and period analytics (Daily / Weekly / Monthly / Yearly / YoY). Stock-implied sales qty is `totalStock − closingStock − waste − comps` (control / pour cost). Spec: `ai/Bar inventory and sales management system design PRD.md`.
-- **Beverage POS v1** (`/admin/pos`, `/admin/pos/orders`, `/admin/pos/cash-up`, target `beverages.read` / `beverages.create` / `beverages.update`): bar + room-service checks from the beverages catalog; tenders cash / card (record) / room charge / open tab — no payment gateway. Guest **beverage** revenue on the dashboard and P&L uses settled POS totals (plus amount paid on open tabs), not stock-implied sales. **Cash-up** compares counted drawer cash to expected cash tenders per server/day; shortages create pending staff liabilities (`/admin/bar-management/liabilities`) for approve → payroll deduction (`CASH_SHORT` / `STOCK_SHORT`) or cash collect / waive. Overage does not create a staff credit. Stock float shortages are recorded manually as liabilities (not auto from store count in v1).
+- **Beverage POS v1** (`/admin/pos`, `/admin/pos/orders`, `/admin/pos/cash-up`, target `beverages.read` / `beverages.create` / `beverages.update`): bar + room-service checks from the beverages catalog; tenders cash / card (record, last 4 RRN digits) / room charge / other (last 4 reference digits) / open tab — no payment gateway. Guest **beverage** revenue on the dashboard and P&L uses settled POS totals (plus amount paid on open tabs), not stock-implied sales. **Cash-up** compares counted drawer cash to expected cash tenders per server/day; shortages create pending staff liabilities (`/admin/bar-management/liabilities`) for approve → payroll deduction (`CASH_SHORT` / `STOCK_SHORT`) or cash collect / waive. Overage does not create a staff credit. Stock float shortages are recorded manually as liabilities (not auto from store count in v1).
 - Bar beverage reorders stay on `reorderAlerts` (not Task Assignment). **Bar purchase orders** (`/admin/bar-management/purchase-orders`, `barPurchaseOrders`) turn those alerts into a draft supply order. A manager can change the suggested count. Receive posts the ordered bottles into the bar store. A short delivery is a lower Order qty before Receive. Catalog `purchaseOrders` stay the storeroom path. General inventory restock/putaway remain assignable inventory tasks — see Task Assignment.
 - **Note:** Live Convex permissions may still be named `fnb.`* until the Beverages rename migration; AI docs use `beverages.*` as the target.
 
@@ -161,7 +162,7 @@ Hospitality operators juggle siloed systems for reservations, POS, payroll, proc
 - Hub `/admin/restaurant`: today KPIs (`getRestaurantTodaySnapshot`).
 - Menu catalog with stations (`kitchen` | `grill` | `other`); recipes → `inventoryItems` with auto cost refresh when ingredient `unitCost` changes.
 - Tables board; Restaurant POS (`/admin/restaurant/pos`); orders list; kitchen board (prep bump by station).
-- Settlement: cash / card (record) / open tab / room charge (`restaurant_room_charge`). On full settle: inventory usage deduction via recipe lines.
+- Settlement: cash / card (record, last 4 RRN digits) / open tab / room charge (`restaurant_room_charge`) / other (last 4 reference digits). On full settle: inventory usage deduction via recipe lines.
 - Dashboard **Restaurant today** + P&L `restaurantRevenue` (separate from beverage POS / `fnbRevenue`).
 - Permissions: `restaurant.*`. Department: `restaurant`. After deploy run `syncSystemRoles`.
 - Upsell prompts / attach-rate reporting later. Restaurant cash-up deferred.
@@ -325,7 +326,7 @@ Organizational billing is the inbox and calendar for standing property obligatio
   - All purchase orders must have supplier invoices, delivery notes, and payment receipts attached.
   - Period bills must have the original bill document before mark-paid; a receipt is stored on the period after payment (`billDocuments`).
   - All maintenance work orders must include vendor invoices and work completion certificates.
-  - All payments must have payment receipts or bank confirmations linked.
+  - Guest card and transfer payments store the last 4 digits of the RRN or sending account. They do not upload a receipt image. Vendor and payroll payments keep their own document rules.
   - Payrolls should have generated Payslips and, when marked paid, a bank confirmation or Payment file linked (`Payslip`, `Payroll`, `PaymentFile` as stored `referenceType` values).
 - **Document Upload Methods**:
   - Direct file upload (drag-and-drop, file picker)
