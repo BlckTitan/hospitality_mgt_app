@@ -234,6 +234,96 @@ export async function finalizeOpenPriorShifts(
   return open.length;
 }
 
+function isPersonFnBShift(shift: Doc<"shifts">): boolean {
+  if (shift.department && shift.department !== "fnb") return false;
+  return shift.userId !== undefined || shift.employeeId !== undefined;
+}
+
+async function barBooksForDate(ctx: DbCtx, barId: Id<"bars">, logDate: string) {
+  const rows = await ctx.db
+    .query("userStockLogs")
+    .withIndex("by_barId_date", (q) => q.eq("barId", barId).eq("logDate", logDate))
+    .collect();
+  return selectBarBooks(rows);
+}
+
+async function personShiftsForBarDate(ctx: DbCtx, barId: Id<"bars">, shiftDate: string) {
+  const rows = await ctx.db
+    .query("shifts")
+    .withIndex("by_barId_date", (q) => q.eq("barId", barId).eq("shiftDate", shiftDate))
+    .collect();
+  return rows.filter(isPersonFnBShift);
+}
+
+/** Every worked shift at this bar is ended, and the sheet is not open for an admin correction. */
+async function issueLandsOnClosedDay(
+  ctx: DbCtx,
+  barId: Id<"bars">,
+  logDate: string,
+): Promise<boolean> {
+  const books = await barBooksForDate(ctx, barId, logDate);
+  if (books.some((log) => isStockCorrectionOpen(log))) return false;
+  if (books.length > 0 && books.every((log) => log.isFinalized)) return true;
+  const people = await personShiftsForBarDate(ctx, barId, logDate);
+  return people.length > 0 && people.every((shift) => shift.isFinalized);
+}
+
+/**
+ * When every worked shift for this bar and date is ended, close the sheet the
+ * same way My Stock Today does: keep the closing count and finalize the rows.
+ */
+export async function closeBarDayWhenShiftsAreFinalized(
+  ctx: MutationCtx,
+  args: { barId: Id<"bars">; shiftDate: string; now: number },
+): Promise<number> {
+  const books = await barBooksForDate(ctx, args.barId, args.shiftDate);
+  if (books.some((log) => isStockCorrectionOpen(log))) return 0;
+  const people = await personShiftsForBarDate(ctx, args.barId, args.shiftDate);
+  if (people.length === 0 || people.some((shift) => !shift.isFinalized)) return 0;
+
+  const finalized = [];
+  for (const log of books) {
+    if (log.isFinalized) continue;
+    const cogs = await computeCogsSnapshot(ctx, log);
+    await ctx.db.patch(log._id, {
+      isFinalized: true,
+      correctionOpen: false,
+      ...cogs,
+      lastUpdatedAt: args.now,
+    });
+    finalized.push({ ...log, ...cogs });
+  }
+  if (finalized.length > 0) await refreshSalesSummariesForLogs(ctx, finalized);
+  await finalizeOpenBarShifts(ctx, {
+    barId: args.barId,
+    shiftDate: args.shiftDate,
+    now: args.now,
+  });
+  return finalized.length;
+}
+
+/** Close this date, and any earlier date whose shifts are already ended, before an issue. */
+async function closeReadyDaysForIssue(
+  ctx: MutationCtx,
+  args: { barId: Id<"bars">; logDate: string; now: number },
+) {
+  const [priorBooks, priorShifts] = await Promise.all([
+    openPriorBarBooks(ctx, { barId: args.barId, beforeDate: args.logDate }),
+    openPriorShifts(ctx, { barId: args.barId, beforeDate: args.logDate }),
+  ]);
+  const dates = new Set<string>();
+  for (const log of priorBooks) dates.add(log.logDate);
+  for (const shift of priorShifts) dates.add(shift.shiftDate);
+  for (const shiftDate of dates) {
+    await closeBarDayWhenShiftsAreFinalized(ctx, { barId: args.barId, shiftDate, now: args.now });
+  }
+  await closeBarDayWhenShiftsAreFinalized(ctx, {
+    barId: args.barId,
+    shiftDate: args.logDate,
+    now: args.now,
+  });
+}
+
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "the previous shift";
   if (names.length === 2) return `${names[0]} and ${names[1]}`;
@@ -549,6 +639,147 @@ export async function computeCogsSnapshot(
   };
 }
 
+/** A closed day keeps its sales: the issue moves closing with the bottles. An open day follows My Stock Today. */
+function figuresAfterIssue(
+  existing: Pick<Doc<"userStockLogs">, "openingStock" | "newStockReceived" | "totalStock" | "closingStock">,
+  qty: number,
+  keepCountedSales: boolean,
+): { newStockReceived: number; totalStock: number; closingStock: number } | { error: string } {
+  const newStockReceived = existing.newStockReceived + qty;
+  if (newStockReceived < 0) {
+    return { error: "Cannot reverse more issued stock than this day received" };
+  }
+  const totalStock = existing.openingStock + newStockReceived;
+  const countedClosing = existing.closingStock !== existing.totalStock;
+  const closingStock = keepCountedSales
+    ? existing.closingStock + qty
+    : countedClosing
+      ? existing.closingStock
+      : totalStock;
+  if (closingStock < 0) return { error: "Closing stock cannot be negative" };
+  if (totalStock - closingStock < 0) {
+    return { error: "This change would make closing stock greater than total stock" };
+  }
+  return { newStockReceived, totalStock, closingStock };
+}
+
+/** The next sheet copied this close. Say why a later issue cannot move that opening. */
+async function nextOpeningIssue(
+  ctx: DbCtx,
+  log: Doc<"userStockLogs">,
+  previousClosing: number,
+  nextClosing: number,
+): Promise<string | null> {
+  if (!log.barId || previousClosing === nextClosing) return null;
+  const later = await ctx.db
+    .query("userStockLogs")
+    .withIndex("by_barId_beverage_date", (q) =>
+      q.eq("barId", log.barId!).eq("beverageId", log.beverageId).gt("logDate", log.logDate),
+    )
+    .take(12);
+  if (later.length === 0) return null;
+  const earliest = later.reduce((min, row) => (row.logDate < min ? row.logDate : min), later[0].logDate);
+  const sameDay = later.filter((row) => row.logDate === earliest);
+  const next = sameDay.find((row) => row.holder === "bar") ?? (sameDay.length === 1 ? sameDay[0] : null);
+  if (!next || next.openingStock !== previousClosing) return null;
+  const beverage = await ctx.db.get(next.beverageId);
+  if (!beverage) return "The next day is missing its drink";
+  const totalStock = nextClosing + next.newStockReceived;
+  const counted = next.closingStock !== next.totalStock;
+  const closingStock = counted ? next.closingStock : totalStock;
+  try {
+    derivedSales(
+      totalStock,
+      closingStock,
+      beverage.unitPrice,
+      await resolveBeverageUnitCost(ctx, beverage),
+      next.wasteQuantity,
+      next.compQuantity,
+    );
+    return null;
+  } catch (error) {
+    const drink = beverage.name || "this drink";
+    const reason = error instanceof Error ? ` ${error.message}` : "";
+    return `${next.logDate} already has a count for ${drink} that this close cannot support. Reopen that day and correct it first.${reason}`;
+  }
+}
+
+async function syncNextOpeningFromClose(
+  ctx: MutationCtx,
+  log: Doc<"userStockLogs">,
+  previousClosing: number,
+  nextClosing: number,
+) {
+  if (!log.barId || previousClosing === nextClosing) return;
+  const later = await ctx.db
+    .query("userStockLogs")
+    .withIndex("by_barId_beverage_date", (q) =>
+      q.eq("barId", log.barId!).eq("beverageId", log.beverageId).gt("logDate", log.logDate),
+    )
+    .take(12);
+  if (later.length === 0) return;
+  const earliest = later.reduce((min, row) => (row.logDate < min ? row.logDate : min), later[0].logDate);
+  const sameDay = later.filter((row) => row.logDate === earliest);
+  const next = sameDay.find((row) => row.holder === "bar") ?? (sameDay.length === 1 ? sameDay[0] : null);
+  if (!next || next.openingStock !== previousClosing) return;
+  const beverage = await ctx.db.get(next.beverageId);
+  if (!beverage) throw new Error("The next day is missing its drink");
+  const totalStock = nextClosing + next.newStockReceived;
+  const counted = next.closingStock !== next.totalStock;
+  const closingStock = counted ? next.closingStock : totalStock;
+  const sales = derivedSales(
+    totalStock,
+    closingStock,
+    beverage.unitPrice,
+    await resolveBeverageUnitCost(ctx, beverage),
+    next.wasteQuantity,
+    next.compQuantity,
+  );
+  await ctx.db.patch(next._id, {
+    openingStock: nextClosing,
+    totalStock,
+    closingStock,
+    ...sales,
+    lastUpdatedAt: Date.now(),
+  });
+  await refreshSalesSummariesForLog(ctx, {
+    propertyId: next.propertyId,
+    barId: next.barId,
+    userId: next.userId,
+    beverageId: next.beverageId,
+    logDate: next.logDate,
+    salesQuantity: sales.salesQuantity,
+    salesValue: sales.salesValue,
+    cogsValue: sales.cogsValue,
+    wasteQuantity: sales.wasteQuantity,
+    compQuantity: sales.compQuantity,
+  });
+}
+
+async function issueHandoverError(
+  ctx: DbCtx,
+  args: { barId: Id<"bars">; logDate: string; qty: number },
+): Promise<string | null> {
+  if (args.qty <= 0) return null;
+  const blocked = await priorStockHandoverBlock(ctx, {
+    barId: args.barId,
+    beforeDate: args.logDate,
+    action: "issuing more stock",
+  });
+  if (!blocked) return null;
+  const [openBooks, openShifts] = await Promise.all([
+    openPriorBarBooks(ctx, { barId: args.barId, beforeDate: args.logDate }),
+    openPriorShifts(ctx, { barId: args.barId, beforeDate: args.logDate }),
+  ]);
+  const dates = new Set<string>();
+  for (const log of openBooks) dates.add(log.logDate);
+  for (const shift of openShifts) dates.add(shift.shiftDate);
+  for (const date of dates) {
+    if (!(await issueLandsOnClosedDay(ctx, args.barId, date))) return blocked;
+  }
+  return dates.size === 0 ? blocked : null;
+}
+
 export async function applyIssuedQtyToStockLog(
   ctx: MutationCtx,
   args: {
@@ -564,46 +795,47 @@ export async function applyIssuedQtyToStockLog(
 ): Promise<void> {
   if (args.qty === 0) return;
 
-  if (args.qty > 0) {
-    const blocked = await priorStockHandoverBlock(ctx, {
-      barId: args.barId,
-      beforeDate: args.logDate,
-      action: "issuing more stock",
-    });
-    if (blocked) throw new Error(blocked);
-  }
+  const now = Date.now();
+  await closeReadyDaysForIssue(ctx, { barId: args.barId, logDate: args.logDate, now });
+
+  const blocked = await issueHandoverError(ctx, {
+    barId: args.barId,
+    logDate: args.logDate,
+    qty: args.qty,
+  });
+  if (blocked) throw new Error(blocked);
 
   const existing = await findBarDayLog(ctx, args.barId, args.beverageId, args.logDate);
+  const closedDay = await issueLandsOnClosedDay(ctx, args.barId, args.logDate);
 
   if (existing) {
     if (isStockCorrectionOpen(existing)) {
       throw new Error(STOCK_CORRECTION_MESSAGE);
     }
-    if (existing.isFinalized) {
-      throw new Error("Cannot change stock on a finalized day");
-    }
-    const newStockReceived = existing.newStockReceived + args.qty;
-    if (newStockReceived < 0) {
-      throw new Error("Cannot reverse more issued stock than this day received");
-    }
-    const totalStock = existing.openingStock + newStockReceived;
-    const countedClosing = existing.closingStock !== existing.totalStock;
-    const closingStock = countedClosing ? existing.closingStock : totalStock;
+    const keepCountedSales = existing.isFinalized || closedDay;
+    const figures = figuresAfterIssue(existing, args.qty, keepCountedSales);
+    if ("error" in figures) throw new Error(figures.error);
+    const nextDay = await nextOpeningIssue(ctx, existing, existing.closingStock, figures.closingStock);
+    if (nextDay) throw new Error(nextDay);
     const sales = derivedSales(
-      totalStock,
-      closingStock,
+      figures.totalStock,
+      figures.closingStock,
       args.unitPrice,
       resolveUnitCost(args.unitCost),
       existing.wasteQuantity,
       existing.compQuantity,
     );
+    const priced =
+      keepCountedSales && existing.unitCostAtSale !== undefined && existing.cogsValue !== undefined
+        ? { ...sales, unitCostAtSale: existing.unitCostAtSale, cogsValue: existing.cogsValue }
+        : sales;
     await ctx.db.patch(existing._id, {
       holder: "bar",
-      newStockReceived,
-      totalStock,
-      closingStock,
-      ...sales,
-      lastUpdatedAt: Date.now(),
+      newStockReceived: figures.newStockReceived,
+      totalStock: figures.totalStock,
+      closingStock: figures.closingStock,
+      ...priced,
+      lastUpdatedAt: now,
     });
     await refreshSalesSummariesForLog(ctx, {
       propertyId: existing.propertyId,
@@ -611,12 +843,13 @@ export async function applyIssuedQtyToStockLog(
       userId: existing.userId,
       beverageId: existing.beverageId,
       logDate: existing.logDate,
-      salesQuantity: sales.salesQuantity,
-      salesValue: sales.salesValue,
-      cogsValue: sales.cogsValue,
-      wasteQuantity: sales.wasteQuantity,
-      compQuantity: sales.compQuantity,
+      salesQuantity: priced.salesQuantity,
+      salesValue: priced.salesValue,
+      cogsValue: priced.cogsValue,
+      wasteQuantity: priced.wasteQuantity,
+      compQuantity: priced.compQuantity,
     });
+    await syncNextOpeningFromClose(ctx, existing, existing.closingStock, figures.closingStock);
     return;
   }
 
@@ -656,8 +889,8 @@ export async function applyIssuedQtyToStockLog(
     compQuantity: 0,
     unitCostAtSale: resolveUnitCost(args.unitCost),
     cogsValue: 0,
-    isFinalized: false,
-    lastUpdatedAt: Date.now(),
+    isFinalized: closedDay,
+    lastUpdatedAt: now,
   });
   await refreshSalesSummariesForLog(ctx, {
     propertyId: args.propertyId,
@@ -683,14 +916,12 @@ export async function previewIssueToStockLog(
     qty: number;
   },
 ): Promise<{ error?: string }> {
-  if (args.qty > 0) {
-    const blocked = await priorStockHandoverBlock(ctx, {
-      barId: args.barId,
-      beforeDate: args.logDate,
-      action: "issuing more stock",
-    });
-    if (blocked) return { error: blocked };
-  }
+  const blocked = await issueHandoverError(ctx, {
+    barId: args.barId,
+    logDate: args.logDate,
+    qty: args.qty,
+  });
+  if (blocked) return { error: blocked };
 
   const existing = await findBarDayLog(ctx, args.barId, args.beverageId, args.logDate);
 
@@ -703,19 +934,11 @@ export async function previewIssueToStockLog(
   if (isStockCorrectionOpen(existing)) {
     return { error: STOCK_CORRECTION_MESSAGE };
   }
-  if (existing.isFinalized) {
-    return { error: "Cannot issue stock to a finalized day" };
-  }
-  const newStockReceived = existing.newStockReceived + args.qty;
-  if (newStockReceived < 0) {
-    return { error: "Cannot reverse more issued stock than this day received" };
-  }
-  const totalStock = existing.openingStock + newStockReceived;
-  const countedClosing = existing.closingStock !== existing.totalStock;
-  const closingStock = countedClosing ? existing.closingStock : totalStock;
-  if (totalStock - closingStock < 0) {
-    return { error: "This change would make closing stock greater than total stock" };
-  }
+  const closedDay = existing.isFinalized || (await issueLandsOnClosedDay(ctx, args.barId, args.logDate));
+  const figures = figuresAfterIssue(existing, args.qty, closedDay);
+  if ("error" in figures) return figures;
+  const nextDay = await nextOpeningIssue(ctx, existing, existing.closingStock, figures.closingStock);
+  if (nextDay) return { error: nextDay };
   return {};
 }
 

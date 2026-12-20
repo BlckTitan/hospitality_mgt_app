@@ -16,6 +16,7 @@ import {
   staffForUser,
 } from './lib/shiftHelpers';
 import {
+  closeBarDayWhenShiftsAreFinalized,
   computeCogsSnapshot,
   priorStockHandoverBlock,
   propertyDateKey,
@@ -507,6 +508,11 @@ export const finalizeShift = mutation({
           refreshed.push({ ...log, ...cogs });
         }
         await refreshSalesSummariesForLogs(ctx, refreshed);
+        await closeBarDayWhenShiftsAreFinalized(ctx, {
+          barId: shift.barId,
+          shiftDate: shift.shiftDate,
+          now: Date.now(),
+        });
       }
 
       const staff = await resolveStaffForShift(ctx, {

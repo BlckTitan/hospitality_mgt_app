@@ -25,6 +25,7 @@ import { canSeeAllTeamRecords, currentUsersStaff, isActiveStatus } from "./lib/s
 import { resolveStaffClockMethod, type ShiftClockMethod } from "./lib/clockMethod";
 import { activeAssignmentsForUser } from "./lib/barAssignment";
 import {
+  closeBarDayWhenShiftsAreFinalized,
   computeCogsSnapshot,
   priorStockHandoverBlock,
   propertyDateKey,
@@ -400,6 +401,11 @@ async function endStaffShift(ctx: MutationCtx, staff: Doc<"staffs">) {
       refreshed.push({ ...log, ...cogs });
     }
     await refreshSalesSummariesForLogs(ctx, refreshed);
+    await closeBarDayWhenShiftsAreFinalized(ctx, {
+      barId: shift.barId,
+      shiftDate: shift.shiftDate,
+      now: clockOutAt,
+    });
   }
 
   const hoursResult = await draftHoursFromShift(ctx, {

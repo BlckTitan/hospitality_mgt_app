@@ -220,11 +220,11 @@ const GUIDES: Record<GuidePage, GuideSection[] | string> = {
     {
       id: 'finalize',
       title: 'Finalize',
-      body: 'Finalize today when the count is done. The next person linked to this bar continues from that close. If yesterday is still open, close it here before the next person can start a shift or sell. Today’s sheet does not open from an unfinalized close.',
+      body: 'Finalize today when the count is done. The sheet also closes once every shift at this bar for the day has ended. The next person continues from that close. Stock requests and store issues after the close still reach this bar: received and closing both go up, and the sales already counted stay as they are. If yesterday is still open because a shift has not ended, close it here before the next person can start a shift or sell.',
     },
   ],
   'stock-requests':
-    'Waiters submit replenishment lines for a bar. Store staff Approve to issue stock to that bar (store quantity down, bar Received up) or Reject. Pending requests also appear on the bar hub.',
+    'Waiters submit replenishment lines for a bar. Store staff Approve to issue stock to that bar (store quantity down, bar Received up) or Reject. After every shift at that bar has ended and the day is closed, approving still adds the bottles to the bar without changing the sales already counted. Pending requests also appear on the bar hub.',
   'user-stock-logs': [
     {
       id: 'sheet',
@@ -298,7 +298,7 @@ const GUIDES: Record<GuidePage, GuideSection[] | string> = {
     {
       id: 'issue',
       title: 'Issue',
-      body: 'Removes bottles from the store and posts them to the chosen bar for today. Bottle cost is the store cost in effect for that drink. Total cost is that cost times the bottles.',
+      body: 'Removes bottles from the store and posts them to the chosen bar for today. If that bar’s day is already closed, the bottles are still added there and the sales already counted do not change. Bottle cost is the store cost in effect for that drink. Total cost is that cost times the bottles.',
     },
     {
       id: 'count',

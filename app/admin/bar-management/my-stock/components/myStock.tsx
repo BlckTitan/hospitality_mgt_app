@@ -510,7 +510,12 @@ export default function MyStock() {
       toast.error('Select a bar first')
       return
     }
-    if (!confirm('Finalize today for this bar? Issued stock cannot be added afterwards.')) return
+    if (
+      !confirm(
+        'Finalize today for this bar? Sales stay as counted. Stock issued afterwards is still added to this bar.',
+      )
+    )
+      return
     try {
       const response = await finalizeToday({
         propertyId: currentPropertyId as Id<'properties'>,
