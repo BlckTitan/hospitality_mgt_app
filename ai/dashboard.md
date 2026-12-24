@@ -105,7 +105,7 @@ Money: format with the selected property’s `currency` (same pattern as invento
 
 - Past dates: every active room.
 - Today and later: active rooms whose status is not `out-of-order` or `maintenance`.
-- Available room nights = the sum of that count across the period. `sellableRooms` on the response is still the count sellable today.
+- Available room nights = the sum of that count across the period, through today when the selected period is still open. `sellableRooms` on the response is still the count sellable today.
 - Occupancy = rooms sold nights / available room nights.
 - ADR = room revenue / rooms sold nights.
 - RevPAR = room revenue / available room nights.

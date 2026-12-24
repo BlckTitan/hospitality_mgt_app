@@ -116,10 +116,18 @@ export function OccupancyCalendar({ propertyId }: { propertyId: Id<'properties'>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <Stat label="Occupancy" value={`${summary.occupancyRate.toFixed(1)}%`} />
-        <Stat label="Sold nights" value={`${summary.soldNights} / ${summary.availableNights}`} />
+        <Stat
+          label="Sold nights"
+          value={`${summary.soldNights} / ${summary.availableNights}`}
+        />
         <Stat label="In house today" value={String(summary.occupiedToday)} />
         <Stat label="Not ready today" value={String(summary.notReadyToday)} />
       </div>
+      <p className="mb-3 text-xs text-slate-500">
+        Occupancy counts overnight nights already stayed
+        {summary.capped ? ` through ${summary.throughDateKey}` : ` in ${MONTHS[month - 1]}`}.
+        Confirmed nights still ahead stay on the chart.
+      </p>
 
       <div className="flex flex-wrap gap-3 text-xs mb-3">
         <Legend swatch="bg-blue-600" label="Checked in" />

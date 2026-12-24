@@ -8,7 +8,7 @@ import { EXPENSE_CATEGORIES } from './lib/postCashOutflow';
 import { isSystemExpenseCategory } from './lib/expenseCategoryCatalog';
 import { sumPosGuestRevenue } from './posOrders';
 import { sumRestaurantGuestRevenue } from './restaurantOrders';
-import { countAvailableRoomNights, eachDateKey, eachLodgingPosting, roomSellsOnDate } from './lib/lodgingRevenue';
+import { countAvailableRoomNights, eachDateKey, eachLodgingPosting, occupancyWindowEnd, roomSellsOnDate } from './lib/lodgingRevenue';
 import { query } from './lib/functions';
 
 const DAY_MS = 86_400_000;
@@ -397,7 +397,8 @@ export const getFinancialReport = query({
     const startKey = localDayBounds(args.start, timeZone).dateKey;
     const endKey = localDayBounds(args.end, timeZone).dateKey;
     const todayKey = localDayBounds(Date.now(), timeZone).dateKey;
-    const nights = eachDateKey(startKey, endKey).length;
+    const occupancyEndKey = occupancyWindowEnd(startKey, endKey, todayKey);
+    const nights = eachDateKey(startKey, occupancyEndKey).length;
 
     const rooms = await ctx.db
       .query('rooms')
@@ -407,7 +408,7 @@ export const getFinancialReport = query({
     const sellableRooms = activeRooms.filter(
       (room) => room.status !== 'out-of-order' && room.status !== 'maintenance',
     ).length;
-    const availableRoomNightsCount = countAvailableRoomNights(rooms, startKey, endKey, todayKey);
+    const availableRoomNightsCount = countAvailableRoomNights(rooms, startKey, occupancyEndKey, todayKey);
 
     const lookbackStart = args.start - 90 * DAY_MS;
     const arrivingInWindow = await ctx.db
@@ -653,6 +654,7 @@ export const getSalesByDayOfWeek = query({
     const startKey = localDayBounds(args.start, timeZone).dateKey;
     const endKey = localDayBounds(args.end, timeZone).dateKey;
     const todayKey = localDayBounds(Date.now(), timeZone).dateKey;
+    const occupancyEndKey = occupancyWindowEnd(startKey, endKey, todayKey);
     const buckets = emptyWeekBuckets();
 
     const rooms = await ctx.db
@@ -664,7 +666,7 @@ export const getSalesByDayOfWeek = query({
     ).length;
 
     let dayKey = startKey;
-    while (dayKey < endKey) {
+    while (dayKey < occupancyEndKey) {
       const bucket = buckets[mondayIndexFromDateKey(dayKey)];
       bucket.weekdayOccurrences += 1;
       for (const room of rooms) {
@@ -706,7 +708,7 @@ export const getSalesByDayOfWeek = query({
     );
 
     for (const reservation of reservationById.values()) {
-      eachLodgingPosting(reservation, timeZone, todayKey, startKey, endKey, (key, amount, kind) => {
+      eachLodgingPosting(reservation, timeZone, todayKey, startKey, occupancyEndKey, (key, amount, kind) => {
         const bucket = buckets[mondayIndexFromDateKey(key)];
         if (kind === 'earned-room') {
           bucket.rooms += amount;

@@ -16,6 +16,7 @@ interface FormInputProps{
     step?: number | string
     disabled?: boolean
     readOnly?: boolean
+    defaultValue?: string | number
 }
 
 export default function InputComponent({
@@ -31,6 +32,7 @@ export default function InputComponent({
   step,
   disabled,
   readOnly,
+  defaultValue,
 }: FormInputProps) {
   return (
     <Field id={id} label={label} widthClass={fieldWidthClass(inputWidth)}>
@@ -43,6 +45,7 @@ export default function InputComponent({
         step={step}
         disabled={disabled}
         readOnly={readOnly}
+        defaultValue={defaultValue}
         {...register}
       />
       {error && <span className="text-red-500 text-sm">{error.message}</span>}

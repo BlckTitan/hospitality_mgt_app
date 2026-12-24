@@ -198,7 +198,7 @@ export function LodgingSummary({ propertyId }: { propertyId: Id<'properties'> })
   const { hasGranularPermission, isLoading } = usePermissions();
   const canReports = !isLoading && hasGranularPermission('reports.read');
   const [date, setDate] = useState('');
-  const [grain, setGrain] = useState<Grain>('day');
+  const [grain, setGrain] = useState<Grain>('month');
   const [tab, setTab] = useState<TabId>('shifts');
   const summary = useQuery(
     api.lodgingSummary.getLodgingSummary,

@@ -64,6 +64,7 @@ export default function Page() {
         source={reservation.source}
         specialRequests={reservation.specialRequests}
         propertyId={reservation.propertyId}
+        timeZone={reservation.property?.timezone}
         paidTotal={reservation.paidTotal ?? 0}
         settlement={reservation.settlement}
         payments={reservation.payments ?? []}

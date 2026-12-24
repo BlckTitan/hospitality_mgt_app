@@ -13,7 +13,7 @@ const SECTIONS: GuideSection[] = [
   {
     id: 'occupancy',
     title: 'Occupancy',
-    body: 'Nights a guest has already stayed, divided by nights you could have sold. A confirmed booking that has not checked in is on the books, not occupied. A short stay is not a sold night. Past dates count every active room. Rooms out of order or in maintenance are left out of today and later dates.',
+    body: 'Nights a guest has already stayed, divided by nights you could have sold, through today when the selected period is still open. A confirmed booking that has not checked in is on the books, not occupied. A short stay is not a sold night. Past dates count every active room. Rooms out of order or in maintenance are left out of today and later dates.',
   },
   {
     id: 'adr',

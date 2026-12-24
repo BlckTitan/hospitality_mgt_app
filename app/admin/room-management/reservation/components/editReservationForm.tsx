@@ -14,7 +14,7 @@ import { ReservationLifecycleActions, ReservationPaymentHistory } from "./reserv
 import { formatPropertyMoney, usePropertyCurrency } from "../../../inventory-management/components/money";
 import { DeskOperatorBar, useDeskOperator } from "../../components/deskOperator";
 import { roomSaleNote } from "../../../../../lib/roomHousekeeping";
-import { nightsBetweenDateInputs } from "../../stayDates";
+import { nightsBetweenDateInputs, overnightDateInputValue, shortStayDateTimeInputValue } from "../../stayDates";
 import { RetainerActions } from "../../components/deskReminders";
 import { DepositPaymentFields } from "./reservationLifecycle";
 import { transactionRefError } from "../../../../../lib/paymentReference";
@@ -56,6 +56,7 @@ export function FormComponent({
   retainerFollowedUpAt,
   retainerFollowedUpBy,
   propertyId,
+  timeZone,
   paidTotal = 0,
   settlement,
   payments = [],
@@ -82,6 +83,7 @@ export function FormComponent({
   source?: string;
   specialRequests?: string;
   propertyId: string;
+  timeZone?: string;
   paidTotal?: number;
   settlement?: {
     stayCharge: number;
@@ -127,13 +129,11 @@ export function FormComponent({
   const [calculatedTotal, setCalculatedTotal] = useState<number>(0);
 
   const formatDateForInput = (timestamp: number) => {
-    const date = new Date(timestamp);
-    if (stayKind === 'short') {
-      const pad = (value: number) => String(value).padStart(2, '0');
-      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-    }
-    return date.toISOString().split('T')[0];
+    if (stayKind === 'short') return shortStayDateTimeInputValue(timestamp);
+    return overnightDateInputValue(timestamp, timeZone);
   };
+  const initialCheckInDate = formatDateForInput(checkInDate);
+  const initialCheckOutDate = formatDateForInput(checkOutDate);
 
   const maxOccupancyRef = useRef<number | undefined>(undefined);
   const previousDepositRef = useRef(depositAmount ?? 0);
@@ -159,8 +159,8 @@ export function FormComponent({
       stayKind,
       durationHours: durationHours ?? 1,
       mayExtend,
-      checkInDate: formatDateForInput(checkInDate),
-      checkOutDate: formatDateForInput(checkOutDate),
+      checkInDate: initialCheckInDate,
+      checkOutDate: initialCheckOutDate,
       numberOfGuests: numberOfGuests,
       rate: rate,
       totalAmount: totalAmount,
@@ -191,6 +191,17 @@ export function FormComponent({
   const openShortPrice = stayKind === 'short' && Number(watchDuration) >= 2;
   const quotedKey = useRef('');
   const keptSavedPrice = useRef(false);
+  const restoredStayFields = useRef(false);
+
+  // Rooms load after the form mounts. An empty select drops the saved room,
+  // and date inputs can lose their values on that first paint.
+  useEffect(() => {
+    if (roomsResponse === undefined || restoredStayFields.current) return;
+    restoredStayFields.current = true;
+    setValue('roomId', roomId);
+    setValue('checkInDate', initialCheckInDate);
+    setValue('checkOutDate', initialCheckOutDate);
+  }, [roomsResponse, roomId, initialCheckInDate, initialCheckOutDate, setValue]);
 
   // Calculate nights and total when dates or rate change
   useEffect(() => {
@@ -323,16 +334,20 @@ export function FormComponent({
   ];
 
   const availableRooms = rooms.filter((room: any) =>
-    room.isActive && (
-      room._id === roomId ||
-      (room.status !== 'out-of-order' && room.status !== 'maintenance')
-    )
+    room._id === roomId ||
+    (room.isActive && room.status !== 'out-of-order' && room.status !== 'maintenance')
   );
 
   const roomOptions = availableRooms.map((room: any) => ({
     value: room._id,
     label: `${room.roomNumber} - ${room.roomType?.name || 'N/A'} (${room.status}${roomSaleNote(room)})`,
   }));
+  if (roomId && !roomOptions.some((option) => option.value === roomId)) {
+    roomOptions.unshift({
+      value: roomId,
+      label: roomsResponse === undefined ? 'Loading rooms…' : 'Current room',
+    });
+  }
 
   const isClosed = status === 'checked-out' || status === 'cancelled';
 
@@ -384,6 +399,7 @@ export function FormComponent({
             id="roomId"
             {...register('roomId', { required: true })}
             className="w-full border rounded p-2"
+            defaultValue={roomId}
           >
             {roomOptions.map((option) => (
               <option key={option.value} value={option.value}>
@@ -406,6 +422,7 @@ export function FormComponent({
               label='Starts *'
               type='datetime-local'
               inputWidth='w-1/2'
+              defaultValue={initialCheckInDate}
               register={register('checkInDate', { required: true })}
               error={errors.checkInDate}
             />
@@ -425,6 +442,7 @@ export function FormComponent({
               label='Check-in Date *'
               type='date'
               inputWidth='w-1/2'
+              defaultValue={initialCheckInDate}
               register={register('checkInDate', { required: true })}
               error={errors.checkInDate}
             />
@@ -433,6 +451,7 @@ export function FormComponent({
               label='Check-out Date *'
               type='date'
               inputWidth='w-1/2'
+              defaultValue={initialCheckOutDate}
               register={register('checkOutDate', { required: true })}
               error={errors.checkOutDate}
             />

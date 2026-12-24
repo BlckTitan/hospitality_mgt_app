@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 import { Doc, Id } from './_generated/dataModel';
 import { tryRequirePermission } from './lib/rbac';
 import { localDayBounds, propertyTimeZone } from './lib/billingPeriods';
-import { eachLodgingPosting, roomSellsOnDate } from './lib/lodgingRevenue';
+import { eachLodgingPosting, occupancyWindowEnd, roomSellsOnDate } from './lib/lodgingRevenue';
 import { addDateKey, DAY_MS, isShortStay, utcDateKey } from './lib/stays';
 import { staffDisplayName } from './lib/shiftHelpers';
 import { query } from './lib/functions';
@@ -107,11 +107,7 @@ function naturalBounds(grain: Grain, anchor: string): { startKey: string; endKey
 
 function reportedWindow(grain: Grain, anchor: string, today: string) {
   const natural = naturalBounds(grain, anchor);
-  const tomorrow = addDateKey(today, 1);
-  let endKey = natural.endKey;
-  if (natural.startKey <= today && natural.endKey > tomorrow) {
-    endKey = tomorrow;
-  }
+  const endKey = occupancyWindowEnd(natural.startKey, natural.endKey, today);
   const elapsed = Math.max(0, diffDays(natural.startKey, endKey));
   const priorNatural = naturalBounds(grain, shiftYears(anchor, -1));
   let priorEnd = addDateKey(priorNatural.startKey, elapsed);

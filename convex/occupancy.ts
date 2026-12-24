@@ -2,7 +2,8 @@
 import { v } from 'convex/values';
 import { requirePermission, tryRequirePermission } from './lib/rbac';
 import { localDayBounds, propertyTimeZone } from './lib/billingPeriods';
-import { isShortStay, rangesOverlap, stayCalendarKey } from './lib/stays';
+import { addDateKey, isShortStay, rangesOverlap, stayCalendarKey } from './lib/stays';
+import { countAvailableRoomNights, eachLodgingPosting, occupancyWindowEnd, shortenOvernightToDeparture } from './lib/lodgingRevenue';
 import { housekeepingSaleGate } from './lib/taskAssignment';
 import { query } from './lib/functions';
 
@@ -29,6 +30,31 @@ function coversOvernightNight(checkInDate: number, checkOutDate: number, dateKey
   const arrival = stayCalendarKey(checkInDate, timeZone);
   const departure = stayCalendarKey(checkOutDate, timeZone);
   return dateKey >= arrival && dateKey < departure;
+}
+
+function recognizedCheckOut(
+  stay: {
+    status: string;
+    stayKind?: string;
+    checkInDate: number;
+    checkOutDate: number;
+    checkedOutAt?: number;
+    rate: number;
+    totalAmount: number;
+  },
+  timeZone: string,
+) {
+  if (stay.status !== 'checked-out' || stay.checkedOutAt == null || isShortStay(stay)) {
+    return stay.checkOutDate;
+  }
+  return shortenOvernightToDeparture({
+    checkInDate: stay.checkInDate,
+    checkOutDate: stay.checkOutDate,
+    checkedOutAt: stay.checkedOutAt,
+    rate: stay.rate,
+    totalAmount: stay.totalAmount,
+    timeZone,
+  }).checkOutDate;
 }
 
 function dateKeyFromTimestamp(timestamp: number, timeZone: string): string {
@@ -162,8 +188,16 @@ export const getOccupancyCalendar = query({
       staysByRoom.set(stay.roomId, list);
     }
 
+    const monthStartKey = dateKey(year, month, 1);
+    const monthEndKey = month === 12 ? dateKey(year + 1, 1, 1) : dateKey(year, month + 1, 1);
+    const occupancyEndKey = occupancyWindowEnd(monthStartKey, monthEndKey, todayKey);
     let soldNights = 0;
-    let availableNights = 0;
+    for (const reservation of reservations) {
+      eachLodgingPosting(reservation, timeZone, todayKey, monthStartKey, occupancyEndKey, (_key, _amount, kind) => {
+        if (kind === 'earned-room') soldNights += 1;
+      });
+    }
+    const availableNights = countAvailableRoomNights(rooms, monthStartKey, occupancyEndKey, todayKey);
     let occupiedToday = 0;
     let notReadyToday = 0;
 
@@ -179,13 +213,9 @@ export const getOccupancyCalendar = query({
         const gate = housekeepingSaleGate(room.status, hk);
         const hasOpenCheckout = gate.hasOpenCheckout;
 
-        if (room.isActive && !structurallyBlocked) {
-          availableNights += daysInMonth;
-        }
-
         const cells = days.map((day) => {
           const stay = stays.find((row) =>
-            !isShortStay(row) && coversOvernightNight(row.checkInDate, row.checkOutDate, day.dateKey, timeZone),
+            !isShortStay(row) && coversOvernightNight(row.checkInDate, recognizedCheckOut(row, timeZone), day.dateKey, timeZone),
           );
           const dayUse = stays.filter((row) =>
             isShortStay(row) && rangesOverlap(row.checkInDate, row.checkOutDate, day.start, day.end),
@@ -208,10 +238,6 @@ export const getOccupancyCalendar = query({
           else if (stay?.status === 'pending') kind = 'pending';
           else if (dayUse.length > 0) kind = 'short';
           else if (structurallyBlocked || blockedByOrder) kind = 'blocked';
-
-          if (stay && SOLD_STATUSES.has(stay.status) && room.isActive && !structurallyBlocked) {
-            soldNights += 1;
-          }
 
           if (day.isToday && (kind === 'occupied' || dayUse.some((row) => row.status === 'checked-in'))) {
             occupiedToday += 1;
@@ -264,6 +290,8 @@ export const getOccupancyCalendar = query({
           occupancyRate: availableNights === 0 ? 0 : (soldNights / availableNights) * 100,
           occupiedToday,
           notReadyToday,
+          throughDateKey: addDateKey(occupancyEndKey, -1),
+          capped: occupancyEndKey !== monthEndKey,
         },
       },
     };

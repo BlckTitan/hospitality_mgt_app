@@ -77,6 +77,13 @@ export function countAvailableRoomNights(
   return total;
 }
 
+/** Current periods stop at tomorrow so occupancy counts nights through today. */
+export function occupancyWindowEnd(startKey: string, endKey: string, todayKey: string): string {
+  const tomorrow = addDateKey(todayKey, 1);
+  if (startKey <= todayKey && endKey > tomorrow) return tomorrow;
+  return endKey;
+}
+
 /**
  * Early checkout releases the unused nights. The departure morning is noon on
  * the property-local day the guest left. Leaving on the arrival date still
