@@ -232,7 +232,7 @@ A **retainer** is not a separate stay. It is a checked-in overnight guest whose 
 
 Checkout of an overnight stay sets `checkOutDate` to noon on the property-local departure date and recomputes `totalAmount` for the nights kept. Leaving on the arrival date still earns that night. `repairLodgingLedgers` (administrator, `reservations.update`) shortens past early departures the same way, and subtracts existing room-charge payments from `depositAmount` on confirmed and checked-in stays. Checked-out deposits are left as settled.
 
-Earned room revenue counts a night only when the stay is checked in or checked out, the night is inside the actual stay, and the night is today or earlier. The amount is the agreed nightly rate (`totalAmount` / nights). Confirmed nights from today onward, and future nights of a checked-in stay, are on the books and are excluded from lodging revenue, occupancy, ADR, and RevPAR. A confirmed stay whose arrival date has passed with no check-in earns nothing. A short stay earns its full charge once, on the property-local arrival date.
+Earned room revenue counts a night only when the stay is checked in or checked out, the night is inside the actual stay, and the night is today or earlier. The amount is the agreed nightly rate (`totalAmount` / nights). Confirmed nights from today onward, and future nights of a checked-in stay, are on the books and are excluded from lodging revenue, occupancy, ADR, and RevPAR. A confirmed stay whose arrival date has passed with no check-in earns nothing. A short stay earns its full charge once, on the property-local arrival date. Occupancy on the lodging overview, the occupancy calendar, and the property dashboard uses those earned nights through today. A current day, week, month, or year stops at today so remaining dates do not dilute the rate.
 
 ---
 
@@ -1447,7 +1447,7 @@ These metrics assess how effectively core hospitality assets (rooms, seats, serv
 - **Calculation**: `Total Room Revenue / Total Available Rooms` OR `ADR × Occupancy Rate`
 - **Data Sources**: 
   - Earned room charge: agreed nightly amount for nights already stayed (`checked-in` or `checked-out`, night ≤ today)
-  - Available rooms: active rooms on past dates; today and later also exclude `out-of-order` and `maintenance`
+  - Available rooms: active rooms on past dates; today and later also exclude `out-of-order` and `maintenance`. A current period stops at today
   - Rooms sold: those earned nights, not confirmed future nights and not short stays
 - **Available For**: Daily, Monthly, Yearly
 - **Persona Access**: Hotel Owners/General Managers, Finance Teams, Front Office Leads
@@ -1458,6 +1458,7 @@ These metrics assess how effectively core hospitality assets (rooms, seats, serv
   - Earned nights of `checked-in` and `checked-out` overnight stays, through today
   - Active rooms, with current out-of-order and maintenance status applied only from today forward
   - `checkOutDate` after an early checkout, which drops the unused nights
+  - A current period stops at today. Confirmed nights still ahead stay on the occupancy chart and stay out of the rate
 - **Available For**: Daily, Monthly, Yearly
 - **Persona Access**: Hotel Owners/General Managers, Finance Teams, Front Office Leads
 
@@ -1472,9 +1473,8 @@ These metrics assess how effectively core hospitality assets (rooms, seats, serv
 #### Total Revenue Per Available Room (TRevPAR)
 - **Calculation**: `Total Hotel Revenue / Total Available Rooms`
 - **Data Sources**:
-  - `Reservation.totalAmount` (room revenue)
-  - `RestaurantOrder.totalAmount` (Restaurant revenue) + beverage `orders.totalAmount` (Beverages revenue)
-  - `Room` count (where `isActive = true`) for available rooms
+  - Earned room charge plus earned short stays, Beverages POS, and Restaurant revenue
+  - Available room nights: active rooms on past dates; today and later also exclude `out-of-order` and `maintenance`. A current period stops at today
   - All revenue from `JournalEntry` where `accountType = 'revenue'`
 - **Available For**: Daily, Monthly, Yearly
 - **Persona Access**: Hotel Owners/General Managers, Finance Teams
@@ -1508,7 +1508,7 @@ These metrics assess the enterprise's ability to turn revenue into profit after 
 - **Data Sources**:
   - `JournalEntry` with `accountType = 'revenue'` (total revenue)
   - `JournalEntry` with `accountType = 'expense'` and operational accounts (operating expenses)
-  - `Room` count (where `isActive = true`) for available rooms
+  - Available room nights: active rooms on past dates; today and later also exclude `out-of-order` and `maintenance`. A current period stops at today
   - GOP = Total Revenue - Operating Expenses (from `ChartOfAccounts` hierarchy)
 - **Available For**: Daily, Monthly, Yearly
 - **Persona Access**: Hotel Owners/General Managers, Finance Teams
@@ -2439,7 +2439,7 @@ Beverages relationships: see Bar ERD/PRD.
 
 #### Report → Reservation (Many-to-One, via Data Aggregation)
 - **Relationship**: Reports aggregate data from Reservation entities.
-- **Explanation**: Operational performance metrics (RevPAR, Occupancy Rate, ADR) are calculated by aggregating Reservation records filtered by date range and property. Reports query Reservation.totalAmount, checkInDate, checkOutDate, and status.
+- **Explanation**: Operational performance metrics (RevPAR, Occupancy Rate, ADR) are calculated from earned overnight nights of checked-in and checked-out stays, through today. Confirmed future nights are on the books. Early checkout uses the shortened stay. Short stays are not sold nights.
 
 #### Report → RestaurantOrder (Many-to-One, via Data Aggregation)
 - **Relationship**: Reports aggregate data from RestaurantOrder and beverage `orders` entities.

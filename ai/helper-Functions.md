@@ -188,6 +188,8 @@ export function calculateOccupancyRate(
 }
 ```
 
+Live occupancy on Lodging, the occupancy chart, and the dashboard uses earned overnight nights through today as rooms sold, and available room nights as the denominator. A current period stops at today. See `getLodgingSummary`, `getOccupancyCalendar`, and `getFinancialReport`.
+
 ### Calculate Average Daily Rate (ADR)
 
 ```typescript
@@ -1594,6 +1596,12 @@ export function getPostLoginPath(
 
 `getFinancialReport` (`convex/dashboard.ts`, `reports.financial.read`): property P&L + RevPAR for `[start, end)`. Earned rooms + earned short-stay revenue (`shortStayRevenue`) + Beverages revenue + Restaurant revenue (`restaurantRevenue`), expenses by category, occupancy, ADR, RevPAR, TRevPAR, GOP, GOPPAR. Room revenue is the agreed nightly charge for nights already stayed. `onTheBooksRevenue` is separate and is not in total revenue. Short stays post once on the arrival business date; they are in total revenue and TRevPAR, and out of sold nights, ADR, and RevPAR. Available room nights count every active room on past dates, and skip rooms that are out of order or in maintenance from today forward. Occupancy, ADR, RevPAR, TRevPAR, GOPPAR, and `getSalesByDayOfWeek` stop at today when the selected period is still open. `getRevenueExpenditureTrend` still covers the selected bounds. Supervisor has `reports.read` and does not have this key.
 
+`occupancyWindowEnd` (`convex/lib/lodgingRevenue.ts`): when a window contains today and extends past tomorrow, the exclusive end becomes tomorrow so occupancy counts nights through today. Past and future windows keep their natural end. `getLodgingSummary`, `getOccupancyCalendar`, `getFinancialReport`, and `getSalesByDayOfWeek` use this helper.
+
+`getLodgingSummary` (`convex/lodgingSummary.ts`, `reports.read`): lodging results for one property. Args: `propertyId`, optional `date`, `grain` (`day` | `week` | `month` | `year`). The lodging overview opens on Month. Occupancy is earned overnight nights through today divided by available room nights in that same window. Confirmed nights still ahead are on the books. Early checkout uses the shortened stay. The response includes `capped` when the current period stops at today.
+
+`getOccupancyCalendar` (`convex/occupancy.ts`, `reservations.read`): month tape chart. Args: `propertyId`, optional `year` and `month`. Chart cells still show confirmed, pending, short-stay, and blocked nights. Occupancy % and sold nights use earned overnight nights through today, the same availability rule as lodging, and the shortened checkout after an early departure. Summary returns `throughDateKey` and `capped`.
+
 `getStaffTurnover` (`convex/staff.ts`, `staff.read` on the given property): requires `propertyId`. Employee turnover for `[start, end)`, or the current property-timezone year when the range is omitted. Pass `now` from the client. Headcount (employed now, including on leave), hired, left, turnover (leavers ÷ people employed at any point in the period), average tenure, department rows, and up to 8 leavers. Math is `summarizeStaffTurnover` in `lib/staffTurnover.ts`. Dashboard Staff tab and the top of `/admin/staff` pass the property selected on that screen. Spec: `ai/dashboard.md`.
 
 `getDeskReminders` (`convex/reservations.ts`, `reservations.read`): checked-in short stays ending within the next hour (including overdue), and checked-in overnight guests in the property retainer window. Each retainer row includes booking deposit, desk cash, and balance (`convex/lib/staySettlement.ts`: room charge + incidentals − deposit − completed desk collections). The same check-in cash is not counted in both the deposit and the payment. A negative balance is a credit. `extendOvernightStay` takes `extraNights` (integer 1–30) at the agreed nightly rate. `recordRetainerFollowUp` records the follow-up. Both require an open front-office shift. Check-in and checkout refuse cash above the balance. A collected amount needs cash attestation, or the last 4 digits of the RRN, sending account, or other reference. A booking deposit above zero uses the same rule and writes a payment with `includedInDeposit: true`. Checkout of an overnight stay shortens `checkOutDate` to the departure morning and reduces the room charge to the nights kept. `repairLodgingLedgers` applies that shortening to past early departures and removes room charges from open deposits.
@@ -1779,7 +1787,7 @@ All helper functions are categorized by domain and include:
 - **Financial Calculations**: RevPAR, ADR, occupancy rates, profit margins, financial ratios, inventory metrics
 - **Reporting & Analytics**: Metric aggregation builders, date filtering
 - **Inventory Management**: Recipe costing, inventory deduction, reorder logic
-- **Room Management**: Availability checking, reservation calculations, room selection
+- **Room Management**: Availability checking, reservation calculations, room selection, lodging occupancy (`getLodgingSummary`, `getOccupancyCalendar`)
 - **Payroll Calculations**: Premium/OT rules, compensation-based rates, unpaid-leave proration, configurable + pack components; tip pooling helper deferred
 - **Document Processing**: OCR metadata extraction, document type detection, completeness verification
 - **Validation Helpers**: Email, phone, dates, payment amounts, purchase orders

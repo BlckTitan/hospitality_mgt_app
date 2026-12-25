@@ -19,7 +19,7 @@ These metrics assess how effectively the core hospitality assets (rooms, seats, 
 
 Metric,Calculation (Example for Hotels),Why it Matters
 Revenue Per Available Room (RevPAR),Total Room Revenue/Total Available Rooms OR ADR×Occupancy Rate,"The single most important measure of room revenue generation, combining both pricing (ADR) and utilization (Occupancy)."
-Occupancy Rate,(Total Rooms Sold/Total Available Rooms)×100,Measures the demand for your property's rooms/inventory.
+Occupancy Rate,(Earned overnight nights through today / Available room nights through today)×100,Measures the demand for your property's rooms/inventory. Confirmed future nights stay out of the rate. A current period stops at today.
 Average Daily Rate (ADR),Total Room Revenue/Total Rooms Sold,"Measures the average price achieved per room, reflecting pricing strategy."
 Total Revenue Per Available Room (TRevPAR),Total Hotel Revenue/Total Available Rooms,"A broader measure that includes all revenue streams (Beverages, Restaurant, spa, etc.) per available room."
 Average Check / Average Spend Per Customer,Total Sales/Total Customers/Covers,"Crucial for Restaurant operations, indicating the average value of a sale."

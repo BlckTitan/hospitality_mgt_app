@@ -218,6 +218,7 @@ Operational tabs still check their own module keys (`rooms.read`, `inventory.rea
 |---|---|---|
 | Property dashboard | `/admin/dashboard` | `reports.read` (P&L / RevPAR tab: `reports.financial.read`) |
 | Lodging overview | `/admin/room-management` | `reports.read` (summary redirects here). Occupancy, reservations, guests, and rooms stay on their own pages. |
+| Occupancy | `/admin/room-management/occupancy` | `reservations.read` or `rooms.read`. The chart query `getOccupancyCalendar` requires `reservations.read`. |
 | Bar Management hub | `/admin/bar-management` | `beverages.read` (charts: `reports.read`; reorders/requests/counts: `inventory.read`) |
 | My Stock Today | `/admin/bar-management/my-stock` | `beverages.read` |
 | Stock requests | `/admin/bar-management/stock-requests` | `beverages.read` (create); `inventory.update` (approve/reject = issue) |

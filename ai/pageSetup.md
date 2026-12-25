@@ -262,6 +262,45 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 
 ---
 
+### 10a. Lodging overview (`/admin/room-management`)
+**Purpose**: Month lodging results, shift close, and the occupancy chart for the selected property. `/admin/room-management/summary` redirects here.
+
+**Permission:** page requires `reports.read`. The occupancy chart query still needs `reservations.read`.
+
+**Data Fetching:**
+- `getLodgingSummary` (`reports.read`) — default grain is **Month**. Day, Week, Month, and Year remain available. Occupancy, ADR, RevPAR, and sold nights use earned overnight nights through today. A current period stops at today. Confirmed nights still ahead are on the books. Short stays earn their package price on the arrival day and are not sold nights. Past dates count every active room. Out-of-order and maintenance rooms are left out of today and later dates. Early checkout frees the unused nights.
+- `getOccupancyCalendar` (`reservations.read`) — month tape chart. Occupancy % uses the same earned-through-today rule as Lodging and the dashboard.
+- Front desk reminders (`getDeskReminders`) when the user has `reservations.read`.
+
+**Related Entities to Include:**
+- `rooms`, `reservations`, `guests`, desk `payments`, and front-office shift close rows used by the lodging summary
+
+**Rendering Strategy: client Convex**
+- **Reason**: Occupancy and lodging totals change with check-in, checkout, and room status.
+
+---
+
+### 10b. Occupancy Page (`/admin/room-management/occupancy`)
+**Purpose**: Month tape chart of nights by room.
+
+**Permission:** page requires `reservations.read` or `rooms.read`. `getOccupancyCalendar` requires `reservations.read`.
+
+**Data Fetching:**
+- `getOccupancyCalendar` for the selected year and month (defaults to the current property month)
+- Chart colors show checked-in, confirmed, pending, short stay, and blocked (out-of-order / maintenance). Confirmed nights still ahead stay on the chart.
+- Occupancy % and sold nights count overnight nights a guest has already stayed, through today. A current month stops at today. Short stays are not sold nights. An early checkout frees the unused nights on the chart and in the rate. Past dates count every active room. A room that is out of order or in maintenance is left out of today and later dates.
+- Summary also returns `throughDateKey` and `capped` so the chart can say occupancy runs through today.
+
+**Related Entities to Include:**
+- `rooms` with `roomType`
+- Overlapping `reservations` and joined `guests`
+- Open housekeeping tasks and maintenance orders for chart markers
+
+**Rendering Strategy: client Convex**
+- **Reason**: Stay status and room blocks change through the day.
+
+---
+
 ### 11. Guests Page (`/admin/room-management/guest`)
 **Purpose**: Guest CRM — enrich profiles; not a required gate before booking
 
@@ -1757,7 +1796,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Data Fetching:**
 - Properties via `listAccessibleProperties` (auth `propertyIds` only; do not use `getAllProperties`, which needs `properties.read`)
 - Summaries are tabs. P&L / RevPAR is listed when the user has `reports.financial.read`. Other tabs appear only if the module read key is present; the active tab’s query runs:
-  - P&L / RevPAR: `getFinancialReport` (`reports.financial.read`) — day / week / month / year via `cashPeriod`; earned room nights and short stays, plus Beverages revenue and Restaurant revenue (`restaurantRevenue`). On-the-books room revenue is separate and is not in the total. Expenses by category, occupancy, ADR, RevPAR, TRevPAR, GOP, GOPPAR. Spec: `ai/dashboard.md`
+  - P&L / RevPAR: `getFinancialReport` (`reports.financial.read`) — day / week / month / year via `cashPeriod`; earned room nights and short stays, plus Beverages revenue and Restaurant revenue (`restaurantRevenue`). On-the-books room revenue is separate and is not in the total. Expenses by category, occupancy, ADR, RevPAR, TRevPAR, GOP, GOPPAR. Occupancy and available room nights stop at today when the selected period is still open, matching Lodging and the occupancy chart. Spec: `ai/dashboard.md`
   - Rooms: `getRoomsSnapshot` (`rooms.read` or `reservations.read`) — occupancy counts; today’s arrivals / departures / in-house (max 5 each)
   - Front desk reminders (`getDeskReminders`, on `/admin/room-management` and `/admin/room-management/reservation`): short stays ending within an hour, and retainer follow-ups for checked-in overnight guests. The lodging overview itself requires `reports.read`.
   - Housekeeping: `getHousekeepingSnapshot` (`housekeeping.task.read`) — open / overdue / unassigned; up to 5 overdue titles
@@ -1788,11 +1827,11 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 
 ## Summary
 
-### Total Pages: 78
+### Total Pages: 80
 
 **Breakdown by Category:**
 - Core Platform: 6 pages
-- Room Management: 11 pages
+- Room Management: 13 pages
 - Beverages: live Bar Management hub + My Stock Today + beverage POS (permissions `beverages.*`)
 - Restaurant (live): hub, menu, recipes, restaurant inventory, tables, POS, orders, kitchen under `/admin/restaurant/...` (permissions `restaurant.*`)
 - Inventory Management: 8 pages (includes inventory tasks)

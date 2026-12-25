@@ -696,7 +696,7 @@ Every morning at 6:00 AM, the system generates a **Report**:
 - `scheduleFrequency: "daily"`
 
 The report queries:
-- **Reservation** records: Occupancy rate, revenue
+- **Reservation** records: Occupancy rate from earned overnight nights through today, and earned room revenue
 - **RestaurantOrder** records: Restaurant sales
 - **Beverage orders** (live bar POS): Beverages sales (separate module)
 - **Payment** records: Cash flow

@@ -106,12 +106,13 @@ Money: format with the selected property’s `currency` (same pattern as invento
 - Past dates: every active room.
 - Today and later: active rooms whose status is not `out-of-order` or `maintenance`.
 - Available room nights = the sum of that count across the period, through today when the selected period is still open. `sellableRooms` on the response is still the count sellable today.
-- Occupancy = rooms sold nights / available room nights.
+- Occupancy = rooms sold nights / available room nights. Sold nights and available nights both stop at today when the selected period is still open, so remaining dates do not dilute the rate. The same occupancy definition is used by `getLodgingSummary` and `getOccupancyCalendar`.
 - ADR = room revenue / rooms sold nights.
 - RevPAR = room revenue / available room nights.
 - TRevPAR = total revenue / available room nights.
 - GOPPAR = GOP / available room nights.
 - GOP margin and labor cost % vs total revenue.
+- Room revenue, on-the-books revenue, expenses, and labor still use the selected cash-period bounds. `getSalesByDayOfWeek` occupancy uses the same through-today window. `getRevenueExpenditureTrend` still covers the selected bounds.
 
 ---
 

@@ -1,16 +1,23 @@
 
 import { v } from 'convex/values';
-import { requirePermission, tryRequirePermission } from './lib/rbac';
+import { tryRequirePermission } from './lib/rbac';
 import { localDayBounds, propertyTimeZone } from './lib/billingPeriods';
-import { addDateKey, isShortStay, rangesOverlap, stayCalendarKey } from './lib/stays';
+import { addDateKey, DAY_MS, isShortStay, rangesOverlap, stayCalendarKey } from './lib/stays';
 import { countAvailableRoomNights, eachLodgingPosting, occupancyWindowEnd, shortenOvernightToDeparture } from './lib/lodgingRevenue';
 import { housekeepingSaleGate } from './lib/taskAssignment';
 import { query } from './lib/functions';
+import { QueryCtx } from './_generated/server';
+import { Doc, Id } from './_generated/dataModel';
 
 const BLOCKING_STATUSES = new Set(['pending', 'confirmed', 'checked-in']);
 const SOLD_STATUSES = new Set(['confirmed', 'checked-in', 'checked-out']);
 const OPEN_HK = new Set(['pending', 'in-progress']);
 const OPEN_MAINTENANCE = new Set(['pending', 'in-progress']);
+const ROW_CAP = 4000;
+const ROOM_CAP = 2000;
+const TASK_CAP = 2000;
+const LOOKBACK_MS = 400 * DAY_MS;
+const TZ_PAD_MS = 14 * 60 * 60 * 1000;
 
 function pad2(value: number): string {
   return value.toString().padStart(2, '0');
@@ -24,12 +31,6 @@ function nightBounds(year: number, month: number, day: number) {
   const start = Date.UTC(year, month - 1, day);
   const end = Date.UTC(year, month - 1, day + 1);
   return { start, end };
-}
-
-function coversOvernightNight(checkInDate: number, checkOutDate: number, dateKey: string, timeZone: string) {
-  const arrival = stayCalendarKey(checkInDate, timeZone);
-  const departure = stayCalendarKey(checkOutDate, timeZone);
-  return dateKey >= arrival && dateKey < departure;
 }
 
 function recognizedCheckOut(
@@ -61,6 +62,40 @@ function dateKeyFromTimestamp(timestamp: number, timeZone: string): string {
   return localDayBounds(timestamp, timeZone).dateKey;
 }
 
+/** Stays that can touch the month, without scanning the property's full reservation history. */
+async function loadMonthReservations(
+  ctx: QueryCtx,
+  propertyId: Id<'properties'>,
+  monthStart: number,
+  monthEnd: number,
+): Promise<Doc<'reservations'>[]> {
+  const start = monthStart - TZ_PAD_MS;
+  const end = monthEnd + TZ_PAD_MS;
+  const arriving = await ctx.db
+    .query('reservations')
+    .withIndex('by_propertyId_checkInDate', (q) =>
+      q.eq('propertyId', propertyId).gte('checkInDate', start - LOOKBACK_MS).lt('checkInDate', end),
+    )
+    .take(ROW_CAP);
+  const departing = await ctx.db
+    .query('reservations')
+    .withIndex('by_propertyId_checkOutDate', (q) =>
+      q.eq('propertyId', propertyId).gte('checkOutDate', start).lt('checkOutDate', end + LOOKBACK_MS),
+    )
+    .take(ROW_CAP);
+  const inHouse = await ctx.db
+    .query('reservations')
+    .withIndex('by_propertyId_status', (q) =>
+      q.eq('propertyId', propertyId).eq('status', 'checked-in'),
+    )
+    .take(ROW_CAP);
+  const byId = new Map<Id<'reservations'>, Doc<'reservations'>>();
+  for (const row of [...arriving, ...departing, ...inHouse]) {
+    byId.set(row._id, row);
+  }
+  return [...byId.values()];
+}
+
 export const getOccupancyCalendar = query({
   access: { public: true, reason: "Handler returns its own result when access is missing." },
   args: {
@@ -69,7 +104,10 @@ export const getOccupancyCalendar = query({
     month: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requirePermission(ctx, 'reservations.read', args.propertyId);
+    const allowed = await tryRequirePermission(ctx, 'reservations.read', args.propertyId);
+    if (!allowed) {
+      return { success: false as const, message: 'You do not have access to occupancy.', data: null };
+    }
 
     const property = await ctx.db.get(args.propertyId);
     const timeZone = propertyTimeZone(property);
@@ -105,22 +143,21 @@ export const getOccupancyCalendar = query({
     const rooms = await ctx.db
       .query('rooms')
       .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
-      .collect();
+      .take(ROOM_CAP);
 
     const roomTypeIds = [...new Set(rooms.map((room) => room.roomTypeId))];
     const roomTypes = await Promise.all(roomTypeIds.map((id) => ctx.db.get(id)));
     const roomTypeById = new Map(roomTypes.filter(Boolean).map((row) => [row!._id, row!]));
 
-    const reservations = await ctx.db
-      .query('reservations')
-      .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
-      .collect();
+    const reservations = await loadMonthReservations(ctx, args.propertyId, monthStart, monthEnd);
+    const overlapStart = monthStart - TZ_PAD_MS;
+    const overlapEnd = monthEnd + TZ_PAD_MS;
 
     const overlapping = reservations.filter((row) => {
       if (!BLOCKING_STATUSES.has(row.status) && !SOLD_STATUSES.has(row.status)) {
         return false;
       }
-      return row.checkInDate < monthEnd && row.checkOutDate > monthStart;
+      return row.checkInDate < overlapEnd && row.checkOutDate > overlapStart;
     });
 
     const guestIds = [...new Set(overlapping.map((row) => row.guestId))];
@@ -137,7 +174,7 @@ export const getOccupancyCalendar = query({
                 .withIndex('by_propertyId_status', (q) =>
                   q.eq('propertyId', args.propertyId).eq('status', status),
                 )
-                .collect(),
+                .take(TASK_CAP),
             ),
           )
         ).flat()
@@ -165,7 +202,7 @@ export const getOccupancyCalendar = query({
                 .withIndex('by_propertyId_status', (q) =>
                   q.eq('propertyId', args.propertyId).eq('status', status),
                 )
-                .collect(),
+                .take(TASK_CAP),
             ),
           )
         ).flat()
@@ -181,10 +218,20 @@ export const getOccupancyCalendar = query({
       maintenanceDaysByRoom.set(order.roomId, set);
     }
 
-    const staysByRoom = new Map<string, typeof overlapping>();
+    const staysByRoom = new Map<string, Array<{
+      stay: (typeof overlapping)[number];
+      short: boolean;
+      arrivalKey: string;
+      departureKey: string;
+    }>>();
     for (const stay of overlapping) {
       const list = staysByRoom.get(stay.roomId) ?? [];
-      list.push(stay);
+      list.push({
+        stay,
+        short: isShortStay(stay),
+        arrivalKey: stayCalendarKey(stay.checkInDate, timeZone),
+        departureKey: stayCalendarKey(recognizedCheckOut(stay, timeZone), timeZone),
+      });
       staysByRoom.set(stay.roomId, list);
     }
 
@@ -192,7 +239,7 @@ export const getOccupancyCalendar = query({
     const monthEndKey = month === 12 ? dateKey(year + 1, 1, 1) : dateKey(year, month + 1, 1);
     const occupancyEndKey = occupancyWindowEnd(monthStartKey, monthEndKey, todayKey);
     let soldNights = 0;
-    for (const reservation of reservations) {
+    for (const reservation of overlapping) {
       eachLodgingPosting(reservation, timeZone, todayKey, monthStartKey, occupancyEndKey, (_key, _amount, kind) => {
         if (kind === 'earned-room') soldNights += 1;
       });
@@ -214,14 +261,15 @@ export const getOccupancyCalendar = query({
         const hasOpenCheckout = gate.hasOpenCheckout;
 
         const cells = days.map((day) => {
-          const stay = stays.find((row) =>
-            !isShortStay(row) && coversOvernightNight(row.checkInDate, recognizedCheckOut(row, timeZone), day.dateKey, timeZone),
+          const overnight = stays.find((row) =>
+            !row.short && day.dateKey >= row.arrivalKey && day.dateKey < row.departureKey,
           );
+          const stay = overnight?.stay;
           const dayUse = stays.filter((row) =>
-            isShortStay(row) && rangesOverlap(row.checkInDate, row.checkOutDate, day.start, day.end),
+            row.short && rangesOverlap(row.stay.checkInDate, row.stay.checkOutDate, day.start, day.end),
           );
           const guest = stay ? guestById.get(stay.guestId) : null;
-          const shortGuest = dayUse[0] ? guestById.get(dayUse[0].guestId) : null;
+          const shortGuest = dayUse[0] ? guestById.get(dayUse[0].stay.guestId) : null;
           const guestName = guest
             ? `${guest.firstName} ${guest.lastName}`.trim()
             : dayUse.length > 1
@@ -239,7 +287,7 @@ export const getOccupancyCalendar = query({
           else if (dayUse.length > 0) kind = 'short';
           else if (structurallyBlocked || blockedByOrder) kind = 'blocked';
 
-          if (day.isToday && (kind === 'occupied' || dayUse.some((row) => row.status === 'checked-in'))) {
+          if (day.isToday && (kind === 'occupied' || dayUse.some((row) => row.stay.status === 'checked-in'))) {
             occupiedToday += 1;
           }
           if (day.isToday && !gate.isReady) notReadyToday += 1;
@@ -247,8 +295,8 @@ export const getOccupancyCalendar = query({
           return {
             dateKey: day.dateKey,
             kind,
-            reservationId: stay?._id ?? dayUse[0]?._id ?? null,
-            confirmationNumber: stay?.confirmationNumber ?? dayUse[0]?.confirmationNumber ?? null,
+            reservationId: stay?._id ?? dayUse[0]?.stay._id ?? null,
+            confirmationNumber: stay?.confirmationNumber ?? dayUse[0]?.stay.confirmationNumber ?? null,
             guestName,
             status: stay?.status ?? (dayUse[0] ? 'short' : null),
             housekeeping: hkOnDay?.taskType ?? (hasOpenCheckout && day.isToday ? 'checkout' : null),
