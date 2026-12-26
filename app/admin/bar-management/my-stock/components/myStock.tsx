@@ -618,7 +618,7 @@ export default function MyStock() {
             </div>
           )}
           <div className="flex w-full flex-col gap-3 lg:flex-row lg:items-end">
-            <div className="w-full lg:min-w-0 lg:flex-1">
+            <div className="w-full lg:w-3/12">
               <label className="block text-sm mb-1">Bar</label>
               <select
                 className={selectClassName}
@@ -633,7 +633,7 @@ export default function MyStock() {
                 ))}
               </select>
             </div>
-            <div className="w-full lg:w-52 lg:shrink-0">
+            <div className="w-full lg:w-3/12">
               <label className="block text-sm mb-1" htmlFor="my-stock-date">
                 Date
               </label>
@@ -654,8 +654,12 @@ export default function MyStock() {
               />
             </div>
             {!knownPast && (
-              <GuardedForm onSubmit={handleAdd} className="contents">
-                <div className="w-full lg:min-w-0 lg:flex-1">
+              <GuardedForm
+                onSubmit={handleAdd}
+                className="w-full min-w-0 lg:flex-1"
+                fieldsetClassName="flex w-full flex-col gap-3 lg:flex-row lg:items-end lg:gap-0"
+              >
+                <div className="w-full lg:w-1/2">
                   <label className="block text-sm mb-1">Add beverage</label>
                   <select
                     className={selectClassName}
@@ -673,7 +677,7 @@ export default function MyStock() {
                 <Button
                   variant="dark"
                   type="submit"
-                  className="w-full lg:w-auto"
+                  className="w-full shrink-0 lg:ml-4 lg:w-auto"
                   disabled={!selectedBarId || autofilling || priorHold || dayCorrection}
                   title={
                     dayCorrection
@@ -688,7 +692,7 @@ export default function MyStock() {
                 <Button
                   variant="outline-dark"
                   type="button"
-                  className="w-full lg:w-auto"
+                  className="w-full shrink-0 lg:ml-3 lg:w-auto"
                   disabled={!selectedBarId || barFinalized || dayCorrection || autofilling || priorHold}
                   title={
                     priorHold
@@ -704,7 +708,7 @@ export default function MyStock() {
               </GuardedForm>
             )}
             {knownPast && (
-              <Button type="button" variant="outline-dark" className="w-full lg:w-auto" onClick={() => setLogDate('')}>
+              <Button type="button" variant="outline-dark" className="w-full lg:ml-4 lg:w-auto" onClick={() => setLogDate('')}>
                 Today
               </Button>
             )}

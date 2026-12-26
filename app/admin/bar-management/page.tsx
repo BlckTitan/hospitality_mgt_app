@@ -12,8 +12,16 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import { useCanSelectProperty } from '../../../hooks/useCanSelectProperty';
 import Spinner from '../../../shared/spinner';
 
+const HUB_TABS = [
+  { id: 'stock', label: 'Bar stock value' },
+  { id: 'performance', label: 'Bar Performance' },
+] as const;
+
+type HubTab = (typeof HUB_TABS)[number]['id'];
+
 export default function BarManagement() {
   const [propertyId, setPropertyId] = useState('');
+  const [hubTab, setHubTab] = useState<HubTab>('stock');
   const { hasGranularPermission, isLoading: permissionsLoading } = usePermissions();
   const propertiesResponse = useQuery(api.property.listAccessibleProperties, {});
   const properties = propertiesResponse?.data ?? [];
@@ -76,15 +84,38 @@ export default function BarManagement() {
         </select>
       </div>}
 
-      {currentPropertyId && (
-        <BarStockValue
-          currentPropertyId={currentPropertyId}
-          currency={selected?.currency}
-        />
+      {currentPropertyId && canReports && (
+        <div className="mb-4 flex gap-1 overflow-x-auto border-b" role="tablist" aria-label="Bar views">
+          {HUB_TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={hubTab === item.id}
+              className={`shrink-0 border-b-2 px-3 py-2 text-sm ${
+                hubTab === item.id
+                  ? 'border-slate-900 font-medium text-slate-900'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+              onClick={() => setHubTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       )}
 
-      {canReports && currentPropertyId && (
-        <div className="mb-8">
+      {currentPropertyId && (!canReports || hubTab === 'stock') && (
+        <div role={canReports ? 'tabpanel' : undefined}>
+          <BarStockValue
+            currentPropertyId={currentPropertyId}
+            currency={selected?.currency}
+          />
+        </div>
+      )}
+
+      {canReports && currentPropertyId && hubTab === 'performance' && (
+        <div className="mb-8" role="tabpanel">
           <SalesSummaryCharts
             currentPropertyId={currentPropertyId}
             currency={selected?.currency}

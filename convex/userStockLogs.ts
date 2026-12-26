@@ -27,7 +27,6 @@ import {
   resolveViewDateKey,
   refreshSalesSummariesForLog,
   refreshSalesSummariesForLogs,
-  remainingSellableQty,
   replayStoreQtyOnDate,
   resolveBeverageUnitCost,
   STOCK_CORRECTION_MESSAGE,
@@ -2027,18 +2026,6 @@ function roundMoney(value: number) {
   return Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
 }
 
-/** Bottles still at the bar. A saved count wins; otherwise POS pours, waste, and comps come off the book. */
-function stockAtHandQty(log: Doc<'userStockLogs'>, pouredQuantity: number): number {
-  if (log.isFinalized) return Math.max(0, log.closingStock);
-  if (log.closingStock !== log.totalStock) return Math.max(0, log.closingStock);
-  return remainingSellableQty({
-    totalStock: log.totalStock,
-    wasteQuantity: log.wasteQuantity,
-    compQuantity: log.compQuantity,
-    pouredQuantity,
-  });
-}
-
 const barStockValueBarValidator = v.object({
   barId: v.id('bars'),
   barName: v.string(),
@@ -2101,18 +2088,6 @@ export const getBarStockValueSummary = query({
       return beverage?.unitPrice ?? 0;
     };
 
-    const pouredByDate = new Map<string, Map<string, number>>();
-    const pouredOn = async (pouredDate: string) => {
-      const cached = pouredByDate.get(pouredDate);
-      if (cached) return cached;
-      const poured = await posPouredQtyByBarBeverage(ctx, {
-        propertyId: args.propertyId,
-        dateKey: pouredDate,
-      });
-      pouredByDate.set(pouredDate, poured);
-      return poured;
-    };
-
     const bars: Array<{
       barId: Id<'bars'>;
       barName: string;
@@ -2133,14 +2108,12 @@ export const getBarStockValueSummary = query({
       let stockAtHandValue = 0;
 
       if (books.length > 0) {
-        const poured = await pouredOn(dateKey);
         for (const log of books) {
           seen.add(log.beverageId);
           const unitPrice = await unitPriceOf(log.beverageId);
-          const pouredQuantity = poured.get(`${bar._id}:${log.beverageId}`) ?? 0;
           openingValue += (log.openingStock ?? 0) * unitPrice;
           salesValue += log.salesValue ?? 0;
-          stockAtHandValue += stockAtHandQty(log, pouredQuantity) * unitPrice;
+          stockAtHandValue += Math.max(0, log.closingStock) * unitPrice;
         }
       }
 
@@ -2149,29 +2122,20 @@ export const getBarStockValueSummary = query({
         ? []
         : await latestPriorBarBooks(ctx, { barId: bar._id, beforeDate: dateKey });
       if (priorBooks.length > 0) {
-        const priorDate = priorBooks[0].logDate;
         const priorOpen = priorBooks.some((log) => !log.isFinalized);
-        const poured = await pouredOn(priorOpen ? priorDate : dateKey);
         for (const log of priorBooks) {
           if (seen.has(log.beverageId)) continue;
           const unitPrice = await unitPriceOf(log.beverageId);
           if (priorOpen) {
-            const pouredQuantity = poured.get(`${bar._id}:${log.beverageId}`) ?? 0;
-            const qty = stockAtHandQty(log, pouredQuantity);
             openingValue += (log.openingStock ?? 0) * unitPrice;
             salesValue += log.salesValue ?? 0;
-            stockAtHandValue += qty * unitPrice;
+            stockAtHandValue += Math.max(0, log.closingStock) * unitPrice;
             continue;
           }
           const carried = Math.max(0, log.closingStock);
           if (carried <= 0 && books.length > 0) continue;
-          const pouredQuantity = poured.get(`${bar._id}:${log.beverageId}`) ?? 0;
-          const qty = remainingSellableQty({
-            totalStock: carried,
-            pouredQuantity,
-          });
           openingValue += carried * unitPrice;
-          stockAtHandValue += qty * unitPrice;
+          stockAtHandValue += carried * unitPrice;
         }
       }
 

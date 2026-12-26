@@ -103,13 +103,14 @@ export function useGuardedMutation<Mutation extends FunctionReference<'mutation'
 
 type GuardedFormProps = FormHTMLAttributes<HTMLFormElement> & {
   children: ReactNode
+  fieldsetClassName?: string
 }
 
 /**
  * Form wrapper that drops a second submit while the first is still running and
  * disables the fields so a slow first click cannot be repeated.
  */
-export function GuardedForm({ onSubmit, children, ...props }: GuardedFormProps) {
+export function GuardedForm({ onSubmit, children, fieldsetClassName, ...props }: GuardedFormProps) {
   const lock = useRef(false)
   const [submitting, setSubmitting] = useState(false)
   const value = useMemo(() => ({ submitting }), [submitting])
@@ -129,7 +130,14 @@ export function GuardedForm({ onSubmit, children, ...props }: GuardedFormProps) 
           })
         }}
       >
-        <fieldset disabled={submitting} className="m-0 min-w-0 w-full border-0 p-0">
+        <fieldset
+          disabled={submitting}
+          className={
+            fieldsetClassName
+              ? `m-0 min-w-0 border-0 p-0 ${fieldsetClassName}`
+              : 'm-0 min-w-0 w-full border-0 p-0'
+          }
+        >
           {children}
         </fieldset>
       </form>

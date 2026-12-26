@@ -45,8 +45,8 @@ export default function BarStockValue({
           </h2>
           <p className="text-xs text-gray-500 mt-1">
             {viewingToday
-              ? 'Live stock at each bar, priced like User Stock Logs. After the day is closed, opening and stock at hand match that day’s User Stock Logs.'
-              : 'Stock at each bar on this date, priced like User Stock Logs. After the day is closed, opening and stock at hand match that day’s User Stock Logs.'}
+              ? 'Bar stock for today, priced like User Stock Logs. Opening and stock at hand use the same sheet figures as User Stock Logs.'
+              : 'Bar stock on this date, priced like User Stock Logs. Opening and stock at hand use the same sheet figures as User Stock Logs.'}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -111,7 +111,7 @@ export default function BarStockValue({
         />
       </div>
       <p className="text-xs text-gray-500 mt-2">
-        Opening and stock at hand are bar stock only, at each drink&apos;s selling price. Until a count is saved, stock at hand is bottles still at the bar after issues, waste, comps, and POS pours. After the day is closed, it is the closing bottles, the same figures as User Stock Logs.
+        Opening and stock at hand are bar stock only, at each drink&apos;s selling price. Stock at hand is the closing bottles on that day’s sheet, the same stock-left figure as User Stock Logs.
         {summary.includesStoreStock
           ? ' Store bottles are listed separately and are not included in these bar totals.'
           : ''}

@@ -324,4 +324,95 @@ describe("bar stock value after reconciliation", () => {
       }),
     ]);
   });
+
+  it("uses the sheet closing bottles even when POS pours have already been rung", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    const today = todayUtcDateKey();
+
+    await t.run(async (ctx) => {
+      const barId = await ctx.db.insert("bars", {
+        propertyId: seed.propertyId,
+        name: "Camp David",
+        location: "Lobby",
+        barType: "main",
+        isActive: true,
+      });
+      const beverageId = await ctx.db.insert("beverages", {
+        propertyId: seed.propertyId,
+        name: "Star Lager",
+        category: "beer",
+        unitOfMeasure: "bottle",
+        unitPrice: 1000,
+        reorderLevel: 6,
+        isActive: true,
+      });
+      const shiftId = await ctx.db.insert("shifts", {
+        propertyId: seed.propertyId,
+        userId: seed.waiter.userId,
+        barId,
+        department: "fnb",
+        shiftDate: today,
+        startTime: "08:00",
+        isFinalized: false,
+      });
+      await ctx.db.insert("userStockLogs", {
+        propertyId: seed.propertyId,
+        shiftId,
+        userId: seed.waiter.userId,
+        holder: "bar",
+        barId,
+        beverageId,
+        logDate: today,
+        openingStock: 10,
+        newStockReceived: 2,
+        totalStock: 12,
+        closingStock: 12,
+        salesQuantity: 0,
+        salesValue: 0,
+        isFinalized: false,
+        lastUpdatedAt: Date.now(),
+      });
+      const orderId = await ctx.db.insert("orders", {
+        propertyId: seed.propertyId,
+        barId,
+        orderType: "bar",
+        status: "settled",
+        subtotal: 3000,
+        totalAmount: 3000,
+        amountPaid: 3000,
+        balanceDue: 0,
+        openedAt: Date.now(),
+        openedAtDateKey: today,
+      });
+      await ctx.db.insert("orderLines", {
+        propertyId: seed.propertyId,
+        orderId,
+        beverageId,
+        nameSnapshot: "Star Lager",
+        unitPriceSnapshot: 1000,
+        quantity: 3,
+        lineTotal: 3000,
+        status: "active",
+        createdAt: Date.now(),
+      });
+    });
+
+    const summary = await asUser(t, ADMIN_SUBJECT).query(api.userStockLogs.getBarStockValueSummary, {
+      propertyId: seed.propertyId,
+    });
+    const logs = await asUser(t, ADMIN_SUBJECT).query(api.userStockLogs.getPropertyDailyStockLogs, {
+      propertyId: seed.propertyId,
+      logDate: today,
+    });
+    const sheet = logs.data ?? [];
+    const closingFromLogs = sheet.reduce(
+      (sum, log) => sum + (log.closingStock ?? 0) * (log.beverage?.unitPrice ?? 0),
+      0,
+    );
+
+    expect(summary.openingValue).toBe(10000);
+    expect(closingFromLogs).toBe(12000);
+    expect(summary.stockAtHandValue).toBe(closingFromLogs);
+  });
 });
