@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Button } from '../../../../../shared/button';
@@ -44,7 +44,7 @@ export default function PunctualityGrace({
         Staff are on time if they start at or before the department shift, or within this many minutes after.
         This does not change pay.
       </p>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)}>
         <div className={fieldRowClassName}>
           <InputComponent
             id="punctualityGraceMinutes"
@@ -56,7 +56,7 @@ export default function PunctualityGrace({
           />
         </div>
         <Button variant="dark" type="submit">Save grace</Button>
-      </form>
+      </GuardedForm>
     </section>
   );
 }

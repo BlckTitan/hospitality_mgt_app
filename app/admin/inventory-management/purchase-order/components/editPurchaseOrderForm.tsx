@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -97,7 +97,7 @@ export function EditPurchaseOrderForm({
 
   return (
     <>
-    <form onSubmit={handleSubmit(onSubmit)} className="editPurchaseOrderForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="editPurchaseOrderForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-2 mb-2 lg:mb-4">
         <div className="flex-1">
           <InputComponent
@@ -215,7 +215,7 @@ export function EditPurchaseOrderForm({
           Update Purchase Order
         </Button>
       </div>
-    </form>
+    </GuardedForm>
     {purchaseOrderData.paidAt ? (
       <p className="mt-4 text-sm">
         Paid {formatDate(purchaseOrderData.paidAt)}
@@ -224,7 +224,7 @@ export function EditPurchaseOrderForm({
         {formatPropertyMoney(purchaseOrderData.totalAmount, currency)}
       </p>
     ) : purchaseOrderData.status === 'received' && Number(purchaseOrderData.totalAmount) > 0 ? (
-      <form
+      <GuardedForm
         className="mt-4 border-t pt-4"
         onSubmit={handlePay(async (data) => {
           const paid = await markPaid({
@@ -252,7 +252,7 @@ export function EditPurchaseOrderForm({
             Mark as paid
           </Button>
         </div>
-      </form>
+      </GuardedForm>
     ) : purchaseOrderData.status !== 'cancelled' ? (
       <p className="mt-4 text-sm text-slate-600">Receive the delivery before recording payment.</p>
     ) : null}

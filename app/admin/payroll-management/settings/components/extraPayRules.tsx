@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react';
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Button } from '../../../../../shared/button';
@@ -64,7 +64,7 @@ export default function ExtraPayRules({
           <li key={row._id}>{row.kind} × {row.multiplier}</li>
         ))}
       </ul>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)}>
         <div className={fieldRowClassName}>
           <SelectComponent
             id="ruleKind"
@@ -91,7 +91,7 @@ export default function ExtraPayRules({
         <Button variant="dark" type="submit">
           {existingRule ? 'Update Extra pay rule' : 'Save Extra pay rule'}
         </Button>
-      </form>
+      </GuardedForm>
     </section>
   );
 }

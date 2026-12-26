@@ -1,6 +1,7 @@
 'use client'
 
-import { useMutation, useQuery, useConvexAuth } from 'convex/react'
+import { useQuery, useConvexAuth } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { useSearchParams } from 'next/navigation'
 import React, { useEffect, useMemo, useState } from 'react'
 import { api } from '../../../../../convex/_generated/api'

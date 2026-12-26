@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { useConvexAuth, useMutation, useQuery } from 'convex/react';
+import { useConvexAuth, useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from 'sonner';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
@@ -162,7 +163,7 @@ export function BarSetupActions({
         keyboard={false}
         heading={`Opening stock for ${barName}`}
         body={
-          <form onSubmit={saveStock} className="flex flex-col gap-3">
+          <GuardedForm onSubmit={saveStock} className="flex flex-col gap-3">
             <p className="text-sm text-gray-600">
               Enter what is already at this bar. Assigned staff continue from these figures.
             </p>
@@ -188,7 +189,7 @@ export function BarSetupActions({
             <Button type="submit" disabled={busy}>
               Save opening stock
             </Button>
-          </form>
+          </GuardedForm>
         }
       />
     </>

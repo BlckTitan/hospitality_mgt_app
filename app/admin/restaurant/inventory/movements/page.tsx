@@ -1,7 +1,8 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { useMutation, useQuery } from 'convex/react'
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from 'sonner'
 import { BackLink } from '../../../../../shared/pageHeader'
 import { Button } from '../../../../../shared/button'
@@ -114,7 +115,7 @@ export default function Page() {
       </div>
 
       {canUpdate && (
-        <form onSubmit={(event) => void handleSubmit(event)} className="border rounded-md p-3 mb-6 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+        <GuardedForm onSubmit={(event) => handleSubmit(event)} className="border rounded-md p-3 mb-6 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
           <label className="text-sm md:col-span-2">
             Ingredient
             <select
@@ -177,7 +178,7 @@ export default function Page() {
           <Button type="submit" variant="dark" disabled={busy}>
             Record
           </Button>
-        </form>
+        </GuardedForm>
       )}
 
       <div className="mb-3 flex justify-end">

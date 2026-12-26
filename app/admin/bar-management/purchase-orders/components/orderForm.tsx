@@ -2,7 +2,8 @@
 
 import { FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useConvexAuth, useMutation, useQuery } from 'convex/react'
+import { useConvexAuth, useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
@@ -213,7 +214,7 @@ export function OrderForm({
   }, 0)
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <GuardedForm onSubmit={handleSubmit} className="space-y-4">
       <p className="text-sm text-gray-600">
         {canAdjustCounts
           ? 'Open reorder alerts fill the suggested count. Change Order qty when you want a different amount, or add a supply that is not on alert.'
@@ -382,6 +383,6 @@ export function OrderForm({
           )}
         </div>
       </div>
-    </form>
+    </GuardedForm>
   )
 }

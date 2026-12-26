@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { MdEditDocument } from 'react-icons/md'
-import { useMutation, useQuery } from 'convex/react'
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from 'sonner'
 import { Button } from '../../../../../shared/button'
 import BootstrapModal from '../../../../../shared/modal'

@@ -1,7 +1,9 @@
 'use client';
+
 import { goToList } from '../../../../shared/goToList';
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { api } from "../../../../convex/_generated/api";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -121,7 +123,7 @@ export function FormComponent({ onClose, propertyId }: { onClose?: () => void; p
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className='createMaintenanceOrderForm'>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className='createMaintenanceOrderForm'>
       <div className={fieldRowClassName}>
         <InputComponent
           id="title"
@@ -261,6 +263,6 @@ export function FormComponent({ onClose, propertyId }: { onClose?: () => void; p
       <Modal.Footer>
         <Button type="submit" variant='dark'>Submit</Button>
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   );
 }

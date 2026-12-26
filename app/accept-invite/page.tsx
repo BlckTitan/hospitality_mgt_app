@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SignOutButton, useUser } from '@clerk/nextjs';
-import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
+import { useAction, useConvexAuth, useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../shared/submitLock';
 import { api } from '../../convex/_generated/api';
 import { Button } from '../../shared/button';
 import Spinner from '../../shared/spinner';

@@ -1,7 +1,9 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -80,7 +82,7 @@ goToList('/admin/room-management/room');
     }));
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createRoomForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createRoomForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-1 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start [&_div]:mb-2 lg:[&_div]:mb-0 mb-2 lg:mb-4">
         <InputComponent
           id="roomNumber"
@@ -176,7 +178,7 @@ goToList('/admin/room-management/room');
           Create Room
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }
 

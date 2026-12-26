@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react';
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Button } from '../../../../../shared/button';
@@ -71,7 +71,7 @@ export default function PayCycles({
         This property has one pay cycle. Choose monthly, weekly, or annually — Start payroll copies this period.
         {current?.frequency === 'bi-weekly' ? ' The current cycle is bi-weekly. Save a new option to replace it.' : ''}
       </p>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)}>
         <div className={fieldRowClassName}>
           <SelectComponent
             id="payCycleFrequency"
@@ -83,7 +83,7 @@ export default function PayCycles({
           />
         </div>
         <Button variant="dark" type="submit">Save Pay cycle</Button>
-      </form>
+      </GuardedForm>
     </section>
   );
 }

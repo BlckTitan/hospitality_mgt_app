@@ -1,5 +1,6 @@
 import { goToList } from '../../../../shared/goToList';
-import { useMutation, useQuery, useConvexAuth } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { Button } from '../../../../shared/button';
 import { api } from "../../../../convex/_generated/api";
 import { useEffect, useState } from "react";
@@ -288,7 +289,7 @@ export function FormComponent(props: {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="mt-4">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="mt-4">
       <h5 className="mb-3">Identity</h5>
       <div className={fieldRowClassName}>
         <ImageUpload
@@ -676,6 +677,6 @@ export function FormComponent(props: {
           </Button>
         )}
       </div>
-    </form>
+    </GuardedForm>
   );
 }

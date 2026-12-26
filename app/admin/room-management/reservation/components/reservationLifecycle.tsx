@@ -1,7 +1,8 @@
 'use client';
 
-import { useMutation, useQuery } from 'convex/react';
-import { ReactNode, useState } from 'react';
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
+import { ReactNode, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MdCancel } from 'react-icons/md';
 import { Button } from '../../../../../shared/button';
@@ -231,6 +232,7 @@ export function ReservationLifecycleActions({
   const cancelReservation = useMutation(api.reservations.cancelReservation);
 
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [collecting, setCollecting] = useState<'check-in' | 'check-out' | null>(null);
   const stayCharge = settlement?.stayCharge ?? totalAmount;
   const incidentals = settlement?.incidentals ?? 0;
@@ -266,6 +268,8 @@ export function ReservationLifecycleActions({
   const needsEvidence = Number.isFinite(amount) && amount > 0;
 
   const run = async (action: () => Promise<{ success: boolean; message: string }>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const response = await action();
@@ -281,6 +285,7 @@ export function ReservationLifecycleActions({
       console.error(error);
       toast.error('Reservation action failed. Please try again.');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

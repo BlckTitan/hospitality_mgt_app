@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -124,7 +125,7 @@ export function EditInventoryItemForm({ inventoryItemData, inventoryItemId }: Ed
   }));
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="editInventoryItemForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="editInventoryItemForm">
       <div className="w-full h-fit mb-4">
         <ImageUpload
           id="imageUrl"
@@ -320,6 +321,6 @@ export function EditInventoryItemForm({ inventoryItemData, inventoryItemId }: Ed
           Update Inventory Item
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

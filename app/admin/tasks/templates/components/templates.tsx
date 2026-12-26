@@ -1,6 +1,7 @@
 'use client'
 
-import { useMutation, useQuery, useConvexAuth } from 'convex/react';
+import { useQuery, useConvexAuth } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
 import { Button } from '../../../../../shared/button';
@@ -65,7 +66,7 @@ export default function TaskTemplatesComponent() {
 
   return (
     <div className="w-full h-full">
-      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3 max-w-xl mb-6">
+      <GuardedForm onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-3 max-w-xl mb-6">
         <div>
           <label htmlFor="module" className="block mb-2">Module</label>
           <select id="module" {...register('module')} className="w-full border rounded p-2">
@@ -88,7 +89,7 @@ export default function TaskTemplatesComponent() {
           {errors.stepsText && <span className="text-red-500 text-sm">{errors.stepsText.message}</span>}
         </div>
         <Button type="submit" variant="dark">Save template</Button>
-      </form>
+      </GuardedForm>
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm border">

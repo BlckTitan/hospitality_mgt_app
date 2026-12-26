@@ -1,7 +1,9 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation, useQuery, useConvexAuth } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { editFormSchema } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -86,7 +88,7 @@ goToList('/admin/bar-management/store-inventory');
   const beverage = inventory.beverage;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="editStoreInventoryForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="editStoreInventoryForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-1 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start [&_div]:mb-2 lg:[&_div]:mb-0 mb-2 lg:mb-4">
         <div className="flex-1">
           <label htmlFor="beverageId" className="block mb-2">Beverage</label>
@@ -183,6 +185,6 @@ goToList('/admin/bar-management/store-inventory');
           Update Store Inventory
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

@@ -4,7 +4,8 @@ import { FormEvent, useEffect, useState } from 'react'
 import { useDebounce } from 'use-debounce'
 import { useRememberedList } from '../../../../../shared/listPageState'
 import { TableSearch } from '../../../../../shared/pagination'
-import { useConvex, useMutation, useQuery } from 'convex/react'
+import { useConvex, useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from 'sonner'
 import { FcDocument } from 'react-icons/fc'
 import { Button } from '../../../../../shared/button'
@@ -302,7 +303,7 @@ export default function Orders() {
             <option value="room_service">Room service</option>
           </select>
         </label>
-        <form className="flex flex-wrap items-end gap-2 text-sm" onSubmit={handleFind}>
+        <GuardedForm className="flex flex-wrap items-end gap-2 text-sm" onSubmit={handleFind}>
           <label className="flex flex-col">
             Check ID
             <input
@@ -329,7 +330,7 @@ export default function Orders() {
               Clear
             </Button>
           )}
-        </form>
+        </GuardedForm>
         <Link href="/admin/restaurant/pos" className="text-sm underline ms-auto">
           Open POS
         </Link>

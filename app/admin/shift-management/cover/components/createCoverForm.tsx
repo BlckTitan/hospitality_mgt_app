@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react';
-import { useMutation } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from 'sonner';
 import { Button } from '../../../../../shared/button';
 import { api } from '../../../../../convex/_generated/api';

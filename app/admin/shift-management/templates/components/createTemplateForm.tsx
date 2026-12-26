@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { toast } from 'sonner';
@@ -68,7 +68,7 @@ export function FormComponent({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createTemplateForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createTemplateForm">
       <label className="block mb-3">
         <span className="block text-sm mb-1">Department *</span>
         <select className="w-full border rounded p-2" {...register('department')}>
@@ -97,6 +97,6 @@ export function FormComponent({
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button variant="dark" type="submit">Save</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

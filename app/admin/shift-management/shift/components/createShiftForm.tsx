@@ -1,8 +1,10 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
 import { useEffect } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { DEPARTMENT_LABELS, formSchema, SHIFT_DEPARTMENTS } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -77,7 +79,7 @@ goToList('/admin/shift-management/shift');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createShiftForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createShiftForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-1 mb-4">
         <label className="w-full">
           <span className="block text-sm font-medium text-gray-700 mb-1">Staff *</span>
@@ -164,6 +166,6 @@ goToList('/admin/shift-management/shift');
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button variant="dark" type="submit">Create Shift</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

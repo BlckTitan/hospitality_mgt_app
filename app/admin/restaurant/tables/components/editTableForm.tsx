@@ -1,7 +1,8 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation } from 'convex/react'
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import { toast } from 'sonner'
@@ -63,7 +64,7 @@ export function FormComponent(props: {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="editTableForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="editTableForm">
       <div className={fieldRowClassName}>
         <InputComponent
           id="tableNumber"
@@ -97,6 +98,6 @@ export function FormComponent(props: {
           Submit
         </Button>
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   )
 }

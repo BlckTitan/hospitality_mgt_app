@@ -1,6 +1,7 @@
 'use client'
 
-import { useConvex, useMutation, useQuery } from 'convex/react'
+import { useConvex, useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import Link from 'next/link'
 import { FormEvent, useEffect, useState } from 'react'
 import { useDebounce } from 'use-debounce'
@@ -321,7 +322,7 @@ export default function PosOrders() {
             <option value="room_service">Room service</option>
           </select>
         </label>
-        <form className="text-sm" onSubmit={handleFind}>
+        <GuardedForm className="text-sm" onSubmit={handleFind}>
           <label className="block">
             Check ID
             <div className="flex gap-2 mt-1 items-center">
@@ -351,7 +352,7 @@ export default function PosOrders() {
               )}
             </div>
           </label>
-        </form>
+        </GuardedForm>
         <div className="flex flex-wrap gap-3 text-sm ms-auto">
           <Link href="/admin/bar-management/pos" className="underline">
             Open POS

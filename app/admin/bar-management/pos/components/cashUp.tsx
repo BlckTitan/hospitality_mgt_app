@@ -1,6 +1,7 @@
 'use client'
 
-import { useMutation, useQuery } from 'convex/react'
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import Link from 'next/link'
 import { FormEvent, useState } from 'react'
 import { Button } from '../../../../../shared/button'
@@ -214,7 +215,7 @@ export default function CashUp() {
         </p>
       )}
 
-      <form onSubmit={handleSubmit} className="border rounded-md p-3 max-w-lg space-y-3">
+      <GuardedForm onSubmit={handleSubmit} className="border rounded-md p-3 max-w-lg space-y-3">
         <h4 className="text-base font-semibold m-0">Post cash-up</h4>
         <label className="text-sm block">
           Counted cash in drawer
@@ -273,7 +274,7 @@ export default function CashUp() {
         <Button type="submit" variant="dark" disabled={busy || Boolean(expected?.existingPosted)}>
           Post cash-up
         </Button>
-      </form>
+      </GuardedForm>
 
       <div className="overflow-x-auto">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

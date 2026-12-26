@@ -1,7 +1,9 @@
 'use client';
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { COMP_REASONS, editFormSchema, WASTE_REASONS } from "./validation";
@@ -126,7 +128,7 @@ goToList('/admin/bar-management/user-stock-logs');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="editUserStockLogForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="editUserStockLogForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-start gap-2 mb-2 lg:mb-4">
         <div className="flex-1">
           <label className="block mb-2">User & Bar</label>
@@ -299,6 +301,6 @@ goToList('/admin/bar-management/user-stock-logs');
           Update Stock Log
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

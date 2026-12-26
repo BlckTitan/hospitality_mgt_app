@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth, useUser } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../shared/submitLock';
 import { toast } from 'sonner';
 import Spinner from '../../../shared/spinner';
 import { api } from '../../../convex/_generated/api';
@@ -214,7 +215,7 @@ export default function PropertySetupPage() {
         </header>
 
         {/* Form Container */}
-        <form
+        <GuardedForm
           onSubmit={handleSubmit(onSubmit)}
           className="w-full h-fit flex flex-col gap-1 px-4 lg:px-0"
         >
@@ -328,7 +329,7 @@ export default function PropertySetupPage() {
               'Create Property & Continue'
             )}
           </button>
-        </form>
+        </GuardedForm>
 
         {/* Footer Info */}
         <div className="w-full mt-2 pt-2 border-t border-gray-200">

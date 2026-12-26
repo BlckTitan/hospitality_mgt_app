@@ -1,6 +1,7 @@
 'use client'
 
-import { useMutation, useQuery } from 'convex/react'
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import Link from 'next/link'
 import { FormEvent, Fragment, useState } from 'react'
 import { Button } from '../../../../../shared/button'
@@ -211,7 +212,7 @@ export default function StaffLiabilities() {
       </div>
 
       {!ownOnly && (
-      <form onSubmit={handleCreate} className="border rounded-md p-3 max-w-xl space-y-2">
+      <GuardedForm onSubmit={handleCreate} className="border rounded-md p-3 max-w-xl space-y-2">
         <h4 className="text-base font-semibold m-0">Manual shortage liability</h4>
         <p className="text-xs text-gray-500 m-0">
           Record a shortage against any employee. Cash shortages from the bar still arrive from cash-up.
@@ -287,7 +288,7 @@ export default function StaffLiabilities() {
         <Button type="submit" variant="dark" size="sm" disabled={busy}>
           Create pending liability
         </Button>
-      </form>
+      </GuardedForm>
       )}
 
       <div className="flex justify-end py-2">

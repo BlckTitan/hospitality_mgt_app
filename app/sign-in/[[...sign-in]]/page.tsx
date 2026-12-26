@@ -2,7 +2,8 @@
 
 import { SignIn, useAuth, useUser } from '@clerk/nextjs'
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../shared/submitLock';
 import React, { useEffect, useState } from 'react';
 import ClerkUiMount from '../../../components/ClerkUiMount';
 import Spinner from '../../../shared/spinner';

@@ -481,6 +481,17 @@ export const createReservation = mutation({
         };
       }
 
+      if (isBlockingStatus(args.status)) {
+        const conflict = await bookingConflict(ctx, {
+          roomId: args.roomId,
+          stayKind,
+          checkInDate: args.checkInDate,
+          checkOutDate,
+          timeZone,
+        });
+        if (conflict) return { success: false, message: conflict };
+      }
+
       let guestId: Id<'guests'>;
 
       if (args.newGuest) {
@@ -527,17 +538,6 @@ export const createReservation = mutation({
             updatedAt: now,
           });
         }
-      }
-
-      if (isBlockingStatus(args.status)) {
-        const conflict = await bookingConflict(ctx, {
-          roomId: args.roomId,
-          stayKind,
-          checkInDate: args.checkInDate,
-          checkOutDate,
-          timeZone,
-        });
-        if (conflict) return { success: false, message: conflict };
       }
 
       const confirmationNumber = await allocateConfirmationNumber(ctx, now);

@@ -1,7 +1,8 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { toast } from 'sonner';
@@ -81,7 +82,7 @@ goToList('/admin/shift-management/templates');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="editTemplateForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="editTemplateForm">
       <label className="block mb-3">
         <span className="block text-sm mb-1">Department *</span>
         <select className="w-full border rounded p-2" disabled {...register('department')}>
@@ -112,6 +113,6 @@ goToList('/admin/shift-management/templates');
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button variant="dark" type="submit">Save</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

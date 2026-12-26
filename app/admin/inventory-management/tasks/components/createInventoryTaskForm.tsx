@@ -1,7 +1,9 @@
 'use client';
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { api } from "../../../../../convex/_generated/api";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -73,7 +75,7 @@ export function FormComponent({ onClose, propertyId }: { onClose?: () => void; p
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className='createInventoryTaskForm'>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className='createInventoryTaskForm'>
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-start gap-2 mb-2 lg:mb-4">
         <div className="flex-1">
           <label htmlFor="taskType" className="block mb-2">Task type *</label>
@@ -131,6 +133,6 @@ export function FormComponent({ onClose, propertyId }: { onClose?: () => void; p
       <Modal.Footer>
         <Button type="submit" variant='dark'>Submit</Button>
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   );
 }

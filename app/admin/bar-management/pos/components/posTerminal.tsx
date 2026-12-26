@@ -1,8 +1,9 @@
 'use client'
 
-import { useMutation, useQuery } from 'convex/react'
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Button } from '../../../../../shared/button'
 import ImageThumbnail from '../../../../../shared/imageThumbnail'
 import { toast } from 'sonner'
@@ -44,6 +45,7 @@ export default function PosTerminal() {
   const [tenderAmount, setTenderAmount] = useState('')
   const [transactionRefLastDigits, setTransactionRefLastDigits] = useState('')
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [salesUserId, setSalesUserId] = useState('')
   const [saleBarId, setSaleBarId] = useState('')
 
@@ -168,8 +170,13 @@ export default function PosTerminal() {
   }
 
   const handleAddBeverage = async (beverageId: Id<'beverages'>) => {
+    if (busyRef.current) return
+    busyRef.current = true
     const id = await ensureOrder()
-    if (!id) return
+    if (!id) {
+      busyRef.current = false
+      return
+    }
     setBusy(true)
     try {
       const response = await addLine({ orderId: id, beverageId })
@@ -177,6 +184,7 @@ export default function PosTerminal() {
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Failed to add item')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -185,6 +193,8 @@ export default function PosTerminal() {
     orderLineId: Id<'orderLines'>,
     direction: 'increase' | 'decrease',
   ) => {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     try {
       const response = await adjustLineQuantity({ orderLineId, direction })
@@ -192,6 +202,7 @@ export default function PosTerminal() {
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Failed to update quantity')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
@@ -217,9 +228,12 @@ export default function PosTerminal() {
   }
 
   const handleSettle = async (asTab: boolean) => {
+    if (busyRef.current) return
     if (!orderId || !order) return
+    busyRef.current = true
     const due = order.balanceDue
     if (due <= 0) {
+      busyRef.current = false
       toast.error('Nothing due')
       return
     }
@@ -235,6 +249,7 @@ export default function PosTerminal() {
       } catch (error: unknown) {
         toast.error(error instanceof Error ? error.message : 'Open tab failed')
       } finally {
+        busyRef.current = false
         setBusy(false)
       }
       return
@@ -242,14 +257,17 @@ export default function PosTerminal() {
 
     const amount = tenderAmount === '' ? due : Number(tenderAmount)
     if (Number.isNaN(amount) || amount <= 0) {
+      busyRef.current = false
       toast.error('Enter a valid tender amount')
       return
     }
     if (asTab && amount >= due) {
+      busyRef.current = false
       toast.error('For an open tab with payment, enter less than the balance due')
       return
     }
     if (tenderMethod === 'room_charge' && !order.reservationId && !reservationId) {
+      busyRef.current = false
       toast.error('Link a reservation for room charge')
       return
     }
@@ -258,6 +276,7 @@ export default function PosTerminal() {
     }
     const refError = transactionRefError(tenderMethod, transactionRefLastDigits)
     if (refError) {
+      busyRef.current = false
       toast.error(refError)
       return
     }
@@ -284,12 +303,15 @@ export default function PosTerminal() {
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Settle failed')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
 
   const handleVoidOrder = async () => {
+    if (busyRef.current) return
     if (!orderId) return
+    busyRef.current = true
     setBusy(true)
     try {
       const response = await voidOrder({ orderId })
@@ -300,6 +322,7 @@ export default function PosTerminal() {
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Void failed')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }

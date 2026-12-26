@@ -1,5 +1,6 @@
 import { goToList } from '../../../../shared/goToList';
-import { useMutation, useQuery, useConvexAuth } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { useEffect, useState } from "react";
 import { api } from "../../../../convex/_generated/api";
 import { SubmitHandler, useForm } from "react-hook-form";
@@ -145,7 +146,7 @@ export function FormComponent({ propertyId }: { propertyId: Id<"properties"> }) 
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createStaffForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createStaffForm">
       <div className={fieldRowClassName}>
         <ImageUpload
           id="imageUrl"
@@ -376,6 +377,6 @@ export function FormComponent({ propertyId }: { propertyId: Id<"properties"> }) 
           Submit
         </Button>
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   );
 }

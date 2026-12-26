@@ -78,6 +78,7 @@ import type * as lib_staffAccess from "../lib/staffAccess.js";
 import type * as lib_staffScope from "../lib/staffScope.js";
 import type * as lib_staySettlement from "../lib/staySettlement.js";
 import type * as lib_stays from "../lib/stays.js";
+import type * as lib_submitKeys from "../lib/submitKeys.js";
 import type * as lib_systemRoles from "../lib/systemRoles.js";
 import type * as lib_tableVisibility from "../lib/tableVisibility.js";
 import type * as lib_taskAssignment from "../lib/taskAssignment.js";
@@ -206,6 +207,7 @@ declare const fullApi: ApiFromModules<{
   "lib/staffScope": typeof lib_staffScope;
   "lib/staySettlement": typeof lib_staySettlement;
   "lib/stays": typeof lib_stays;
+  "lib/submitKeys": typeof lib_submitKeys;
   "lib/systemRoles": typeof lib_systemRoles;
   "lib/tableVisibility": typeof lib_tableVisibility;
   "lib/taskAssignment": typeof lib_taskAssignment;

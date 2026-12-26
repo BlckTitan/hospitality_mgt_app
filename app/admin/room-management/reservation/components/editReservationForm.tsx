@@ -1,5 +1,6 @@
 import { goToList } from '../../../../../shared/goToList';
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { Button } from '../../../../../shared/button';
 import { Modal } from '../../../../../shared/modal';
 import { api } from "../../../../../convex/_generated/api";
@@ -352,7 +353,7 @@ export function FormComponent({
   const isClosed = status === 'checked-out' || status === 'cancelled';
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className='editReservationForm'>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className='editReservationForm'>
       <DeskOperatorBar />
       <ReservationLifecycleActions
         reservationId={id}
@@ -640,6 +641,6 @@ export function FormComponent({
         </Button>
         {!isClosed && <Button type="submit" variant='dark' disabled={desk.blocked}>Save booking</Button>}
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   );
 }

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { Button } from '../../../../../shared/button';
-import { useMutation, useQuery, useConvexAuth } from 'convex/react';
+import { useQuery, useConvexAuth } from 'convex/react';
+import { useGuardedMutation as useMutation, useSubmitLock } from '../../../../../shared/submitLock';
 import { toast } from 'sonner';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
@@ -46,6 +47,7 @@ export default function Attendance() {
   const endShift = useMutation(api.attendance.endShift);
   const startShiftFor = useMutation(api.attendance.startShiftFor);
   const endShiftFor = useMutation(api.attendance.endShiftFor);
+  const { submitting, run } = useSubmitLock();
 
   if (duty === undefined) {
     return <div className="w-full h-full flex justify-center items-center">Loading...</div>;
@@ -54,27 +56,39 @@ export default function Attendance() {
   const data = duty?.data;
 
   const handleStart = async () => {
-    const result = await startShift({});
-    if (result.success === false) toast.error(result.message);
-    else toast.success(result.message);
+    await run(async () => {
+      const result = await startShift({});
+      if (!result) return;
+      if (result.success === false) toast.error(result.message);
+      else toast.success(result.message);
+    });
   };
 
   const handleEnd = async () => {
-    const result = await endShift({});
-    if (result.success === false) toast.error(result.message);
-    else toast.success(result.message);
+    await run(async () => {
+      const result = await endShift({});
+      if (!result) return;
+      if (result.success === false) toast.error(result.message);
+      else toast.success(result.message);
+    });
   };
 
   const handleStartFor = async (staffId: Id<'staffs'>) => {
-    const result = await startShiftFor({ staffId });
-    if (result.success === false) toast.error(result.message);
-    else toast.success(result.message);
+    await run(async () => {
+      const result = await startShiftFor({ staffId });
+      if (!result) return;
+      if (result.success === false) toast.error(result.message);
+      else toast.success(result.message);
+    });
   };
 
   const handleEndFor = async (staffId: Id<'staffs'>) => {
-    const result = await endShiftFor({ staffId });
-    if (result.success === false) toast.error(result.message);
-    else toast.success(result.message);
+    await run(async () => {
+      const result = await endShiftFor({ staffId });
+      if (!result) return;
+      if (result.success === false) toast.error(result.message);
+      else toast.success(result.message);
+    });
   };
 
   return (
@@ -122,8 +136,8 @@ export default function Attendance() {
             )}
             {data.blockedReason && <p className="text-sm text-gray-700">{data.blockedReason}</p>}
             <div className="flex gap-2 mt-2">
-              <Button variant="dark" disabled={!data.canStartShift} onClick={handleStart}>Start shift</Button>
-              <Button variant="secondary" disabled={!data.canEndShift} onClick={handleEnd}>End shift</Button>
+              <Button variant="dark" disabled={!data.canStartShift || submitting} onClick={handleStart}>Start shift</Button>
+              <Button variant="secondary" disabled={!data.canEndShift || submitting} onClick={handleEnd}>End shift</Button>
             </div>
           </div>
         )}
@@ -257,7 +271,7 @@ export default function Attendance() {
                             <Button
                               size="sm"
                               variant="dark"
-                              disabled={!row.canStartFor}
+                              disabled={!row.canStartFor || submitting}
                               onClick={() => handleStartFor(row.staffId)}
                             >
                               Start for
@@ -265,7 +279,7 @@ export default function Attendance() {
                             <Button
                               size="sm"
                               variant="secondary"
-                              disabled={!row.canEndFor}
+                              disabled={!row.canEndFor || submitting}
                               onClick={() => handleEndFor(row.staffId)}
                             >
                               End for

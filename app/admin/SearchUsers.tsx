@@ -1,5 +1,7 @@
 'use client'
 
+import { GuardedForm } from '../../shared/submitLock';
+
 import { usePathname, useRouter } from 'next/navigation'
 
 export const SearchUsers = () => {
@@ -8,7 +10,7 @@ export const SearchUsers = () => {
 
   return (
     <div>
-      <form
+      <GuardedForm
         onSubmit={(e) => {
           e.preventDefault()
           const form = e.currentTarget
@@ -20,7 +22,7 @@ export const SearchUsers = () => {
         <label htmlFor="search">Search for users</label>
         <input id="search" name="search" type="text" />
         <button type="submit">Submit</button>
-      </form>
+      </GuardedForm>
     </div>
   )
 }

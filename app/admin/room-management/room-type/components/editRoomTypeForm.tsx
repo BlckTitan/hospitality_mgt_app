@@ -1,5 +1,5 @@
 import { goToList } from '../../../../../shared/goToList';
-import { useMutation } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { toast } from "sonner";
@@ -96,7 +96,7 @@ goToList('/admin/room-management/room-type');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="editRoomTypeForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="editRoomTypeForm">
       <div className="w-full h-fit mb-4">
         <ImageUpload
           id="imageUrl"
@@ -229,6 +229,6 @@ goToList('/admin/room-management/room-type');
           Update Room Type
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

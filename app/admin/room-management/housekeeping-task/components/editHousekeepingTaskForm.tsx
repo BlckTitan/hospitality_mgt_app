@@ -1,8 +1,10 @@
 'use client';
+
 import { goToList } from '../../../../../shared/goToList';
 
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { Button } from '../../../../../shared/button';
 import { api } from "../../../../../convex/_generated/api";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -211,7 +213,7 @@ export function FormComponent({
 
   return (
     <>
-      <form onSubmit={handleSubmit(onSubmit)} className='mt-4'>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)} className='mt-4'>
         <div className="mb-4 border p-3">
           <p className="font-medium mb-1">Supplies used</p>
           <p className="text-sm text-slate-600 mb-2">
@@ -426,7 +428,7 @@ export function FormComponent({
         </div>
 
         <Button type="submit" variant='dark'>Submit</Button>
-      </form>
+      </GuardedForm>
     </>
   );
 }

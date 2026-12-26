@@ -1,5 +1,5 @@
 import { goToList } from '../../../../shared/goToList';
-import { useMutation } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { api } from "../../../../convex/_generated/api";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { propertyFormSchema } from "./validation";
@@ -80,7 +80,7 @@ goToList('/admin/property');
     };
   
     return (
-      <form onSubmit={handleSubmit(onSubmit)} className="createPropertyForm">
+      <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createPropertyForm">
         <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-start lg:items-start gap-4 mb-4">
           <ImageUpload
             id="logoUrl"
@@ -220,7 +220,7 @@ goToList('/admin/property');
             Create Property
           </Button>
         </div>
-      </form>
+      </GuardedForm>
     );
   }
   

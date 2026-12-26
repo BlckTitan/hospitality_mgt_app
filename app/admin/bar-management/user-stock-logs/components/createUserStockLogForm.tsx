@@ -1,6 +1,7 @@
 'use client'
 
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
@@ -90,7 +91,7 @@ export function FormComponent({ onSuccess, onClose, propertyId }: { onSuccess: (
     }));
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createUserStockLogForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createUserStockLogForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-start gap-2 mb-2 lg:mb-4">
         <div className="flex-1">
           <label htmlFor="barId" className="block mb-2">Bar *</label>
@@ -146,6 +147,6 @@ export function FormComponent({ onSuccess, onClose, propertyId }: { onSuccess: (
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button variant="dark" type="submit">Create Stock Log</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

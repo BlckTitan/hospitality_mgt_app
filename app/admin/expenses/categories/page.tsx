@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { toast } from 'sonner';
 import { FcPlus } from 'react-icons/fc';
 import { BackLink } from '../../../../shared/pageHeader';

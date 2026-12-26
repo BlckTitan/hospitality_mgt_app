@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Button } from '../../../../../shared/button';
@@ -75,7 +75,7 @@ export default function PayItemTypes({
           <li key={row._id}>{row.code} — {row.name} ({row.kind}, {row.source})</li>
         ))}
       </ul>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)}>
         <div className={fieldRowClassName}>
           <InputComponent
             id="itemCode"
@@ -122,7 +122,7 @@ export default function PayItemTypes({
           />
         </div>
         <Button variant="dark" type="submit">Add Pay item type</Button>
-      </form>
+      </GuardedForm>
     </section>
   );
 }

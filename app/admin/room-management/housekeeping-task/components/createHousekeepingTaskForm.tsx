@@ -1,7 +1,9 @@
 'use client';
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { api } from "../../../../../convex/_generated/api";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -113,7 +115,7 @@ function RequestForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => voi
   }));
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className='requestHousekeepingTaskForm'>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className='requestHousekeepingTaskForm'>
       <p className="text-sm text-gray-600 mb-4">
         A supervisor assigns someone. This request does not pick a housekeeper.
       </p>
@@ -197,7 +199,7 @@ function RequestForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => voi
       <Modal.Footer>
         <Button type="submit" variant='dark'>Send request</Button>
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   );
 }
 
@@ -280,7 +282,7 @@ function AssignForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => void
   const selectedLead = watch('assignedTo');
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className='createHousekeepingTaskForm'>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className='createHousekeepingTaskForm'>
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-start gap-2 mb-2 lg:mb-4">
         <div className="flex-1">
           <label htmlFor="roomId" className="block mb-2">Room *</label>
@@ -428,6 +430,6 @@ function AssignForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => void
       <Modal.Footer>
         <Button type="submit" variant='dark'>Submit</Button>
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   );
 }

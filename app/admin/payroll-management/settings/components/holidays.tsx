@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Button } from '../../../../../shared/button';
@@ -65,7 +65,7 @@ export default function Holidays({
           <li key={row._id}>{new Date(row.date).toISOString().slice(0, 10)} — {row.name}</li>
         ))}
       </ul>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)}>
         <div className={fieldRowClassName}>
           <InputComponent
             id="holidayDate"
@@ -86,7 +86,7 @@ export default function Holidays({
           />
         </div>
         <Button variant="dark" type="submit">Add Holiday</Button>
-      </form>
+      </GuardedForm>
     </section>
   );
 }

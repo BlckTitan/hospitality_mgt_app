@@ -1,7 +1,9 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { useEffect, useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
@@ -89,7 +91,7 @@ goToList('/admin/bar-management/beverages');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createBeverageForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createBeverageForm">
       <div className="w-full h-fit mb-4">
         <ImageUpload
           id="imageUrl"
@@ -170,6 +172,6 @@ goToList('/admin/bar-management/beverages');
         </Button>
         <Button variant="dark" type="submit">Create Beverage</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

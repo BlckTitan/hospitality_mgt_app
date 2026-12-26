@@ -1,8 +1,10 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
 import { useEffect } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { toast } from 'sonner';
@@ -55,7 +57,7 @@ export function FormComponent({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)}>
       <div className="w-full h-fit flex flex-col lg:flex-row justify-between items-center gap-1 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start [&_div]:mb-2 lg:[&_div]:mb-0 mb-2 lg:mb-4">
         <div className="w-full lg:w-1/3">
           <label htmlFor="payCycleId">Pay cycle *</label>
@@ -86,6 +88,6 @@ export function FormComponent({
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button variant="dark" type="submit" disabled={!defaultCycle}>Start payroll</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

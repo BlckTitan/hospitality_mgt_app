@@ -1,5 +1,6 @@
 import { goToList } from '../../../../../shared/goToList';
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { FieldErrors, SubmitHandler, UseFormRegister, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { formSchema } from "./validation";
@@ -97,7 +98,7 @@ export function FormComponent({ onSuccess, onClose, propertyId }: { onSuccess?: 
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className='createGuestForm'>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className='createGuestForm'>
       <div
         className='w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-1 
         [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start [&_div]:mb-2 lg:[&_div]:mb-0 mb-2 lg:mb-4'
@@ -216,6 +217,6 @@ export function FormComponent({ onSuccess, onClose, propertyId }: { onSuccess?: 
       <Modal.Footer>
         <Button type="submit" variant='dark'>Submit</Button>
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   );
 }

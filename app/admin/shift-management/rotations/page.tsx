@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { toast } from 'sonner';
 import { BackLink } from '../../../../shared/pageHeader';
 import { Button } from '../../../../shared/button';
@@ -140,7 +141,7 @@ export default function RotationsPage() {
       </header>
 
       <div className="flex flex-col lg:flex-row lg:items-start gap-6 mb-6">
-      <form onSubmit={saveRotation} className="w-full lg:flex-1 min-w-0 border p-4">
+      <GuardedForm onSubmit={saveRotation} className="w-full lg:flex-1 min-w-0 border p-4">
         <h2 className="font-semibold mb-3">New rotation</h2>
         <label className="block mb-3">
           <span className="block text-sm mb-1">Name *</span>
@@ -236,7 +237,7 @@ export default function RotationsPage() {
           </Button>
           <Button type="submit" variant="dark">Save rotation</Button>
         </div>
-      </form>
+      </GuardedForm>
 
       <div className="w-full lg:flex-1 min-w-0 overflow-x-auto">
         {!rotations?.data?.length ? (
@@ -282,7 +283,7 @@ export default function RotationsPage() {
       </div>
 
       <div className="flex flex-col lg:flex-row lg:items-start gap-6">
-      <form onSubmit={saveAssignment} className="w-full lg:flex-1 min-w-0 border p-4">
+      <GuardedForm onSubmit={saveAssignment} className="w-full lg:flex-1 min-w-0 border p-4">
         <h2 className="font-semibold mb-3">Place a person on a rotation</h2>
         <p className="text-sm text-gray-600 mb-3">The anchor is when their first on-duty begins. A second person on the same rotation starts one segment later, so the desk stays covered. Everyone at this property is in the staff list. People in the rotation&apos;s department come first.</p>
         <label className="block mb-3">
@@ -346,7 +347,7 @@ export default function RotationsPage() {
           <input className="w-full border rounded p-2" type="datetime-local" value={anchorLocal} onChange={(event) => setAnchorLocal(event.target.value)} required />
         </label>
         <Button type="submit" variant="dark">Assign</Button>
-      </form>
+      </GuardedForm>
 
       <div className="w-full lg:flex-1 min-w-0">
         <h2 className="font-semibold mb-2">Current assignments</h2>

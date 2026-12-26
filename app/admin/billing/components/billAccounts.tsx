@@ -1,7 +1,8 @@
 'use client';
 
 import { Suspense } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { MdEditDocument } from 'react-icons/md';
 import { toast } from 'sonner';
 import { api } from '../../../../convex/_generated/api';

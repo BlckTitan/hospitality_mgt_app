@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@clerk/nextjs';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from './submitLock';
 import { useEffect, useRef, useState } from 'react';
 import { IoNotificationsOutline } from 'react-icons/io5';
 import { api } from '../convex/_generated/api';

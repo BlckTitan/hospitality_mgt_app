@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Button } from '../../../../../shared/button';
@@ -71,7 +71,7 @@ export default function TimeOffTypes({
           <li key={row._id}>{row.code} — {row.name} ({row.paid ? 'paid' : 'unpaid'})</li>
         ))}
       </ul>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)}>
         <div className={fieldRowClassName}>
           <InputComponent
             id="leaveCode"
@@ -103,7 +103,7 @@ export default function TimeOffTypes({
           />
         </div>
         <Button variant="dark" type="submit">Add Time-off type</Button>
-      </form>
+      </GuardedForm>
     </section>
   );
 }

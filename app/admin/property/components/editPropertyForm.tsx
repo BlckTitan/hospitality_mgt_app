@@ -1,7 +1,8 @@
 'use client'
+
 import { goToList } from '../../../../shared/goToList';
 
-import { useMutation } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { api } from "../../../../convex/_generated/api";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { propertyFormSchema } from "./validation";
@@ -107,7 +108,7 @@ export function FormComponent(
     };
   
     return (
-      <form onSubmit={handleSubmit(onSubmit)} className="createPropertyForm w-full max-w-full min-w-0 mt-4">
+      <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createPropertyForm w-full max-w-full min-w-0 mt-4">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4 w-full min-w-0">
           <ImageUpload
             id="logoUrl"
@@ -258,6 +259,6 @@ export function FormComponent(
             Edit Property
           </Button>
         </div>
-      </form>
+      </GuardedForm>
     );
   }

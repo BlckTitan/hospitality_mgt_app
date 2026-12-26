@@ -1,0 +1,295 @@
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api";
+import {
+  ADMIN_SUBJECT,
+  OTHER_PROPERTY_SUBJECT,
+  RECEPTIONIST_SUBJECT,
+  WAITER_SUBJECT,
+  asUser,
+  createTestBackend,
+  openFrontOfficeShift,
+  seedHotel,
+  utcMidnightDaysFromNow,
+} from "./testHelpers.test";
+
+function overnightBooking(seed: Awaited<ReturnType<typeof seedHotel>>, roomId = seed.roomId) {
+  return {
+    propertyId: seed.propertyId,
+    roomId,
+    newGuest: { firstName: "Kemi", lastName: "Guest", phone: "08011111111" },
+    checkInDate: utcMidnightDaysFromNow(2),
+    checkOutDate: utcMidnightDaysFromNow(4),
+    numberOfGuests: 2,
+    rate: 25000,
+    totalAmount: 50000,
+    status: "confirmed" as const,
+    source: "direct" as const,
+  };
+}
+
+describe("reservations access", () => {
+  it("refuses a signed-out list request", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+
+    await expect(
+      t.query(api.reservations.getAllReservations, { propertyId: seed.propertyId }),
+    ).rejects.toThrow("Not authenticated");
+  });
+
+  it("refuses a waiter who cannot read reservations", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+
+    await expect(
+      asUser(t, WAITER_SUBJECT).query(api.reservations.getAllReservations, {
+        propertyId: seed.propertyId,
+      }),
+    ).rejects.toThrow("Unauthorized");
+  });
+
+  it("refuses a receptionist from another property", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+
+    await expect(
+      asUser(t, OTHER_PROPERTY_SUBJECT).query(api.reservations.getAllReservations, {
+        propertyId: seed.propertyId,
+      }),
+    ).rejects.toThrow("Unauthorized: no access to this property");
+  });
+
+  it("lets a receptionist list reservations for their property", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+
+    const result = await asUser(t, RECEPTIONIST_SUBJECT).query(
+      api.reservations.getAllReservations,
+      { propertyId: seed.propertyId },
+    );
+
+    expect(result).toMatchObject({ success: true, data: [] });
+  });
+});
+
+describe("createReservation", () => {
+  it("requires the receptionist to start a front-office shift", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+
+    const result = await asUser(t, RECEPTIONIST_SUBJECT).mutation(
+      api.reservations.createReservation,
+      overnightBooking(seed),
+    );
+
+    expect(result).toMatchObject({
+      success: false,
+      message: "Start your front-office shift before working the desk.",
+    });
+  });
+
+  it("creates an overnight booking for a receptionist on shift", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+
+    const result = await asUser(t, RECEPTIONIST_SUBJECT).mutation(
+      api.reservations.createReservation,
+      overnightBooking(seed),
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.confirmationNumber).toMatch(/^RES-/);
+
+    const listed = await asUser(t, RECEPTIONIST_SUBJECT).query(
+      api.reservations.getAllReservations,
+      { propertyId: seed.propertyId },
+    );
+    expect(listed.success).toBe(true);
+    expect(listed.data).toHaveLength(1);
+    expect(listed.data[0]).toMatchObject({
+      roomId: seed.roomId,
+      status: "confirmed",
+      totalAmount: 50000,
+      stayKind: "overnight",
+    });
+  });
+
+  it("lets an administrator book against the property receptionist", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+
+    const result = await asUser(t, ADMIN_SUBJECT).mutation(
+      api.reservations.createReservation,
+      overnightBooking(seed),
+    );
+
+    expect(result.success).toBe(true);
+  });
+
+  it("refuses a waiter creating a reservation", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+
+    await expect(
+      asUser(t, WAITER_SUBJECT).mutation(
+        api.reservations.createReservation,
+        overnightBooking(seed),
+      ),
+    ).rejects.toThrow("Unauthorized");
+  });
+
+  it("refuses a second overnight booking that shares a night", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+    const desk = asUser(t, RECEPTIONIST_SUBJECT);
+
+    const first = await desk.mutation(api.reservations.createReservation, overnightBooking(seed));
+    expect(first.success).toBe(true);
+
+    const second = await desk.mutation(api.reservations.createReservation, {
+      ...overnightBooking(seed),
+      newGuest: { firstName: "Tunde", lastName: "Guest" },
+      checkInDate: utcMidnightDaysFromNow(3),
+      checkOutDate: utcMidnightDaysFromNow(5),
+    });
+
+    expect(second).toMatchObject({
+      success: false,
+      message: "Room is already reserved for these dates",
+    });
+  });
+
+  it("allows a booking that starts on the previous guest's departure date", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+    const desk = asUser(t, RECEPTIONIST_SUBJECT);
+
+    const first = await desk.mutation(api.reservations.createReservation, overnightBooking(seed));
+    expect(first.success).toBe(true);
+
+    const second = await desk.mutation(api.reservations.createReservation, {
+      ...overnightBooking(seed),
+      newGuest: { firstName: "Tunde", lastName: "Guest" },
+      checkInDate: utcMidnightDaysFromNow(4),
+      checkOutDate: utcMidnightDaysFromNow(6),
+    });
+
+    expect(second.success).toBe(true);
+  });
+
+  it("requires a payment method when a deposit is taken", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+
+    const result = await asUser(t, RECEPTIONIST_SUBJECT).mutation(
+      api.reservations.createReservation,
+      { ...overnightBooking(seed), depositAmount: 10000 },
+    );
+
+    expect(result).toMatchObject({
+      success: false,
+      message: "Choose how the deposit was paid",
+    });
+  });
+
+  it("records a cash deposit when the desk attests the cash", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+
+    const result = await asUser(t, RECEPTIONIST_SUBJECT).mutation(
+      api.reservations.createReservation,
+      {
+        ...overnightBooking(seed),
+        depositAmount: 10000,
+        paymentMethod: "cash",
+        cashAttested: true,
+      },
+    );
+
+    expect(result.success).toBe(true);
+
+    const payments = await t.run(async (ctx) => {
+      return await ctx.db
+        .query("payments")
+        .withIndex("by_reference", (q) =>
+          q.eq("referenceType", "Reservation").eq("referenceId", result.id!),
+        )
+        .collect();
+    });
+    expect(payments).toHaveLength(1);
+    expect(payments[0]).toMatchObject({
+      amount: 10000,
+      paymentMethod: "cash",
+      status: "completed",
+    });
+  });
+});
+
+describe("reservation lifecycle", () => {
+  it("checks a confirmed guest in and marks the room occupied", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+    const desk = asUser(t, RECEPTIONIST_SUBJECT);
+
+    const created = await desk.mutation(api.reservations.createReservation, overnightBooking(seed));
+    expect(created.success).toBe(true);
+
+    const checkedIn = await desk.mutation(api.reservations.checkInReservation, {
+      reservationId: created.id!,
+    });
+    expect(checkedIn.success).toBe(true);
+
+    const room = await t.run(async (ctx) => ctx.db.get(seed.roomId));
+    expect(room?.status).toBe("occupied");
+
+    const reservation = await t.run(async (ctx) => ctx.db.get(created.id!));
+    expect(reservation?.status).toBe("checked-in");
+  });
+
+  it("cancels a confirmed booking and leaves the room available", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+    const desk = asUser(t, RECEPTIONIST_SUBJECT);
+
+    const created = await desk.mutation(api.reservations.createReservation, overnightBooking(seed));
+    expect(created.success).toBe(true);
+
+    const cancelled = await desk.mutation(api.reservations.cancelReservation, {
+      reservationId: created.id!,
+    });
+    expect(cancelled).toMatchObject({ success: true });
+
+    const reservation = await t.run(async (ctx) => ctx.db.get(created.id!));
+    expect(reservation?.status).toBe("cancelled");
+    const room = await t.run(async (ctx) => ctx.db.get(seed.roomId));
+    expect(room?.status).toBe("available");
+  });
+
+  it("hides a reservation from a signed-out reader", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+
+    const created = await asUser(t, RECEPTIONIST_SUBJECT).mutation(
+      api.reservations.createReservation,
+      overnightBooking(seed),
+    );
+    expect(created.success).toBe(true);
+
+    const hidden = await t.query(api.reservations.getReservation, {
+      reservationId: created.id!,
+    });
+    expect(hidden).toMatchObject({
+      success: false,
+      data: null,
+      message: "Not authenticated",
+    });
+  });
+});

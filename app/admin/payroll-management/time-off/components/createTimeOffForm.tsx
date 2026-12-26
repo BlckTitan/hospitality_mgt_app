@@ -1,7 +1,9 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { toast } from 'sonner';
@@ -69,7 +71,7 @@ export function FormComponent({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)}>
       <div className={fieldRowClassName}>
         <SelectComponent
           id="employeeId"
@@ -128,6 +130,6 @@ export function FormComponent({
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button variant="dark" type="submit">Save Time off</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

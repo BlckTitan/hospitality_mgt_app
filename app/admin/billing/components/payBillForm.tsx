@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { Button } from '../../../../shared/button';
 import { toast } from 'sonner';
 import { api } from '../../../../convex/_generated/api';
@@ -28,7 +28,7 @@ export function PayBillForm({
   });
 
   return (
-    <form
+    <GuardedForm
       onSubmit={handleSubmit(async (data) => {
         if (file) {
           const postUrl = await generateUploadUrl({ propertyId });
@@ -86,6 +86,6 @@ export function PayBillForm({
         <Button variant='secondary' type='button' onClick={onClose}>Cancel</Button>
         <Button variant='primary' type='submit'>Mark paid</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

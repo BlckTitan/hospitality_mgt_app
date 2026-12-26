@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { useMutation, usePaginatedQuery, useQuery } from 'convex/react';
+import { usePaginatedQuery, useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../shared/submitLock';
 import { api } from '../../../convex/_generated/api';
 import { BackLink } from '../../../shared/pageHeader';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -165,7 +166,7 @@ export default function AuditLogsPage() {
       </div>
 
       {refundOpen && canRefund && (
-        <form onSubmit={onRefund} className="mb-4 grid max-w-3xl gap-3 rounded border border-neutral-200 p-3 sm:grid-cols-2">
+        <GuardedForm onSubmit={onRefund} className="mb-4 grid max-w-3xl gap-3 rounded border border-neutral-200 p-3 sm:grid-cols-2">
           <label className="text-sm text-neutral-700">
             Amount ({currentProperty.currency || 'USD'})
             <input
@@ -217,7 +218,7 @@ export default function AuditLogsPage() {
               {refunding ? 'Saving...' : 'Save refund'}
             </button>
           </div>
-        </form>
+        </GuardedForm>
       )}
       {refundMessage && <p className="mb-3 text-sm text-neutral-700">{refundMessage}</p>}
 

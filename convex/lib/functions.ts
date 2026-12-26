@@ -12,7 +12,7 @@ import type {
   RegisteredQuery,
   ReturnValueForOptionalValidator,
 } from "convex/server";
-import type { PropertyValidators, Validator } from "convex/values";
+import { v, type PropertyValidators, type Validator } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import {
   requireAuthenticated,
@@ -20,6 +20,7 @@ import {
   requirePermissionOrFirstProperty,
   type AuthContext,
 } from "./rbac";
+import { readClientRequestId, replayOrRun, stripClientRequestId } from "./submitKeys";
 
 /**
  * Authorization for a public query or mutation.
@@ -124,6 +125,19 @@ function register<Ctx extends QueryCtx | MutationCtx>(
   return builder(raw);
 }
 
+function withClientRequestId(args: unknown): PropertyValidators {
+  if (args === undefined) {
+    return { clientRequestId: v.optional(v.string()) };
+  }
+  if (typeof args === "object" && args !== null && !Array.isArray(args)) {
+    return {
+      ...(args as PropertyValidators),
+      clientRequestId: v.optional(v.string()),
+    };
+  }
+  return { clientRequestId: v.optional(v.string()) };
+}
+
 export function query<
   Access extends QueryAccess,
   ArgsValidator extends ValidatorLike = void,
@@ -159,5 +173,21 @@ export function mutation<
     ...args: OneOrZeroArgs
   ) => ReturnValue;
 }): RegisteredMutation<"public", ArgsArrayToObject<OneOrZeroArgs>, ReturnValue> {
-  return register(rawMutation as any, config);
+  return register(rawMutation as any, {
+    ...config,
+    args: withClientRequestId(config.args),
+    handler: async (ctx: MutationCtx & { caller: CallerForAccess<NoInfer<Access>> }, ...handlerArgs: any[]) => {
+      const argObj = (handlerArgs[0] ?? {}) as Record<string, unknown>;
+      const clientRequestId = readClientRequestId(argObj.clientRequestId);
+      const stripped = stripClientRequestId(argObj);
+      const nextArgs = [stripped, ...handlerArgs.slice(1)];
+      const userId = ctx.caller && "user" in ctx.caller ? ctx.caller.user._id : null;
+      if (clientRequestId && userId) {
+        return await replayOrRun(ctx, userId, clientRequestId, async () =>
+          await config.handler(ctx, ...(nextArgs as OneOrZeroArgs)),
+        );
+      }
+      return await config.handler(ctx, ...(nextArgs as OneOrZeroArgs));
+    },
+  });
 }

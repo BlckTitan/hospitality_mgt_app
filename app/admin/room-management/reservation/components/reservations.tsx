@@ -5,7 +5,7 @@ import { FcEmptyTrash } from "react-icons/fc";
 import { MdEditDocument } from "react-icons/md";
 import { Button } from '../../../../../shared/button';
 import { Suspense, useState } from "react";
-import { useMutation } from "convex/react";
+import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import { TableColumn } from "../../../../../shared/table";

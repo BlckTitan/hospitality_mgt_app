@@ -1,5 +1,6 @@
 import { goToList } from '../../../../../shared/goToList';
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { FieldErrors, SubmitHandler, UseFormRegister, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -468,7 +469,7 @@ goToList("/admin/room-management/reservation");
   }));
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createReservationForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createReservationForm">
       <div className="mb-4 w-full rounded border border-gray-200 p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <label className="block text-sm font-medium">Guest *</label>
@@ -867,6 +868,6 @@ goToList("/admin/room-management/reservation");
           Submit
         </Button>
       </Modal.Footer>
-    </form>
+    </GuardedForm>
   );
 }

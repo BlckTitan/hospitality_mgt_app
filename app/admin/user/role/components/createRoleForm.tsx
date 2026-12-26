@@ -1,5 +1,5 @@
 import { goToList } from '../../../../../shared/goToList';
-import { useMutation } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { api } from "../../../../../convex/_generated/api";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
@@ -90,7 +90,7 @@ goToList('/admin/user/role');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createRoleForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createRoleForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-1 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start [&_div]:mb-2 lg:[&_div]:mb-0 mb-2 lg:mb-4">
         <InputComponent
           id="name"
@@ -168,7 +168,7 @@ goToList('/admin/user/role');
           Create Role
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }
 

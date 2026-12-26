@@ -1,6 +1,7 @@
 'use client';
 
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { Button } from '../../../../shared/button';
 import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
@@ -68,7 +69,7 @@ export function RecordExpenseForm({
   });
 
   return (
-    <form
+    <GuardedForm
       onSubmit={handleSubmit(async (data) => {
         const amount = Number(data.amount);
         if (!Number.isFinite(amount) || amount <= 0) {
@@ -176,6 +177,6 @@ export function RecordExpenseForm({
         <Button variant='secondary' type='button' onClick={onClose}>Cancel</Button>
         <Button variant='dark' type='submit'>Save</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -69,7 +69,7 @@ export function EditSupplierForm({ supplierData, supplierId }: EditSupplierFormP
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="editSupplierForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="editSupplierForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-2 mb-2 lg:mb-4">
         <div className="flex-1">
           <InputComponent
@@ -172,6 +172,6 @@ export function EditSupplierForm({ supplierData, supplierId }: EditSupplierFormP
           Update Supplier
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

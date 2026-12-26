@@ -1,7 +1,8 @@
 'use client'
+
 import { goToList } from '../../../../../shared/goToList';
 
-import { useMutation } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -68,7 +69,7 @@ goToList('/admin/inventory-management/supplier');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createSupplierForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createSupplierForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-2 mb-2 lg:mb-4">
         <div className="flex-1">
           <InputComponent
@@ -174,6 +175,6 @@ goToList('/admin/inventory-management/supplier');
           Create Supplier
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

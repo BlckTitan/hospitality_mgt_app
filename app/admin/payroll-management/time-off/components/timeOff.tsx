@@ -1,7 +1,8 @@
 'use client'
 
 import { Suspense } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { Button } from '../../../../../shared/button';
 import { toast } from 'sonner';
 import PaginationComponent from '../../../../../shared/pagination';

@@ -1,8 +1,10 @@
 'use client';
+
 import { goToList } from '../../../../../shared/goToList';
 
 import { useEffect } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from "react-hook-form";
 import { clockInputValue, DEPARTMENT_LABELS, formSchema, SHIFT_DEPARTMENTS } from "./validation";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -105,7 +107,7 @@ export default function EditShiftForm({ shiftData, shiftId, onSuccess, onClose, 
   }
 
   return (
-    <form
+    <GuardedForm
       onSubmit={handleSubmit(onSubmit, (formErrors) => {
         const first = Object.values(formErrors).find((item) => item?.message);
         toast.error(first?.message || 'Check the form and try again.');
@@ -194,6 +196,6 @@ export default function EditShiftForm({ shiftData, shiftId, onSuccess, onClose, 
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button variant="dark" type="submit">Update Shift</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

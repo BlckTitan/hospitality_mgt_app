@@ -1,5 +1,6 @@
 import { goToList } from '../../../../shared/goToList';
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { SubmitHandler, useForm } from "react-hook-form";
@@ -69,7 +70,7 @@ goToList('/admin/user');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="inviteUserForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="inviteUserForm">
       <div className="w-full h-fit flex flex-col gap-4 mb-4">
         <InputComponent
           id="email"
@@ -137,6 +138,6 @@ goToList('/admin/user');
           Send Invitation
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

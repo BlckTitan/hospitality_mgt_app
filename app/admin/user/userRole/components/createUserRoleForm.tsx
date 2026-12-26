@@ -1,5 +1,6 @@
 import { goToList } from '../../../../../shared/goToList';
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { api } from "../../../../../convex/_generated/api";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { formSchema } from "./validation";
@@ -62,7 +63,7 @@ goToList('/admin/user');
   const properties = propertiesResult?.data || [];
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="createUserRoleForm">
+    <GuardedForm onSubmit={handleSubmit(onSubmit)} className="createUserRoleForm">
       <div className="w-full h-fit flex flex-col lg:flex-row lg:justify-between lg:items-center gap-1 [&_div]:flex [&_div]:flex-col [&_div]:items-start [&_div]:justify-start [&_div]:mb-2 lg:[&_div]:mb-0 mb-2 lg:mb-4">
         <div className="w-full lg:w-1/2">
           <label htmlFor="userId" className="block mb-2">User *</label>
@@ -147,7 +148,7 @@ goToList('/admin/user');
           Assign Role
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }
 

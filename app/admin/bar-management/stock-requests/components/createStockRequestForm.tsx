@@ -1,7 +1,8 @@
 'use client'
 
 import { FormEvent, useRef, useState } from 'react'
-import { useConvexAuth, useMutation, useQuery } from 'convex/react'
+import { useConvexAuth, useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { Button } from '../../../../../shared/button'
 import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
@@ -79,7 +80,7 @@ export function FormComponent({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <GuardedForm onSubmit={handleSubmit} className="space-y-3">
       <div>
         <label className="block text-sm mb-1">Bar</label>
         <select
@@ -173,6 +174,6 @@ export function FormComponent({
           {saving ? 'Submitting...' : 'Submit request'}
         </Button>
       </div>
-    </form>
+    </GuardedForm>
   )
 }

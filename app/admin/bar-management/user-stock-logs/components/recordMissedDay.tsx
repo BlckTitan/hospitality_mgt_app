@@ -1,7 +1,8 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { useMutation, useQuery } from 'convex/react'
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from 'sonner'
 import { api } from '../../../../../convex/_generated/api'
 import { Id } from '../../../../../convex/_generated/dataModel'
@@ -135,7 +136,7 @@ export function RecordMissedDay({
               {opening ? 'Opening…' : 'Open from the previous close'}
             </Button>
           </div>
-          <form onSubmit={handleAdd} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <GuardedForm onSubmit={handleAdd} className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="w-full sm:max-w-xs">
               <label className="block text-sm mb-1" htmlFor="missed-day-drink">
                 Add a drink
@@ -157,7 +158,7 @@ export function RecordMissedDay({
             <Button type="submit" variant="outline-dark" disabled={opening || adding || beverages.length === 0}>
               {adding ? 'Adding…' : 'Add drink'}
             </Button>
-          </form>
+          </GuardedForm>
         </div>
       )}
     </section>

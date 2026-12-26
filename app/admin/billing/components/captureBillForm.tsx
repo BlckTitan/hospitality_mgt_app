@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { Button } from '../../../../shared/button';
 import { toast } from 'sonner';
 import { api } from '../../../../convex/_generated/api';
@@ -46,7 +46,7 @@ export function CaptureBillForm({
   });
 
   return (
-    <form
+    <GuardedForm
       onSubmit={handleSubmit(async (data) => {
         const amount = Number(data.amount);
         if (!Number.isFinite(amount) || amount <= 0) {
@@ -144,6 +144,6 @@ export function CaptureBillForm({
         <Button variant='secondary' type='button' onClick={onClose}>Cancel</Button>
         <Button variant='primary' type='submit'>Save</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

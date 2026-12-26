@@ -5,7 +5,7 @@ import { MdEditDocument } from "react-icons/md";
 import { Button } from '../../../../../shared/button';
 import PaginationComponent from "../../../../../shared/pagination";
 import { Suspense } from "react";
-import { useMutation } from "convex/react";
+import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { toast } from "sonner";

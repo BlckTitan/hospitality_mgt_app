@@ -1,5 +1,5 @@
 import { goToList } from '../../../../shared/goToList';
-import { useMutation } from "convex/react";
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { Button } from '../../../../shared/button';
 import { api } from "../../../../convex/_generated/api";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -75,7 +75,7 @@ export function FormComponent({
 
   return (
     <>
-      <form onSubmit={handleSubmit(onSubmit)} className='mt-4'>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)} className='mt-4'>
         {externalId && (
           <div className='mb-4 p-3 bg-gray-50 rounded border'>
             <label className='block text-sm font-medium text-gray-700 mb-1'>External ID (SSO)</label>
@@ -137,7 +137,7 @@ export function FormComponent({
         </div>
 
         <Button type="submit" variant='dark'>Submit</Button>
-      </form>
+      </GuardedForm>
     </>
   );
 }

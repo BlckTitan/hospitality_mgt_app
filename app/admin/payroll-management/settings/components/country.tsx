@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Button } from '../../../../../shared/button';
@@ -54,7 +54,7 @@ export default function Country({
   return (
     <section className="mb-6">
       <p>No Payroll settings yet. Seed from the property country pack (NG or generic).</p>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <GuardedForm onSubmit={handleSubmit(onSubmit)}>
         <div className={fieldRowClassName}>
           <SelectComponent
             id="country"
@@ -69,7 +69,7 @@ export default function Country({
           />
         </div>
         <Button variant="dark" type="submit">Seed Payroll settings</Button>
-      </form>
+      </GuardedForm>
     </section>
   );
 }

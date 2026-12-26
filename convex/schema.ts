@@ -2322,4 +2322,12 @@ export default defineSchema({
     propertyId: v.id("properties"),
     seenAt: v.number(),
   }).index("by_userId_and_propertyId", ["userId", "propertyId"]),
+
+  // One finished write per user click. A retry with the same key returns the first result.
+  submitKeys: defineTable({
+    userId: v.id("users"),
+    key: v.string(),
+    result: v.any(),
+    createdAt: v.number(),
+  }).index("by_userId_and_key", ["userId", "key"]),
 });

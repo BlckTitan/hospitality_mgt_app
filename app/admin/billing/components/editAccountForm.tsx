@@ -1,6 +1,7 @@
 'use client';
 
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import { toast } from 'sonner';
@@ -90,7 +91,7 @@ export function EditAccountForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)}>
       <div className='flex flex-col lg:flex-row gap-2 mb-3'>
         <div className='flex-1'>
           <InputComponent id='name' label='Name *' type='text' inputWidth='w-full' register={register('name')} error={errors.name} />
@@ -157,6 +158,6 @@ export function EditAccountForm({
         <Button variant='secondary' type='button' onClick={onClose}>Cancel</Button>
         <Button variant='primary' type='submit'>Save</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

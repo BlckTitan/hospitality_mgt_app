@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { Resolver, SubmitHandler, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
@@ -42,7 +42,7 @@ export function CreateExpenseCategoryForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
+    <GuardedForm onSubmit={handleSubmit(onSubmit)}>
       <InputComponent
         id="name"
         label="Category name *"
@@ -56,6 +56,6 @@ export function CreateExpenseCategoryForm({
         <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
         <Button variant="dark" type="submit">Create category</Button>
       </div>
-    </form>
+    </GuardedForm>
   );
 }

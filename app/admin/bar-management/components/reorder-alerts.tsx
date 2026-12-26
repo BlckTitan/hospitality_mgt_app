@@ -3,7 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { Button } from '../../../../shared/button';
-import { useMutation, useQuery } from 'convex/react';
+import { useQuery } from 'convex/react';
+import { useGuardedMutation as useMutation } from '../../../../shared/submitLock';
 import { usePermissions } from '../../../../hooks/usePermissions';
 import { toast } from 'sonner';
 import { Id } from '../../../../convex/_generated/dataModel';

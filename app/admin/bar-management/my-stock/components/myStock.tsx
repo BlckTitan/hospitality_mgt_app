@@ -1,6 +1,7 @@
 'use client'
 
-import { useConvexAuth, useMutation, useQuery } from 'convex/react'
+import { useConvexAuth, useQuery } from 'convex/react';
+import { GuardedForm, useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useDebounce } from 'use-debounce'
 import { useRememberedList } from '../../../../../shared/listPageState'
@@ -652,7 +653,7 @@ export default function MyStock() {
             />
           </div>
           {!knownPast && (
-            <form onSubmit={handleAdd} className="contents">
+            <GuardedForm onSubmit={handleAdd} className="contents">
               <div className="w-full lg:w-3/12">
                 <label className="block text-sm mb-1">Add beverage</label>
                 <select
@@ -697,7 +698,7 @@ export default function MyStock() {
               >
                 {autofilling ? 'Autofilling…' : 'Autofill'}
               </Button>
-            </form>
+            </GuardedForm>
           )}
           {knownPast && (
             <Button type="button" variant="outline-dark" onClick={() => setLogDate('')}>
