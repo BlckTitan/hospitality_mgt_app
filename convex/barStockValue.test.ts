@@ -1,0 +1,327 @@
+import { describe, expect, it } from "vitest";
+import { api } from "./_generated/api";
+import { previousDateKey, replayStoreQtyOnDate } from "./lib/barStock";
+import {
+  ADMIN_SUBJECT,
+  WAITER_SUBJECT,
+  asUser,
+  createTestBackend,
+  seedHotel,
+  todayUtcDateKey,
+} from "./testHelpers.test";
+
+describe("replayStoreQtyOnDate", () => {
+  it("walks later issues back so a past day keeps the bottles that were still in the store", () => {
+    const qty = replayStoreQtyOnDate({
+      qtyInStore: 6,
+      dateKey: "2026-12-25",
+      movements: [
+        {
+          txnType: "issue",
+          qty: 4,
+          txnDate: 2,
+          createdAt: 2,
+          txnDateKey: "2026-12-26",
+          changesStoreQty: true,
+        },
+        {
+          txnType: "receive",
+          qty: 10,
+          txnDate: 1,
+          createdAt: 1,
+          txnDateKey: "2026-12-25",
+          changesStoreQty: true,
+        },
+      ],
+    });
+
+    expect(qty).toEqual({ openingQty: 0, onHandQty: 10 });
+  });
+});
+
+describe("bar stock value includes store inventory", () => {
+  it("adds store bottles to opening and stock at hand for a manager", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    const today = todayUtcDateKey();
+
+    await t.run(async (ctx) => {
+      const beverageId = await ctx.db.insert("beverages", {
+        propertyId: seed.propertyId,
+        name: "Star Lager",
+        category: "beer",
+        unitOfMeasure: "bottle",
+        unitPrice: 1000,
+        reorderLevel: 6,
+        isActive: true,
+      });
+      await ctx.db.insert("storeInventories", {
+        propertyId: seed.propertyId,
+        beverageId,
+        qtyInStore: 8,
+        reorderThreshold: 6,
+        lastUpdated: Date.now(),
+      });
+    });
+
+    const summary = await asUser(t, ADMIN_SUBJECT).query(api.userStockLogs.getBarStockValueSummary, {
+      propertyId: seed.propertyId,
+    });
+
+    expect(summary.includesStoreStock).toBe(true);
+    expect(summary.storeOpeningValue).toBe(8000);
+    expect(summary.storeStockAtHandValue).toBe(8000);
+    expect(summary.openingValue).toBe(0);
+    expect(summary.stockAtHandValue).toBe(0);
+    expect(summary.dateKey).toBe(today);
+  });
+
+  it("leaves store bottles out for a waiter, and when one bar is selected", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+
+    const barId = await t.run(async (ctx) => {
+      const beverageId = await ctx.db.insert("beverages", {
+        propertyId: seed.propertyId,
+        name: "Star Lager",
+        category: "beer",
+        unitOfMeasure: "bottle",
+        unitPrice: 1000,
+        reorderLevel: 6,
+        isActive: true,
+      });
+      await ctx.db.insert("storeInventories", {
+        propertyId: seed.propertyId,
+        beverageId,
+        qtyInStore: 8,
+        reorderThreshold: 6,
+        lastUpdated: Date.now(),
+      });
+      return await ctx.db.insert("bars", {
+        propertyId: seed.propertyId,
+        name: "Main Bar",
+        location: "Lobby",
+        barType: "main",
+        isActive: true,
+      });
+    });
+
+    const waiterSummary = await asUser(t, WAITER_SUBJECT).query(
+      api.userStockLogs.getBarStockValueSummary,
+      { propertyId: seed.propertyId },
+    );
+    expect(waiterSummary.includesStoreStock).toBe(false);
+    expect(waiterSummary.stockAtHandValue).toBe(0);
+
+    const barSummary = await asUser(t, ADMIN_SUBJECT).query(api.userStockLogs.getBarStockValueSummary, {
+      propertyId: seed.propertyId,
+      barId,
+    });
+    expect(barSummary.includesStoreStock).toBe(false);
+    expect(barSummary.stockAtHandValue).toBe(0);
+  });
+
+  it("uses the store quantity from the selected past day", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    const today = todayUtcDateKey();
+    const yesterday = previousDateKey(today);
+
+    await t.run(async (ctx) => {
+      const beverageId = await ctx.db.insert("beverages", {
+        propertyId: seed.propertyId,
+        name: "Star Lager",
+        category: "beer",
+        unitOfMeasure: "bottle",
+        unitPrice: 1000,
+        reorderLevel: 6,
+        isActive: true,
+      });
+      await ctx.db.insert("storeInventories", {
+        propertyId: seed.propertyId,
+        beverageId,
+        qtyInStore: 6,
+        reorderThreshold: 6,
+        lastUpdated: Date.now(),
+      });
+      await ctx.db.insert("storeTransactions", {
+        propertyId: seed.propertyId,
+        beverageId,
+        txnType: "receive",
+        qty: 10,
+        txnDate: Date.now() - 86_400_000,
+        txnDateKey: yesterday,
+      });
+      await ctx.db.insert("storeTransactions", {
+        propertyId: seed.propertyId,
+        beverageId,
+        txnType: "issue",
+        qty: 4,
+        txnDate: Date.now(),
+        txnDateKey: today,
+      });
+    });
+
+    const yesterdaySummary = await asUser(t, ADMIN_SUBJECT).query(
+      api.userStockLogs.getBarStockValueSummary,
+      { propertyId: seed.propertyId, logDate: yesterday },
+    );
+    expect(yesterdaySummary.storeOpeningValue).toBe(0);
+    expect(yesterdaySummary.storeStockAtHandValue).toBe(10000);
+
+    const todaySummary = await asUser(t, ADMIN_SUBJECT).query(
+      api.userStockLogs.getBarStockValueSummary,
+      { propertyId: seed.propertyId },
+    );
+    expect(todaySummary.storeOpeningValue).toBe(10000);
+    expect(todaySummary.storeStockAtHandValue).toBe(6000);
+  });
+});
+
+describe("bar stock value after reconciliation", () => {
+  it("matches User Stock Logs opening and closing for the bar, and leaves store bottles out of those totals", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    const today = todayUtcDateKey();
+    const yesterday = previousDateKey(today);
+
+    const ids = await t.run(async (ctx) => {
+      const barId = await ctx.db.insert("bars", {
+        propertyId: seed.propertyId,
+        name: "Main Bar",
+        location: "Lobby",
+        barType: "main",
+        isActive: true,
+      });
+      const beverageId = await ctx.db.insert("beverages", {
+        propertyId: seed.propertyId,
+        name: "Star Lager",
+        category: "beer",
+        unitOfMeasure: "bottle",
+        unitPrice: 1000,
+        reorderLevel: 6,
+        isActive: true,
+      });
+      const leftoverId = await ctx.db.insert("beverages", {
+        propertyId: seed.propertyId,
+        name: "Hero",
+        category: "beer",
+        unitOfMeasure: "bottle",
+        unitPrice: 1300,
+        reorderLevel: 6,
+        isActive: true,
+      });
+      await ctx.db.insert("storeInventories", {
+        propertyId: seed.propertyId,
+        beverageId,
+        qtyInStore: 8,
+        reorderThreshold: 6,
+        lastUpdated: Date.now(),
+      });
+      const yesterdayShiftId = await ctx.db.insert("shifts", {
+        propertyId: seed.propertyId,
+        userId: seed.waiter.userId,
+        barId,
+        department: "fnb",
+        shiftDate: yesterday,
+        startTime: "08:00",
+        isFinalized: true,
+      });
+      const todayShiftId = await ctx.db.insert("shifts", {
+        propertyId: seed.propertyId,
+        userId: seed.waiter.userId,
+        barId,
+        department: "fnb",
+        shiftDate: today,
+        startTime: "08:00",
+        isFinalized: true,
+      });
+      await ctx.db.insert("userStockLogs", {
+        propertyId: seed.propertyId,
+        shiftId: yesterdayShiftId,
+        userId: seed.waiter.userId,
+        holder: "bar",
+        barId,
+        beverageId: leftoverId,
+        logDate: yesterday,
+        openingStock: 4,
+        newStockReceived: 0,
+        totalStock: 4,
+        closingStock: 4,
+        salesQuantity: 0,
+        salesValue: 0,
+        isFinalized: true,
+        lastUpdatedAt: Date.now(),
+      });
+      await ctx.db.insert("userStockLogs", {
+        propertyId: seed.propertyId,
+        shiftId: todayShiftId,
+        userId: seed.waiter.userId,
+        holder: "bar",
+        barId,
+        beverageId,
+        logDate: today,
+        openingStock: 10,
+        newStockReceived: 2,
+        totalStock: 12,
+        closingStock: 7,
+        salesQuantity: 5,
+        salesValue: 5000,
+        isFinalized: true,
+        lastUpdatedAt: Date.now(),
+      });
+      await ctx.db.insert("userStockLogs", {
+        propertyId: seed.propertyId,
+        shiftId: todayShiftId,
+        userId: seed.waiter.userId,
+        barId,
+        beverageId,
+        logDate: today,
+        openingStock: 10,
+        newStockReceived: 2,
+        totalStock: 12,
+        closingStock: 7,
+        salesQuantity: 5,
+        salesValue: 5000,
+        isFinalized: true,
+        lastUpdatedAt: Date.now(),
+      });
+      return { barId, beverageId };
+    });
+
+    const summary = await asUser(t, ADMIN_SUBJECT).query(api.userStockLogs.getBarStockValueSummary, {
+      propertyId: seed.propertyId,
+      logDate: today,
+    });
+    const logs = await asUser(t, ADMIN_SUBJECT).query(api.userStockLogs.getPropertyDailyStockLogs, {
+      propertyId: seed.propertyId,
+      logDate: today,
+    });
+
+    expect(logs.success).toBe(true);
+    const sheet = logs.data ?? [];
+    const openingFromLogs = sheet.reduce(
+      (sum, log) => sum + (log.openingStock ?? 0) * (log.beverage?.unitPrice ?? 0),
+      0,
+    );
+    const closingFromLogs = sheet.reduce(
+      (sum, log) => sum + (log.closingStock ?? 0) * (log.beverage?.unitPrice ?? 0),
+      0,
+    );
+
+    expect(sheet).toHaveLength(1);
+    expect(openingFromLogs).toBe(10000);
+    expect(closingFromLogs).toBe(7000);
+    expect(summary.openingValue).toBe(openingFromLogs);
+    expect(summary.stockAtHandValue).toBe(closingFromLogs);
+    expect(summary.salesValue).toBe(5000);
+    expect(summary.storeOpeningValue).toBe(8000);
+    expect(summary.bars).toEqual([
+      expect.objectContaining({
+        barId: ids.barId,
+        openingValue: 10000,
+        stockAtHandValue: 7000,
+      }),
+    ]);
+  });
+});

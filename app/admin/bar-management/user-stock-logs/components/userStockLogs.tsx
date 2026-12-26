@@ -623,7 +623,7 @@ function DailyStockValueSummary({
         <ValueCard sectionId="stock-left" label="Stock left value" value={money(summary.stockLeftValue)} tone="blue" />
       </div>
       <p className="text-xs text-gray-500 mt-2">
-        Opening and stock left use each drink&apos;s selling price. Sales is the amount recorded on this day&apos;s logs.
+        Opening and stock left use each drink&apos;s selling price. After the day is closed, these match Bar Management for the same bar and date. Sales is the amount recorded on this day&apos;s logs.
       </p>
     </section>
   );

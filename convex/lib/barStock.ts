@@ -162,6 +162,18 @@ export function selectBarBooks(rows: Doc<"userStockLogs">[]): Doc<"userStockLogs
   return books;
 }
 
+/** The bar sheet for each drink, kept separate for every bar in the rows. */
+export function selectBarBooksByBar(rows: Doc<"userStockLogs">[]): Doc<"userStockLogs">[] {
+  const grouped = new Map<string, Doc<"userStockLogs">[]>();
+  for (const row of rows) {
+    const key = row.barId ?? row._id;
+    const list = grouped.get(key) ?? [];
+    list.push(row);
+    grouped.set(key, list);
+  }
+  return [...grouped.values()].flatMap((group) => selectBarBooks(group));
+}
+
 /** The bar's sheet on the latest date before this one. */
 export async function latestPriorBarBooks(
   ctx: DbCtx,
@@ -1032,6 +1044,57 @@ export function replayStoreDayValues(args: {
     issuedValue,
     onHandValue: Math.max(qtyNow, 0) * costNow,
   };
+}
+
+/** Catalog transfers are stored as receipts but never change central-store quantity. */
+export function storeTxnChangesQty(txn: {
+  txnType: StoreTxnType;
+  inventoryTransactionId?: unknown;
+}): boolean {
+  return !(txn.txnType === "receive" && txn.inventoryTransactionId != null);
+}
+
+/** Reverse one store movement so a live quantity can be walked back to an earlier day. */
+export function undoStoreQtyChange(
+  qty: number,
+  movement: { txnType: StoreTxnType; qty: number; changesStoreQty: boolean },
+): number {
+  if (!movement.changesStoreQty) return qty;
+  if (movement.txnType === "issue") return qty + Math.max(movement.qty, 0);
+  if (movement.txnType === "count_adjust") return qty - movement.qty;
+  return qty - Math.max(movement.qty, 0);
+}
+
+/**
+ * Bottles in the store at the start of dateKey, and still there at the end of that day.
+ * Later movements are undone from the live quantity first.
+ */
+export function replayStoreQtyOnDate(args: {
+  qtyInStore: number;
+  dateKey: string;
+  movements: Array<{
+    txnType: StoreTxnType;
+    qty: number;
+    txnDate: number;
+    createdAt: number;
+    txnDateKey: string;
+    changesStoreQty: boolean;
+  }>;
+}): { openingQty: number; onHandQty: number } {
+  const movements = [...args.movements].sort(
+    (a, b) => b.txnDate - a.txnDate || b.createdAt - a.createdAt,
+  );
+  let qty = Number.isFinite(args.qtyInStore) ? args.qtyInStore : 0;
+  for (const movement of movements) {
+    if (movement.txnDateKey <= args.dateKey) continue;
+    qty = undoStoreQtyChange(qty, movement);
+  }
+  const onHandQty = qty;
+  for (const movement of movements) {
+    if (movement.txnDateKey !== args.dateKey) continue;
+    qty = undoStoreQtyChange(qty, movement);
+  }
+  return { openingQty: qty, onHandQty };
 }
 
 /** Bottle cost in effect for each issue, walking newest movements first. */

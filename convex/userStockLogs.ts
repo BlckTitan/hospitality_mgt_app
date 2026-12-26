@@ -28,9 +28,12 @@ import {
   refreshSalesSummariesForLog,
   refreshSalesSummariesForLogs,
   remainingSellableQty,
+  replayStoreQtyOnDate,
   resolveBeverageUnitCost,
   STOCK_CORRECTION_MESSAGE,
   selectBarBooks,
+  selectBarBooksByBar,
+  storeTxnChangesQty,
 } from './lib/barStock';
 import { recordAudit } from './lib/audit';
 import { mutation, query } from './lib/functions';
@@ -338,7 +341,7 @@ export const getBarDailyStockLogs = query({
         .collect();
       
       // Fetch related data
-      const stockLogsWithData = await presentStockLogs(ctx, stockLogs);
+      const stockLogsWithData = await presentStockLogs(ctx, selectBarBooks(stockLogs));
       
       return { success: true, data: stockLogsWithData };
     } catch (error) {
@@ -365,7 +368,7 @@ export const getPropertyDailyStockLogs = query({
         )
         .collect();
 
-      const stockLogsWithData = await presentStockLogs(ctx, stockLogs);
+      const stockLogsWithData = await presentStockLogs(ctx, selectBarBooksByBar(stockLogs));
 
       return { success: true, data: stockLogsWithData };
     } catch (error) {
@@ -2057,6 +2060,9 @@ export const getBarStockValueSummary = query({
     openingValue: v.number(),
     salesValue: v.number(),
     stockAtHandValue: v.number(),
+    includesStoreStock: v.boolean(),
+    storeOpeningValue: v.number(),
+    storeStockAtHandValue: v.number(),
     bars: v.array(barStockValueBarValidator),
     availableBars: v.array(v.object({
       barId: v.id('bars'),
@@ -2138,7 +2144,10 @@ export const getBarStockValueSummary = query({
         }
       }
 
-      const priorBooks = await latestPriorBarBooks(ctx, { barId: bar._id, beforeDate: dateKey });
+      const dayReconciled = books.length > 0 && books.every((log) => log.isFinalized);
+      const priorBooks = dayReconciled
+        ? []
+        : await latestPriorBarBooks(ctx, { barId: bar._id, beforeDate: dateKey });
       if (priorBooks.length > 0) {
         const priorDate = priorBooks[0].logDate;
         const priorOpen = priorBooks.some((log) => !log.isFinalized);
@@ -2179,15 +2188,86 @@ export const getBarStockValueSummary = query({
 
     bars.sort((a, b) => a.barName.localeCompare(b.barName, undefined, { sensitivity: 'base' }));
 
+    const includeStoreStock =
+      !args.barId && hasPropertyPermission(auth, args.propertyId, 'inventory.read');
+    const storeValues = includeStoreStock
+      ? await storeStockAtSellingPrice(ctx, {
+          propertyId: args.propertyId,
+          dateKey,
+          unitPriceOf,
+        })
+      : { openingValue: 0, onHandValue: 0 };
+
     return {
       dateKey,
       today,
       openingValue: roundMoney(bars.reduce((sum, bar) => sum + bar.openingValue, 0)),
       salesValue: roundMoney(bars.reduce((sum, bar) => sum + bar.salesValue, 0)),
       stockAtHandValue: roundMoney(bars.reduce((sum, bar) => sum + bar.stockAtHandValue, 0)),
+      includesStoreStock: includeStoreStock,
+      storeOpeningValue: roundMoney(storeValues.openingValue),
+      storeStockAtHandValue: roundMoney(storeValues.onHandValue),
       bars,
       availableBars,
     };
   },
 });
+
+/** Store bottles on the selected day, priced at each drink's selling price. */
+async function storeStockAtSellingPrice(
+  ctx: QueryCtx,
+  args: {
+    propertyId: Id<'properties'>;
+    dateKey: string;
+    unitPriceOf: (beverageId: Id<'beverages'>) => Promise<number>;
+  },
+) {
+  const inventories = await ctx.db
+    .query('storeInventories')
+    .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
+    .take(500);
+  const movementsByBeverage = new Map<
+    Id<'beverages'>,
+    Array<{
+      txnType: 'receive' | 'issue' | 'count_adjust';
+      qty: number;
+      txnDate: number;
+      createdAt: number;
+      txnDateKey: string;
+      changesStoreQty: boolean;
+    }>
+  >();
+
+  for await (const transaction of ctx.db
+    .query('storeTransactions')
+    .withIndex('by_propertyId_txnDate', (q) => q.eq('propertyId', args.propertyId))
+    .order('desc')) {
+    if (transaction.txnDateKey < args.dateKey) break;
+    const rows = movementsByBeverage.get(transaction.beverageId) ?? [];
+    rows.push({
+      txnType: transaction.txnType,
+      qty: transaction.qty,
+      txnDate: transaction.txnDate,
+      createdAt: transaction._creationTime,
+      txnDateKey: transaction.txnDateKey,
+      changesStoreQty: storeTxnChangesQty(transaction),
+    });
+    movementsByBeverage.set(transaction.beverageId, rows);
+  }
+
+  let openingValue = 0;
+  let onHandValue = 0;
+  for (const inventory of inventories) {
+    const unitPrice = await args.unitPriceOf(inventory.beverageId);
+    const qty = replayStoreQtyOnDate({
+      qtyInStore: inventory.qtyInStore,
+      dateKey: args.dateKey,
+      movements: movementsByBeverage.get(inventory.beverageId) ?? [],
+    });
+    openingValue += Math.max(0, qty.openingQty) * unitPrice;
+    onHandValue += Math.max(0, qty.onHandQty) * unitPrice;
+  }
+
+  return { openingValue, onHandValue };
+}
 

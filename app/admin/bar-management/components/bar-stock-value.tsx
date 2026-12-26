@@ -45,8 +45,8 @@ export default function BarStockValue({
           </h2>
           <p className="text-xs text-gray-500 mt-1">
             {viewingToday
-              ? 'Live stock at each bar, priced like User Stock Logs.'
-              : 'Stock at each bar on this date, priced like User Stock Logs.'}
+              ? 'Live stock at each bar, priced like User Stock Logs. After the day is closed, opening and stock at hand match that day’s User Stock Logs.'
+              : 'Stock at each bar on this date, priced like User Stock Logs. After the day is closed, opening and stock at hand match that day’s User Stock Logs.'}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -111,10 +111,13 @@ export default function BarStockValue({
         />
       </div>
       <p className="text-xs text-gray-500 mt-2">
-        Opening and stock at hand use each drink&apos;s selling price. Until a count is saved, stock at hand is bottles still at the bar after issues, waste, comps, and POS pours. After the count, it is the closing bottles.
+        Opening and stock at hand are bar stock only, at each drink&apos;s selling price. Until a count is saved, stock at hand is bottles still at the bar after issues, waste, comps, and POS pours. After the day is closed, it is the closing bottles, the same figures as User Stock Logs.
+        {summary.includesStoreStock
+          ? ' Store bottles are listed separately and are not included in these bar totals.'
+          : ''}
       </p>
 
-      {!barId && summary.bars.length > 1 && (
+      {!barId && (summary.bars.length > 1 || summary.includesStoreStock) && (
         <div className="mt-3 overflow-x-auto">
           <table className="min-w-full border bg-white">
             <thead className="bg-gray-50">
@@ -134,6 +137,14 @@ export default function BarStockValue({
                   <td className="p-2 text-sm text-right font-medium text-gray-900">{money(bar.stockAtHandValue)}</td>
                 </tr>
               ))}
+              {summary.includesStoreStock && (
+                <tr className="border-t">
+                  <td className="p-2 text-sm text-gray-800">Store</td>
+                  <td className="p-2 text-sm text-right text-gray-800">{money(summary.storeOpeningValue)}</td>
+                  <td className="p-2 text-sm text-right text-gray-800">—</td>
+                  <td className="p-2 text-sm text-right font-medium text-gray-900">{money(summary.storeStockAtHandValue)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

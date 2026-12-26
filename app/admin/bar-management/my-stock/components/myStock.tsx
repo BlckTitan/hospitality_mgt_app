@@ -576,22 +576,7 @@ export default function MyStock() {
       )}
 
       <div className="mb-6">
-        <div className="flex flex-col lg:flex-row lg:flex-wrap gap-3 lg:items-end">
-          <div className="w-full lg:w-3/12">
-            <label className="block text-sm mb-1">Bar</label>
-            <select
-              className={selectClassName}
-              value={selectedBarId}
-              onChange={(event) => setBarId(event.target.value)}
-            >
-              <option value="">Select a bar</option>
-              {bars.map((bar) => (
-                <option key={bar._id} value={bar._id}>
-                  {bar.name}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="flex flex-col gap-3">
           {salesRoster?.mode === 'admin' && salesRoster.mustChoose && (
             <div className="w-full lg:w-3/12">
               <label className="block text-sm mb-1">Waiter</label>
@@ -632,79 +617,98 @@ export default function MyStock() {
               </select>
             </div>
           )}
-          <div className="w-full sm:w-52">
-            <label className="block text-sm mb-1" htmlFor="my-stock-date">
-              Date
-            </label>
-            <input
-              id="my-stock-date"
-              type="date"
-              className={selectClassName}
-              value={selectedDate}
-              max={propertyToday || undefined}
-              onChange={(event) => {
-                const next = event.target.value
-                if (!next || (propertyToday && next >= propertyToday)) {
-                  setLogDate('')
-                  return
-                }
-                setLogDate(next)
-              }}
-            />
-          </div>
-          {!knownPast && (
-            <GuardedForm onSubmit={handleAdd} className="contents">
-              <div className="w-full lg:w-3/12">
-                <label className="block text-sm mb-1">Add beverage</label>
-                <select
-                  className={selectClassName}
-                  value={beverageId}
-                  onChange={(event) => setBeverageId(event.target.value)}
+          <div className="flex w-full flex-col gap-3 lg:flex-row lg:items-end">
+            <div className="w-full lg:min-w-0 lg:flex-1">
+              <label className="block text-sm mb-1">Bar</label>
+              <select
+                className={selectClassName}
+                value={selectedBarId}
+                onChange={(event) => setBarId(event.target.value)}
+              >
+                <option value="">Select a bar</option>
+                {bars.map((bar) => (
+                  <option key={bar._id} value={bar._id}>
+                    {bar.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="w-full lg:w-52 lg:shrink-0">
+              <label className="block text-sm mb-1" htmlFor="my-stock-date">
+                Date
+              </label>
+              <input
+                id="my-stock-date"
+                type="date"
+                className={selectClassName}
+                value={selectedDate}
+                max={propertyToday || undefined}
+                onChange={(event) => {
+                  const next = event.target.value
+                  if (!next || (propertyToday && next >= propertyToday)) {
+                    setLogDate('')
+                    return
+                  }
+                  setLogDate(next)
+                }}
+              />
+            </div>
+            {!knownPast && (
+              <GuardedForm onSubmit={handleAdd} className="contents">
+                <div className="w-full lg:min-w-0 lg:flex-1">
+                  <label className="block text-sm mb-1">Add beverage</label>
+                  <select
+                    className={selectClassName}
+                    value={beverageId}
+                    onChange={(event) => setBeverageId(event.target.value)}
+                  >
+                    <option value="">Select a beverage</option>
+                    {availableBeverages.map((beverage) => (
+                      <option key={beverage._id} value={beverage._id}>
+                        {beverage.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Button
+                  variant="dark"
+                  type="submit"
+                  className="w-full lg:w-auto"
+                  disabled={!selectedBarId || autofilling || priorHold || dayCorrection}
+                  title={
+                    dayCorrection
+                      ? 'This day was reopened for an administrator correction in User Stock Logs'
+                      : priorHold
+                        ? priorCloseMessage
+                        : undefined
+                  }
                 >
-                  <option value="">Select a beverage</option>
-                  {availableBeverages.map((beverage) => (
-                    <option key={beverage._id} value={beverage._id}>
-                      {beverage.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <Button
-                variant="dark"
-                type="submit"
-                disabled={!selectedBarId || autofilling || priorHold || dayCorrection}
-                title={
-                  dayCorrection
-                    ? 'This day was reopened for an administrator correction in User Stock Logs'
-                    : priorHold
+                  Add to today
+                </Button>
+                <Button
+                  variant="outline-dark"
+                  type="button"
+                  className="w-full lg:w-auto"
+                  disabled={!selectedBarId || barFinalized || dayCorrection || autofilling || priorHold}
+                  title={
+                    priorHold
                       ? priorCloseMessage
-                      : undefined
-                }
-              >
-                Add to today
+                      : barFinalized
+                      ? 'Today is already finalized for this bar'
+                      : "Add any drinks still missing from the previous shift's close"
+                  }
+                  onClick={handleAutofill}
+                >
+                  {autofilling ? 'Autofilling…' : 'Autofill'}
+                </Button>
+              </GuardedForm>
+            )}
+            {knownPast && (
+              <Button type="button" variant="outline-dark" className="w-full lg:w-auto" onClick={() => setLogDate('')}>
+                Today
               </Button>
-              <Button
-                variant="outline-dark"
-                type="button"
-                disabled={!selectedBarId || barFinalized || dayCorrection || autofilling || priorHold}
-                title={
-                  priorHold
-                    ? priorCloseMessage
-                    : barFinalized
-                    ? 'Today is already finalized for this bar'
-                    : "Add any drinks still missing from the previous shift's close"
-                }
-                onClick={handleAutofill}
-              >
-                {autofilling ? 'Autofilling…' : 'Autofill'}
-              </Button>
-            </GuardedForm>
-          )}
-          {knownPast && (
-            <Button type="button" variant="outline-dark" onClick={() => setLogDate('')}>
-              Today
-            </Button>
-          )}
+            )}
+          </div>
         </div>
         {selectedDate && !sheetStale && (
           <p className="text-sm text-gray-500 mt-2">
