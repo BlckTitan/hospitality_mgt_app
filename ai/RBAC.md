@@ -221,7 +221,7 @@ Operational tabs still check their own module keys (`rooms.read`, `inventory.rea
 | Occupancy | `/admin/room-management/occupancy` | `reservations.read` or `rooms.read`. The chart query `getOccupancyCalendar` requires `reservations.read`. |
 | Bar Management hub | `/admin/bar-management` | `beverages.read` (charts: `reports.read`; reorders/requests/counts: `inventory.read`) |
 | My Stock Today | `/admin/bar-management/my-stock` | `beverages.read` |
-| Stock requests | `/admin/bar-management/stock-requests` | `beverages.read` (create); `inventory.update` (approve/reject = issue) |
+| Stock requests | `/admin/bar-management/stock-requests` | `beverages.read` (create); `inventory.update` (approve/reject = issue). Search by waiter, bar, item, or status. |
 | Store count | `/admin/bar-management/store-count` | `inventory.read` / `inventory.update` |
 | Bars / Beverages / User stock logs | `/admin/bar-management/bar` etc. | `beverages.read` (`beverages.create` / `beverages.update` on create/edit). Reopen a finalized bar day, or record a missed past day: `fnb.stock.reopen` plus `fnb.create` for the missed day. Set new stock received on a log: `fnb.stock.received`. Both correction keys are included in F&B FULL. |
 | Beverage POS terminal / orders | `/admin/pos`, `/admin/pos/orders` | `beverages.read` (`beverages.create` / `beverages.update` to open/settle) |

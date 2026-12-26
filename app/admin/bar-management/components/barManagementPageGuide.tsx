@@ -20,6 +20,21 @@ export const BAR_HUB_GUIDE_ID = 'bar-hub';
 const GUIDES: Record<GuidePage, GuideSection[] | string> = {
   hub: [
     {
+      id: 'opening-value',
+      title: 'Opening stock value',
+      body: 'Bottles at the bar at the start of the selected date, times each drink’s selling price. This is the same opening figure User Stock Logs uses.',
+    },
+    {
+      id: 'sales-value',
+      title: 'Total sales value',
+      body: 'The sales amount already stored on that day’s stock sheets: stock that disappeared, after waste and comps, times the selling price.',
+    },
+    {
+      id: 'stock-at-hand',
+      title: 'Stock at hand',
+      body: 'Bottles still at the bar, times each drink’s selling price. Until the day’s count is saved, this is stock left after issues, waste, comps, and POS pours, so the figure stays current through the shift. After the count, it is the closing bottles. Pick a date to see the value on an earlier day.',
+    },
+    {
       id: 'total-revenue',
       title: 'Total Revenue',
       body: 'Money from drinks the stock count says were sold in the selected period. Sold quantity is opening plus received, minus closing, waste, and comps. Revenue is that quantity times each drink’s selling price. Daily, weekly, and monthly read the stock sheets. Yearly and year-on-year use the yearly rollup of those same sheets. POS checks are not added into this number.',
@@ -224,7 +239,7 @@ const GUIDES: Record<GuidePage, GuideSection[] | string> = {
     },
   ],
   'stock-requests':
-    'Waiters submit replenishment lines for a bar. Store staff Approve to issue stock to that bar (store quantity down, bar Received up) or Reject. After every shift at that bar has ended and the day is closed, approving still adds the bottles to the bar without changing the sales already counted. Pending requests also appear on the bar hub.',
+    'Waiters submit replenishment lines for a bar. Store staff Approve to issue stock to that bar (store quantity down, bar Received up) or Reject. After every shift at that bar has ended and the day is closed, approving still adds the bottles to the bar without changing the sales already counted. Pending requests also appear on the bar hub. Search by waiter, bar, item, or status.',
   'user-stock-logs': [
     {
       id: 'sheet',

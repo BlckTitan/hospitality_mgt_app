@@ -4,6 +4,11 @@ import { AuthContext, hasGranularPermission } from "./rbac";
 import { isActiveStatus } from "./staffAccess";
 import { normalizeDepartment, ShiftDepartment } from "./shiftHelpers";
 import { recordNotification } from "./notifications";
+import {
+  reservationIdForHousekeeping,
+  roomOccupiedByStay,
+  syncRoomOccupancy,
+} from "./roomOccupancy";
 
 type DbCtx = QueryCtx | MutationCtx;
 
@@ -461,6 +466,7 @@ const HOUSEKEEPING_TYPES = ["checkout", "stayover", "deep-clean", "inspection"] 
 export function housekeepingSaleGate(
   roomStatus: string,
   openTasks: Array<{ taskType: string }>,
+  occupiedByStay?: boolean,
 ) {
   const hasOpenCheckout = openTasks.some((task) => task.taskType === "checkout");
   const hasOpenHousekeeping = openTasks.length > 0;
@@ -472,10 +478,11 @@ export function housekeepingSaleGate(
       ? "awaiting-inspection"
       : "ready";
 
-  if (roomStatus === "occupied" || phase === "ready") {
+  const occupied = occupiedByStay ?? roomStatus === "occupied";
+  if (occupied || phase === "ready") {
     return {
       isReady: true,
-      housekeepingPhase: roomStatus === "occupied" ? phase : "ready" as const,
+      housekeepingPhase: occupied ? phase : "ready" as const,
       hasOpenCheckout,
       hasOpenHousekeeping,
       message: null as string | null,
@@ -513,7 +520,13 @@ export async function roomSaleBlockMessage(ctx: DbCtx, roomId: Id<"rooms">): Pro
   const room = await ctx.db.get(roomId);
   if (!room) return null;
   const open = await openHousekeepingTasksForRoom(ctx, roomId);
-  return housekeepingSaleGate(room.status, open).message;
+  const occupied = await roomOccupiedByStay(ctx, roomId);
+  const statusForGate = occupied
+    ? "occupied"
+    : room.status === "occupied"
+      ? "available"
+      : room.status;
+  return housekeepingSaleGate(statusForGate, open, occupied).message;
 }
 
 /** Supervisor role, or the inspection lead when they did not clean the room. */
@@ -611,6 +624,13 @@ export async function createHousekeepingWork(
     return { success: false as const, message: "Room does not belong to this property" };
   }
 
+  const reservationId = await reservationIdForHousekeeping(
+    ctx,
+    args.roomId,
+    args.taskType,
+    args.reservationId,
+  );
+
   const dueAt = await dueAtFor(ctx, args.propertyId, "housekeeping", args.taskType, now);
   const snap = await snapshotChecklist(
     ctx,
@@ -631,7 +651,7 @@ export async function createHousekeepingWork(
     status: "pending",
     priority: args.priority ?? (args.taskType === "checkout" ? "high" : "medium"),
     source: args.source,
-    reservationId: args.reservationId,
+    ...(reservationId ? { reservationId } : {}),
     templateId: snap.templateId,
     createdBy: args.createdBy,
     dueAt,
@@ -703,7 +723,8 @@ export async function queueInspectionAfterHousekeeping(
 ): Promise<string> {
   const room = await ctx.db.get(task.roomId);
   if (!room) return "Housekeeping task updated successfully";
-  const occupied = room.status === "occupied";
+  await syncRoomOccupancy(ctx, task.roomId);
+  const occupied = await roomOccupiedByStay(ctx, task.roomId);
   if (occupied && serviced) {
     await ctx.db.patch(room._id, { lastCleanedAt: Date.now(), updatedAt: Date.now() });
   }
@@ -718,7 +739,7 @@ export async function queueInspectionAfterHousekeeping(
     roomId: task.roomId,
     taskType: "inspection",
     source: task.source ?? "manual",
-    reservationId: task.reservationId,
+    reservationId: task.reservationId ?? await reservationIdForHousekeeping(ctx, task.roomId, "inspection"),
     priority: occupied ? "medium" : "high",
     notes: occupied
       ? "Spot-check this occupied room."
@@ -741,10 +762,13 @@ export async function releaseRoomAfterInspection(
   if (!room) return "Inspection passed.";
   const now = Date.now();
   await ctx.db.patch(room._id, { lastCleanedAt: now, updatedAt: now });
-  if (room.status === "occupied") {
+  await syncRoomOccupancy(ctx, task.roomId);
+  const occupied = await roomOccupiedByStay(ctx, task.roomId);
+  const current = await ctx.db.get(task.roomId);
+  if (occupied) {
     return "Spot-check passed. The guest stays in the room.";
   }
-  if (room.status === "out-of-order" || room.status === "maintenance") {
+  if (current?.status === "out-of-order" || current?.status === "maintenance") {
     return "Inspection passed. Front desk can return the room to service.";
   }
   return "Inspection passed. Front desk can sell this room.";
@@ -755,9 +779,9 @@ export async function recleanAfterFailedInspection(
   task: Doc<"housekeepingTasks">,
   actorUserId?: Id<"users">,
 ) {
-  const room = await ctx.db.get(task.roomId);
   const previous = task.followsTaskId ? await ctx.db.get(task.followsTaskId) : null;
-  const occupied = room?.status === "occupied";
+  await syncRoomOccupancy(ctx, task.roomId);
+  const occupied = await roomOccupiedByStay(ctx, task.roomId);
   const cleanType = occupied
     ? "stayover"
     : previous?.taskType === "deep-clean"
@@ -771,7 +795,7 @@ export async function recleanAfterFailedInspection(
     roomId: task.roomId,
     taskType: cleanType,
     source: task.source ?? "manual",
-    reservationId: task.reservationId,
+    reservationId: task.reservationId ?? await reservationIdForHousekeeping(ctx, task.roomId, cleanType),
     priority: "high",
     notes: "Inspection failed. Clean this room again.",
     createdBy: actorUserId,

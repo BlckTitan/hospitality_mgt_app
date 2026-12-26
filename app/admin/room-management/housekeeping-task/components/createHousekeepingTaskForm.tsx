@@ -111,7 +111,7 @@ function RequestForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => voi
   const availableRooms = rooms.filter((room: any) => room.isActive);
   const roomOptions = availableRooms.map((room: any) => ({
     value: room._id,
-    label: `${room.roomNumber}${room.roomType ? ` - ${room.roomType.name}` : ''} (${room.status})`,
+    label: `${room.roomNumber}${room.roomType ? ` - ${room.roomType.name}` : ''} (${room.occupiedByStay ? 'occupied' : room.status})`,
   }));
 
   return (
@@ -270,7 +270,7 @@ function AssignForm({ onSuccess, onClose, propertyId }: { onSuccess?: () => void
 
   const roomOptions = availableRooms.map((room: any) => ({
     value: room._id,
-    label: `${room.roomNumber}${room.roomType ? ` - ${room.roomType.name}` : ''} (${room.status})`,
+    label: `${room.roomNumber}${room.roomType ? ` - ${room.roomType.name}` : ''} (${room.occupiedByStay ? 'occupied' : room.status})`,
   }));
 
   const staffOptions = (staffList ?? [])

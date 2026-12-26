@@ -4,7 +4,8 @@ import { goToList } from '../../../../../shared/goToList';
 import { FcEmptyTrash } from "react-icons/fc";
 import { MdEditDocument } from "react-icons/md";
 import { Button } from '../../../../../shared/button';
-import { Suspense, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useQuery } from "convex/react";
 import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
@@ -86,7 +87,15 @@ const Reservations = ({ propertyId, timeZone }: { propertyId: string; timeZone?:
   const [status, setStatus] = useState<ReservationStatusFilter>('all');
   const currency = usePropertyCurrency(propertyId);
   const desk = useDeskOperator();
+  const reservationData = useQuery(api.reservations.getAllReservations, {
+    propertyId: propertyId as Id<'properties'>,
+  });
   const removeReservation = useMutation(api.reservations.deleteReservation);
+  const rows = useMemo(() => {
+    const source = reservationData?.success === true ? reservationData.data : [];
+    if (status === 'all') return source;
+    return source.filter((row) => row.status === status);
+  }, [reservationData, status]);
 
   const handleDelete = async (id: string, confirmationNumber: string) => {
     if (!confirm('Are you sure you want to delete reservation: ' + confirmationNumber + '?')) return;
@@ -257,10 +266,9 @@ const Reservations = ({ propertyId, timeZone }: { propertyId: string; timeZone?:
         <PaginationComponent
           collectionName='reservations'
           columns={tableColumns}
-          showIndex={false}
+          jointTableData={(reservationData?.success === true) && rows}
           propertyId={propertyId}
           filterKey={status}
-          reservationStatus={status === 'all' ? undefined : status}
           emptyLabel={status === 'all' ? undefined : 'No reservations with this status.'}
           searchLeading={
             <label className="flex items-center gap-2 text-sm text-gray-700">

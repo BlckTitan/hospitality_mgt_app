@@ -149,6 +149,9 @@ goToList('/admin/room-management/room');
             ))}
           </select>
           {errors.status && <span className="text-red-500 text-sm">{errors.status.message}</span>}
+          <p className="mt-1 text-xs text-gray-500">
+            Occupied follows the checked-in reservation. Check the guest in or out to change it. Use out of order or maintenance to take the room off sale.
+          </p>
         </div>
       </div>
 

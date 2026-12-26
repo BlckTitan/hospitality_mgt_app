@@ -334,6 +334,7 @@ export default function PaginationComponent({
           data={currentData}
           columns={columns}
           showIndex={showIndex}
+          indexOffset={(activePage - 1) * limit}
         />
       )}
 

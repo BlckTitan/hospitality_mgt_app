@@ -19,9 +19,16 @@ interface TableProps<T> {
   columns: TableColumn<T>[]
   data: T[]
   showIndex?: boolean
+  /** Added to the row index so page 2 continues 11, 12, 13 instead of restarting at 1. */
+  indexOffset?: number
 }
 
-function TableComponent<T extends Record<string, any>>({ data, columns, showIndex = true }: TableProps<T>) {
+function TableComponent<T extends Record<string, any>>({
+  data,
+  columns,
+  showIndex = true,
+  indexOffset = 0,
+}: TableProps<T>) {
   const pinned = columns.some((column) => column.pin === 'left')
   const headCell = 'whitespace-nowrap border border-neutral-200 px-3 py-2 font-semibold'
   const bodyCell = 'whitespace-nowrap border border-neutral-200 px-3 py-2'
@@ -49,8 +56,8 @@ function TableComponent<T extends Record<string, any>>({ data, columns, showInde
         <tbody>
           {data.length > 0 &&
             data.map((row, index) => (
-              <tr key={index} className="group odd:bg-white even:bg-neutral-50 hover:bg-neutral-100">
-                {showIndex && <td className={bodyCell}>{index + 1}</td>}
+              <tr key={typeof row._id === 'string' ? row._id : index} className="group odd:bg-white even:bg-neutral-50 hover:bg-neutral-100">
+                {showIndex && <td className={bodyCell}>{indexOffset + index + 1}</td>}
                 {columns.map((col, i) => (
                   <td key={i} className={cn(bodyCell, col.pin === 'left' && pinBody, col.className)}>
                     {col.render ? col.render(row[col.key], row) : (row[col.key] as ReactNode)}

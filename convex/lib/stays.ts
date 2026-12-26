@@ -128,18 +128,48 @@ export function shortStayDateKeys(checkInDate: number, checkOutDate: number): Se
   return keys;
 }
 
+/** Days a checked-in stay still holds, including checkout morning and any overstay through today. */
+export function checkedInHeldDateKeys(
+  stay: StayRow,
+  timeZone: string,
+  now: number,
+): Set<string> {
+  const held = isShortStay(stay)
+    ? shortStayDateKeys(stay.checkInDate, Math.max(stay.checkOutDate, now))
+    : overnightReservedDateKeys(stay.checkInDate, stay.checkOutDate, timeZone);
+  if (stay.status !== 'checked-in') return held;
+  if (!isShortStay(stay)) {
+    held.add(stayCalendarKey(stay.checkOutDate, timeZone));
+  }
+  const today = localDayBounds(now, timeZone).dateKey;
+  const arrival = isShortStay(stay)
+    ? utcDateKey(stay.checkInDate)
+    : stayCalendarKey(stay.checkInDate, timeZone);
+  let cursor = arrival < today ? arrival : today;
+  let guard = 0;
+  while (cursor <= today && guard < 800) {
+    held.add(cursor);
+    cursor = addDateKey(cursor, 1);
+    guard += 1;
+  }
+  return held;
+}
+
 export function overnightBlocksShortStay(
   overnight: StayRow,
   shortStart: number,
   shortEnd: number,
   timeZone = 'UTC',
+  now?: number,
 ): boolean {
   if (stayKindOf(overnight) === 'short') return false;
   if (overnight.status !== 'pending' && overnight.status !== 'confirmed' && overnight.status !== 'checked-in') {
     return false;
   }
-  const reserved = overnightReservedDateKeys(overnight.checkInDate, overnight.checkOutDate, timeZone);
-  if (overnight.status === 'checked-in') {
+  const reserved = overnight.status === 'checked-in' && now != null
+    ? checkedInHeldDateKeys(overnight, timeZone, now)
+    : overnightReservedDateKeys(overnight.checkInDate, overnight.checkOutDate, timeZone);
+  if (overnight.status === 'checked-in' && now == null) {
     reserved.add(stayCalendarKey(overnight.checkOutDate, timeZone));
   }
   const visiting = shortStayDateKeys(shortStart, shortEnd);
@@ -147,6 +177,43 @@ export function overnightBlocksShortStay(
     if (reserved.has(day)) return true;
   }
   return false;
+}
+
+/** A guest still in the room holds the room through checkout morning and any overstay. */
+export function checkedInStayBlocksNewStay(
+  inHouse: StayRow,
+  next: { stayKind: StayKind; checkInDate: number; checkOutDate: number },
+  timeZone: string,
+  now: number,
+): boolean {
+  if (inHouse.status !== 'checked-in') return false;
+  if (next.stayKind === 'short') {
+    if (isShortStay(inHouse)) {
+      return rangesOverlap(
+        inHouse.checkInDate,
+        Math.max(inHouse.checkOutDate, now),
+        next.checkInDate,
+        next.checkOutDate,
+      );
+    }
+    return overnightBlocksShortStay(inHouse, next.checkInDate, next.checkOutDate, timeZone, now);
+  }
+  if (isShortStay(inHouse)) {
+    const held = checkedInHeldDateKeys(inHouse, timeZone, now);
+    const arrival = stayCalendarKey(next.checkInDate, timeZone);
+    if (held.has(arrival)) return true;
+    return eachOvernightNightKey(next.checkInDate, next.checkOutDate, timeZone).some((day) => held.has(day));
+  }
+  const held = checkedInHeldDateKeys(inHouse, timeZone, now);
+  const arrival = stayCalendarKey(next.checkInDate, timeZone);
+  if (held.has(arrival)) return true;
+  return overnightNightsOverlap(
+    inHouse.checkInDate,
+    inHouse.checkOutDate,
+    next.checkInDate,
+    next.checkOutDate,
+    timeZone,
+  );
 }
 
 export function normalizeShortStayPrices(

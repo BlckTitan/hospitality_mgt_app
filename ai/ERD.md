@@ -165,7 +165,7 @@ Represents individual physical rooms within a property.
 - `createdAt`: Timestamp of creation
 - `updatedAt`: Timestamp of last update
 
-**Purpose**: Tracks individual room inventory, status, and maintenance needs. Status is `available | occupied | out-of-order | maintenance`. Room readiness is inferred from open `HousekeepingTask` rows, not extra status values.
+**Purpose**: Tracks individual room inventory, status, and maintenance needs. Status is `available | occupied | out-of-order | maintenance`. Occupied means a guest is checked in. Check-in, checkout, and inspection sync that status from the stay. Staff cannot mark a room occupied without a checked-in guest, and cannot mark it available while a guest is still in. Out-of-order and maintenance stay as set. Room readiness is inferred from open `HousekeepingTask` rows, not extra status values.
 
 ---
 
@@ -226,7 +226,7 @@ Represents room bookings/reservations.
 
 **Purpose**: Core entity for room revenue tracking, occupancy management, and guest service coordination. Front desk creates stays via find-or-create: search an existing guest or supply new guest fields in the same booking mutation; the signed-in receptionist is recorded on `bookedByUserId`. A receptionist cannot set `checkInDate` before today (overnight: calendar day; short stay: before midnight today in the property timezone). An administrator can create a reservation whose check-in is already in the past. Check-out must still be after check-in.
 
-A **short stay** is a day-use visit of 1–7 hours. It does not take the night, does not add a sold night, and uses the room type’s package price for that length. A room with a pending, confirmed, or checked-in overnight reservation is closed to short stays on every reserved night (check-in inclusive, check-out exclusive), including the morning before an evening arrival. While that overnight guest is still checked in, the checkout morning is closed too. After checkout, a short stay and an overnight check-in both wait until the vacant room has no open housekeeping task. That means the checkout clean is finished and a supervisor has passed the inspection. A future overnight booking does not wait.
+A **short stay** is a day-use visit of 1–7 hours. It does not take the night, does not add a sold night, and uses the room type’s package price for that length. A room with a pending, confirmed, or checked-in overnight reservation is closed to short stays on every reserved night (check-in inclusive, check-out exclusive), including the morning before an evening arrival. While a guest is still checked in, a new stay cannot start, including on the checkout morning. After checkout, a short stay and an overnight check-in both wait until the vacant room has no open housekeeping task. That means the checkout clean is finished and a supervisor has passed the inspection. A future overnight booking does not wait.
 
 A **retainer** is not a separate stay. It is a checked-in overnight guest whose checkout falls inside the property’s `retainerReminderDays` window (default 1, so today and tomorrow), or who is marked `mayExtend` and checks out within 7 days. The desk records follow-up, sets the new length with − and +, then chooses Extend stay. `extendOvernightStay` adds 1–30 nights at the agreed nightly rate (the folio total spread across the nights when that total was discounted). The stay does not extend by itself. Balance is the room charge plus incidentals, minus the booking deposit, minus completed desk payments (`paymentType: "reservation"`, `status: "completed"`, `includedInDeposit: false`). A negative balance is a credit due. A deposit that already covers the room charge is not collected again at check-in. Extra nights and room charges show on this balance and are collected at checkout.
 
@@ -269,7 +269,7 @@ Represents housekeeping work and room-readiness tracking. Assignees live on `tas
 - `priority`: Priority level (low, medium, high, urgent)
 - `source`: Origin (manual, front_desk, reservation_checkout, reservation_stayover, maintenance). `front_desk` is a receptionist request with no lead. `maintenance` is the clean opened when a work order on the room is completed.
 - `followsTaskId` (FK, optional): The clean this inspection is judging. Set when the clean finishes and the inspection is opened.
-- `reservationId` (FK, optional): Reservation that triggered auto-create
+- `reservationId` (FK, optional): Stay linked to the task. Check-in, checkout, and inspection keep this link. A stayover uses the checked-in stay. A vacant clean or inspection can use the latest checked-out stay.
 - `templateId` (FK, optional): Task template used at create
 - `createdBy` (FK, optional): User who created the task (null on auto-create)
 - `dueAt`: SLA deadline snapshot (`taskSlaDefaults.dueMinutes` from trigger/create)

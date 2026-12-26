@@ -69,7 +69,6 @@ goToList('/admin/room-management/room');
 
   const statusOptions = [
     { value: 'available', label: 'Available' },
-    { value: 'occupied', label: 'Occupied' },
     { value: 'out-of-order', label: 'Out of Order' },
     { value: 'maintenance', label: 'Maintenance' },
   ];

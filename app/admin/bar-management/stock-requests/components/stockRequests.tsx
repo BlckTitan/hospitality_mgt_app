@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from 'convex/react';
+import { useDebounce } from 'use-debounce'
 import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { Button } from '../../../../../shared/button'
 import { toast } from 'sonner'
@@ -10,6 +11,8 @@ import { Id } from '../../../../../convex/_generated/dataModel'
 import { usePermissions } from '../../../../../hooks/usePermissions'
 import { isFloorServiceOnly } from '../../../../../lib/staff-scope'
 import { ExportBar } from '../../../../../shared/exportBar'
+import { TableSearch } from '../../../../../shared/pagination'
+import { rowMatchesSearch } from '../../../../../convex/lib/rowSearch'
 
 export default function StockRequests({
   currentPropertyId,
@@ -20,6 +23,8 @@ export default function StockRequests({
   const canApprove = hasGranularPermission('inventory.update') && !isFloorServiceOnly(roles)
 
   const [statusFilter, setStatusFilter] = useState<'pending' | 'all'>('pending')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedSearch] = useDebounce(searchQuery, 300)
   const inflight = useRef(new Set<string>())
   const [inflightIds, setInflightIds] = useState<string[]>([])
 
@@ -69,6 +74,24 @@ export default function StockRequests({
     return next
   }, [requestsAll?.data, requestsOpen?.data, statusFilter])
 
+  const searchTerm = typeof debouncedSearch === 'string' ? debouncedSearch.trim() : ''
+  const visibleRows = useMemo(() => {
+    if (searchTerm.length < 2) return rows
+    return rows.filter((request) =>
+      rowMatchesSearch(
+        {
+          waiter: request.requester?.name,
+          bar: request.bar?.name,
+          status: request.status,
+          note: request.note,
+          items: request.lines.map((line) => line.beverage?.name),
+          lineStatuses: request.lines.map((line) => line.status),
+        },
+        searchTerm,
+      ),
+    )
+  }, [rows, searchTerm])
+
   const pendingLineCount = useMemo(
     () =>
       rows.reduce(
@@ -110,7 +133,7 @@ export default function StockRequests({
     return <p className="p-4">Loading</p>
   }
 
-  const exportRows = rows.flatMap((request) =>
+  const exportRows = visibleRows.flatMap((request) =>
     request.lines.map((line) => ({
       waiter: request.requester?.name || 'Unknown',
       bar: request.bar?.name || 'Unknown bar',
@@ -145,7 +168,13 @@ export default function StockRequests({
           <ExportBar
             title="Stock requests"
             filename="stock-requests"
-            subtitle={statusFilter === 'pending' ? 'Pending lines' : 'Recent requests'}
+            subtitle={
+              searchTerm.length >= 2
+                ? `Matching "${searchTerm}"`
+                : statusFilter === 'pending'
+                  ? 'Pending lines'
+                  : 'Recent requests'
+            }
             rows={exportRows}
             columns={[
               { label: 'Waiter', value: (row) => row.waiter },
@@ -162,13 +191,23 @@ export default function StockRequests({
         </div>
       </div>
 
-      {rows.length === 0 ? (
+      <TableSearch
+        value={searchQuery}
+        placeholder="Search by waiter, bar, item, or status"
+        setSearchQuery={setSearchQuery}
+      />
+
+      {visibleRows.length === 0 ? (
         <p className="text-gray-600">
-          {statusFilter === 'pending' ? 'No open stock requests.' : 'No stock requests yet.'}
+          {searchTerm.length >= 2
+            ? 'No matching stock requests were found.'
+            : statusFilter === 'pending'
+              ? 'No open stock requests.'
+              : 'No stock requests yet.'}
         </p>
       ) : (
         <div className="space-y-4">
-          {rows.map((request) => (
+          {visibleRows.map((request) => (
             <div key={request._id} className="border rounded p-4">
               <div className="flex flex-wrap justify-between gap-2 mb-3">
                 <div>

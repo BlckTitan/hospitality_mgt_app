@@ -196,7 +196,7 @@ export function FormComponent({
 
   const roomOptions = availableRooms.map((room: any) => ({
     value: room._id,
-    label: `${room.roomNumber}${room.roomType ? ` - ${room.roomType.name}` : ''} (${room.status})`,
+    label: `${room.roomNumber}${room.roomType ? ` - ${room.roomType.name}` : ''} (${room.occupiedByStay ? 'occupied' : room.status})`,
   }));
 
   const toStaffOption = (row: NonNullable<typeof staffList>[number]) => ({

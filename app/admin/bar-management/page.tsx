@@ -5,6 +5,7 @@ import { api } from '../../../convex/_generated/api';
 import { Id } from '../../../convex/_generated/dataModel';
 import ReorderAlertsTable from './components/reorder-alerts';
 import SalesSummaryCharts from './components/sales-summary-charts';
+import BarStockValue from './components/bar-stock-value';
 import { BackLink } from '../../../shared/pageHeader';
 import { BarManagementPageGuide } from './components/barManagementPageGuide';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -74,6 +75,13 @@ export default function BarManagement() {
           ))}
         </select>
       </div>}
+
+      {currentPropertyId && (
+        <BarStockValue
+          currentPropertyId={currentPropertyId}
+          currency={selected?.currency}
+        />
+      )}
 
       {canReports && currentPropertyId && (
         <div className="mb-8">

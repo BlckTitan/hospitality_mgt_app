@@ -14,7 +14,7 @@ type GuidePage =
 
 const DESCRIPTIONS: Record<GuidePage, string> = {
   housekeeping:
-    'Supervisors create checkout, stayover, deep-clean, or inspection work with + and assign a lead. A receptionist uses + to request work for a room, with a note and no staff chosen; it lands on Unassigned. Open is the working list. Marking a checkout, stayover, or deep clean as cleaned takes it off Open and leaves an inspection. Done keeps finished tasks. Unassigned, Mine, and Overdue show open work only. Any assignee may start; only the lead or a supervisor can complete. Front desk treats a vacant room as unready while a clean or inspection is still open.',
+    'Supervisors create checkout, stayover, deep-clean, or inspection work with + and assign a lead. A receptionist uses + to request work for a room, with a note and no staff chosen; it lands on Unassigned. Open is the working list. Marking a checkout, stayover, or deep clean as cleaned takes it off Open and leaves an inspection. Done keeps finished tasks. Unassigned, Mine, and Overdue show open work only. Any assignee may start; only the lead or a supervisor can complete. Each task stays linked to the reservation for that room. Occupied follows the checked-in stay. Passing a vacant-room inspection leaves the room available for front desk. Front desk treats a vacant room as unready while a clean or inspection is still open.',
   'housekeeping-edit':
     'Update type, lead, helpers, and status. Any assignee may start. Only the lead or a supervisor can complete or skip — skip requires notes. Completing a checkout task updates Room last cleaned.',
   maintenance:

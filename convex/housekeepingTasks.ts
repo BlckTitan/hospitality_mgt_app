@@ -25,6 +25,7 @@ import { Id } from './_generated/dataModel';
 import { isActiveStatus } from './lib/staffAccess';
 import { postInventoryTransaction } from './lib/inventoryStock';
 import { isHousekeeperRole } from './lib/shiftHelpers';
+import { roomOccupiedByStay } from './lib/roomOccupancy';
 import { mutation, query } from './lib/functions';
 
 const taskTypeValidator = v.union(
@@ -105,11 +106,13 @@ async function enrichTask(ctx: Parameters<typeof enrichAssignments>[0], task: {
   _id: Id<'housekeepingTasks'>;
   roomId: Id<'rooms'>;
   assignedTo?: Id<'staffs'>;
+  reservationId?: Id<'reservations'>;
   dueAt?: number;
   status: string;
 }) {
   const room = await ctx.db.get(task.roomId);
   const roomType = room ? await ctx.db.get(room.roomTypeId) : null;
+  const reservation = task.reservationId ? await ctx.db.get(task.reservationId) : null;
   const assignmentInfo = await enrichAssignments(ctx, { housekeepingTaskId: task._id });
   const legacyLead = !assignmentInfo.lead && task.assignedTo
     ? await ctx.db.get(task.assignedTo)
@@ -121,6 +124,13 @@ async function enrichTask(ctx: Parameters<typeof enrichAssignments>[0], task: {
   return {
     ...task,
     room: room ? { ...room, roomType } : null,
+    reservation: reservation
+      ? {
+          _id: reservation._id,
+          confirmationNumber: reservation.confirmationNumber,
+          status: reservation.status,
+        }
+      : null,
     lead: assignmentInfo.lead,
     helpers: assignmentInfo.helpers,
     assignments: assignmentInfo.assignments,
@@ -577,7 +587,7 @@ export const deleteHousekeepingTask = mutation({
       }
       if (existingTask.status === 'pending') {
         const room = await ctx.db.get(existingTask.roomId);
-        if (room && room.status !== 'occupied') {
+        if (room && !(await roomOccupiedByStay(ctx, existingTask.roomId))) {
           const open = await openHousekeepingTasksForRoom(ctx, existingTask.roomId);
           const others = open.filter((task) => task._id !== existingTask._id);
           if (others.length === 0) {

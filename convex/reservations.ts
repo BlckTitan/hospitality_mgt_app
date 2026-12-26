@@ -13,6 +13,7 @@ import {
   addDateKey,
   dateKeySpan,
   isShortStay,
+  checkedInStayBlocksNewStay,
   overnightBlocksShortStay,
   overnightCheckoutAfterNights,
   overnightCheckoutInstant,
@@ -25,10 +26,11 @@ import {
   stayKindOf,
 } from './lib/stays';
 import { agreedNightly, overnightTotal, shortenOvernightToDeparture } from './lib/lodgingRevenue';
-import { checkInRoomSettlement, collectionRefusal, depositAboveStay, incidentalTotal, loadStaySettlement, MONEY_EPSILON, reconcileStay, roundMoney } from './lib/staySettlement';
+import { checkInRoomSettlement, collectionRefusal, depositAboveStay, incidentalTotal, loadDeskPaymentSummaries, loadStaySettlement, MONEY_EPSILON, reconcileStay, roundMoney } from './lib/staySettlement';
 import { recordAudit } from './lib/audit';
 import { resolvedTransactionRef } from './lib/paymentReference';
 import { mutation, query } from './lib/functions';
+import { roomOccupiedByStay, syncRoomOccupancy } from './lib/roomOccupancy';
 
 function generateConfirmationNumber(timestamp: number): string {
   const date = new Date(timestamp);
@@ -105,13 +107,33 @@ async function bookingConflict(
     timeZone: string;
     excludeId?: Id<'reservations'>;
     checkingIn?: boolean;
+    now?: number;
   },
 ): Promise<string | null> {
+  const now = args.now ?? Date.now();
   const existing = await ctx.db
     .query('reservations')
     .withIndex('by_roomId', (q) => q.eq('roomId', args.roomId))
     .collect();
   const others = existing.filter((row) => row._id !== args.excludeId && isBlockingStatus(row.status));
+
+  if (args.checkingIn && others.some((row) => row.status === 'checked-in')) {
+    return 'Room is occupied until the current guest checks out';
+  }
+
+  for (const row of others) {
+    if (
+      row.status === 'checked-in' &&
+      checkedInStayBlocksNewStay(
+        row,
+        { stayKind: args.stayKind, checkInDate: args.checkInDate, checkOutDate: args.checkOutDate },
+        args.timeZone,
+        now,
+      )
+    ) {
+      return 'Room is occupied until the current guest checks out';
+    }
+  }
 
   if (args.stayKind === 'short' || args.checkingIn) {
     const block = await roomSaleBlockMessage(ctx, args.roomId);
@@ -119,14 +141,11 @@ async function bookingConflict(
   }
 
   if (args.stayKind === 'short') {
-    if (args.checkingIn && others.some((row) => row.status === 'checked-in')) {
-      return 'Room is occupied until the current guest checks out';
-    }
     for (const row of others) {
       if (isShortStay(row) && rangesOverlap(row.checkInDate, row.checkOutDate, args.checkInDate, args.checkOutDate)) {
         return 'Room already has a short stay at this time';
       }
-      if (overnightBlocksShortStay(row, args.checkInDate, args.checkOutDate, args.timeZone)) {
+      if (overnightBlocksShortStay(row, args.checkInDate, args.checkOutDate, args.timeZone, now)) {
         return 'This room is reserved for an overnight stay and cannot be used for a short stay';
       }
     }
@@ -173,22 +192,6 @@ async function pricedShortStay(
   return { hours: durationHours, checkOutDate, amount };
 }
 
-async function syncRoomOccupancy(ctx: MutationCtx, roomId: Id<'rooms'>) {
-  const room = await ctx.db.get(roomId);
-  if (!room) return;
-  if (room.status === 'out-of-order' || room.status === 'maintenance') return;
-
-  const stays = await ctx.db
-    .query('reservations')
-    .withIndex('by_roomId', (q) => q.eq('roomId', roomId))
-    .collect();
-  const occupied = stays.some((row) => row.status === 'checked-in');
-  const next = occupied ? 'occupied' : 'available';
-  if (room.status !== next) {
-    await ctx.db.patch(roomId, { status: next, updatedAt: Date.now() });
-  }
-}
-
 async function allocateConfirmationNumber(ctx: MutationCtx, timestamp: number): Promise<string> {
   for (let attempt = 0; attempt < 8; attempt++) {
     const confirmationNumber = generateConfirmationNumber(timestamp + attempt);
@@ -208,8 +211,9 @@ export const getAllReservations = query({
     try {
       const reservations = await ctx.db
         .query('reservations')
-        .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
-        .collect();
+        .withIndex('by_propertyId_and_createdAt', (q) => q.eq('propertyId', args.propertyId))
+        .order('desc')
+        .take(2000);
 
       const reservationsWithDetails = await Promise.all(
         reservations.map(async (reservation) => {
@@ -227,6 +231,8 @@ export const getAllReservations = query({
             guest,
             room: room ? { ...room, roomType } : null,
             bookedBy,
+            settlement: await loadStaySettlement(ctx, reservation),
+            deskPayments: await loadDeskPaymentSummaries(ctx, reservation._id),
           };
         })
       );
@@ -419,6 +425,7 @@ export const createReservation = mutation({
       if (room.status === 'out-of-order' || room.status === 'maintenance') {
         return { success: false, message: 'Room is not available for booking' };
       }
+      await syncRoomOccupancy(ctx, args.roomId);
 
       const roomType = await ctx.db.get(room.roomTypeId);
       if (roomType && args.numberOfGuests > roomType.maxOccupancy) {
@@ -972,6 +979,10 @@ export const checkInReservation = mutation({
     }
     if (room.status === 'out-of-order' || room.status === 'maintenance') {
       return { success: false, message: 'Room is not available for check-in' };
+    }
+    await syncRoomOccupancy(ctx, reservation.roomId);
+    if (await roomOccupiedByStay(ctx, reservation.roomId)) {
+      return { success: false, message: 'Room is occupied until the current guest checks out' };
     }
 
     const property = await ctx.db.get(reservation.propertyId);

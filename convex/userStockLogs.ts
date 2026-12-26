@@ -24,8 +24,10 @@ import {
   openPriorShifts,
   priorStockHandoverBlock,
   propertyDateKey,
+  resolveViewDateKey,
   refreshSalesSummariesForLog,
   refreshSalesSummariesForLogs,
+  remainingSellableQty,
   resolveBeverageUnitCost,
   STOCK_CORRECTION_MESSAGE,
   selectBarBooks,
@@ -2015,6 +2017,177 @@ export const finalizeMyPriorDay = mutation({
     await refreshSalesSummariesForLogs(ctx, finalized);
     await finalizeOpenPriorShifts(ctx, { barId: args.barId, beforeDate: today, now });
     return { success: true, message: 'The previous shift is closed' };
+  },
+});
+
+function roundMoney(value: number) {
+  return Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
+}
+
+/** Bottles still at the bar. A saved count wins; otherwise POS pours, waste, and comps come off the book. */
+function stockAtHandQty(log: Doc<'userStockLogs'>, pouredQuantity: number): number {
+  if (log.isFinalized) return Math.max(0, log.closingStock);
+  if (log.closingStock !== log.totalStock) return Math.max(0, log.closingStock);
+  return remainingSellableQty({
+    totalStock: log.totalStock,
+    wasteQuantity: log.wasteQuantity,
+    compQuantity: log.compQuantity,
+    pouredQuantity,
+  });
+}
+
+const barStockValueBarValidator = v.object({
+  barId: v.id('bars'),
+  barName: v.string(),
+  openingValue: v.number(),
+  salesValue: v.number(),
+  stockAtHandValue: v.number(),
+});
+
+export const getBarStockValueSummary = query({
+  access: { permission: 'fnb.read', propertyArg: 'propertyId' },
+  args: {
+    propertyId: v.id('properties'),
+    logDate: v.optional(v.string()),
+    barId: v.optional(v.id('bars')),
+  },
+  returns: v.object({
+    dateKey: v.string(),
+    today: v.string(),
+    openingValue: v.number(),
+    salesValue: v.number(),
+    stockAtHandValue: v.number(),
+    bars: v.array(barStockValueBarValidator),
+    availableBars: v.array(v.object({
+      barId: v.id('bars'),
+      barName: v.string(),
+    })),
+  }),
+  handler: async (ctx, args) => {
+    const auth = ctx.caller;
+    const today = await propertyDateKey(ctx, args.propertyId);
+    const dateKey = resolveViewDateKey(today, args.logDate);
+    const scope = await assignedBarIdsForUser(ctx, auth, args.propertyId);
+    const propertyBars = await ctx.db
+      .query('bars')
+      .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
+      .take(200);
+    const visibleBars = propertyBars.filter(
+      (bar) => scope === 'all' || scope.includes(bar._id),
+    );
+    const targetBars = args.barId
+      ? visibleBars.filter((bar) => bar._id === args.barId)
+      : visibleBars;
+    const availableBars = visibleBars
+      .filter((bar) => bar.isActive)
+      .map((bar) => ({ barId: bar._id, barName: bar.name }))
+      .sort((a, b) => a.barName.localeCompare(b.barName, undefined, { sensitivity: 'base' }));
+
+    const beverageCache = new Map<Id<'beverages'>, Doc<'beverages'> | null>();
+    const beverageOf = async (beverageId: Id<'beverages'>) => {
+      if (!beverageCache.has(beverageId)) {
+        beverageCache.set(beverageId, await ctx.db.get(beverageId));
+      }
+      return beverageCache.get(beverageId) ?? null;
+    };
+    const unitPriceOf = async (beverageId: Id<'beverages'>) => {
+      const beverage = await beverageOf(beverageId);
+      return beverage?.unitPrice ?? 0;
+    };
+
+    const pouredByDate = new Map<string, Map<string, number>>();
+    const pouredOn = async (pouredDate: string) => {
+      const cached = pouredByDate.get(pouredDate);
+      if (cached) return cached;
+      const poured = await posPouredQtyByBarBeverage(ctx, {
+        propertyId: args.propertyId,
+        dateKey: pouredDate,
+      });
+      pouredByDate.set(pouredDate, poured);
+      return poured;
+    };
+
+    const bars: Array<{
+      barId: Id<'bars'>;
+      barName: string;
+      openingValue: number;
+      salesValue: number;
+      stockAtHandValue: number;
+    }> = [];
+
+    for (const bar of targetBars) {
+      const dayRows = await ctx.db
+        .query('userStockLogs')
+        .withIndex('by_barId_date', (q) => q.eq('barId', bar._id).eq('logDate', dateKey))
+        .take(500);
+      const books = selectBarBooks(dayRows);
+      const seen = new Set<Id<'beverages'>>();
+      let openingValue = 0;
+      let salesValue = 0;
+      let stockAtHandValue = 0;
+
+      if (books.length > 0) {
+        const poured = await pouredOn(dateKey);
+        for (const log of books) {
+          seen.add(log.beverageId);
+          const unitPrice = await unitPriceOf(log.beverageId);
+          const pouredQuantity = poured.get(`${bar._id}:${log.beverageId}`) ?? 0;
+          openingValue += (log.openingStock ?? 0) * unitPrice;
+          salesValue += log.salesValue ?? 0;
+          stockAtHandValue += stockAtHandQty(log, pouredQuantity) * unitPrice;
+        }
+      }
+
+      const priorBooks = await latestPriorBarBooks(ctx, { barId: bar._id, beforeDate: dateKey });
+      if (priorBooks.length > 0) {
+        const priorDate = priorBooks[0].logDate;
+        const priorOpen = priorBooks.some((log) => !log.isFinalized);
+        const poured = await pouredOn(priorOpen ? priorDate : dateKey);
+        for (const log of priorBooks) {
+          if (seen.has(log.beverageId)) continue;
+          const unitPrice = await unitPriceOf(log.beverageId);
+          if (priorOpen) {
+            const pouredQuantity = poured.get(`${bar._id}:${log.beverageId}`) ?? 0;
+            const qty = stockAtHandQty(log, pouredQuantity);
+            openingValue += (log.openingStock ?? 0) * unitPrice;
+            salesValue += log.salesValue ?? 0;
+            stockAtHandValue += qty * unitPrice;
+            continue;
+          }
+          const carried = Math.max(0, log.closingStock);
+          if (carried <= 0 && books.length > 0) continue;
+          const pouredQuantity = poured.get(`${bar._id}:${log.beverageId}`) ?? 0;
+          const qty = remainingSellableQty({
+            totalStock: carried,
+            pouredQuantity,
+          });
+          openingValue += carried * unitPrice;
+          stockAtHandValue += qty * unitPrice;
+        }
+      }
+
+      if (!bar.isActive && stockAtHandValue <= 0 && books.length === 0) continue;
+
+      bars.push({
+        barId: bar._id,
+        barName: bar.name,
+        openingValue: roundMoney(openingValue),
+        salesValue: roundMoney(salesValue),
+        stockAtHandValue: roundMoney(stockAtHandValue),
+      });
+    }
+
+    bars.sort((a, b) => a.barName.localeCompare(b.barName, undefined, { sensitivity: 'base' }));
+
+    return {
+      dateKey,
+      today,
+      openingValue: roundMoney(bars.reduce((sum, bar) => sum + bar.openingValue, 0)),
+      salesValue: roundMoney(bars.reduce((sum, bar) => sum + bar.salesValue, 0)),
+      stockAtHandValue: roundMoney(bars.reduce((sum, bar) => sum + bar.stockAtHandValue, 0)),
+      bars,
+      availableBars,
+    };
   },
 });
 

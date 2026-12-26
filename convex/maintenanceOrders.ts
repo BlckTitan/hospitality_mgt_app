@@ -23,6 +23,7 @@ import {
   createHousekeepingWork,
 } from './lib/taskAssignment';
 import { recordNotification } from './lib/notifications';
+import { roomOccupiedByStay } from './lib/roomOccupancy';
 import { mutation, query } from './lib/functions';
 
 const orderTypeValidator = v.union(
@@ -745,7 +746,7 @@ export const updateMaintenanceOrder = mutation({
       if (roomId) {
         const room = await ctx.db.get(roomId);
         if (room && room.propertyId === existing.propertyId) {
-          const occupied = room.status === 'occupied';
+          const occupied = await roomOccupiedByStay(ctx, roomId);
           await createHousekeepingWork(ctx, {
             propertyId: existing.propertyId,
             roomId,

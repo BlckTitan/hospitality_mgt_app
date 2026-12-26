@@ -69,6 +69,7 @@ import type * as lib_roleBrief from "../lib/roleBrief.js";
 import type * as lib_roleJobDescriptions from "../lib/roleJobDescriptions.js";
 import type * as lib_rolePermissionCatalog from "../lib/rolePermissionCatalog.js";
 import type * as lib_roleText from "../lib/roleText.js";
+import type * as lib_roomOccupancy from "../lib/roomOccupancy.js";
 import type * as lib_rotation from "../lib/rotation.js";
 import type * as lib_rowSearch from "../lib/rowSearch.js";
 import type * as lib_searchNames from "../lib/searchNames.js";
@@ -198,6 +199,7 @@ declare const fullApi: ApiFromModules<{
   "lib/roleJobDescriptions": typeof lib_roleJobDescriptions;
   "lib/rolePermissionCatalog": typeof lib_rolePermissionCatalog;
   "lib/roleText": typeof lib_roleText;
+  "lib/roomOccupancy": typeof lib_roomOccupancy;
   "lib/rotation": typeof lib_rotation;
   "lib/rowSearch": typeof lib_rowSearch;
   "lib/searchNames": typeof lib_searchNames;

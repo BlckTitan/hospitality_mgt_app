@@ -107,7 +107,7 @@ The agent checks available rooms. The system queries:
   - `bookedByUserId: <signed-in User id>` (receptionist on duty)
   - `stayKind: "overnight"`
 
-A short stay is the same mutation with `stayKind: "short"`, a clock `checkInDate`, and `durationHours` from 1 to 7. The server sets `checkOutDate`, `rate`, and `totalAmount` from `shortStayRates` for that room type. It refuses the room when an overnight reservation already holds that calendar day, while an overnight guest is still checked in on the checkout morning, or while the vacant room is not housekeeping-ready (an open clean or an inspection that has not been passed). Check-in of an overnight stay is refused for the same housekeeping reason. A future overnight booking is still allowed. Short stays do not count as sold nights.
+A short stay is the same mutation with `stayKind: "short"`, a clock `checkInDate`, and `durationHours` from 1 to 7. The server sets `checkOutDate`, `rate`, and `totalAmount` from `shortStayRates` for that room type. It refuses the room when an overnight reservation already holds that calendar day, while a guest is still checked in (including the checkout morning), or while the vacant room is not housekeeping-ready (an open clean or an inspection that has not been passed). Check-in of an overnight stay is refused for the same housekeeping reason. A future overnight booking is still allowed. Short stays do not count as sold nights.
 
 A receptionist cannot create a stay that already started. Overnight check-in is compared as a calendar day; a short stay cannot start before midnight today in the property timezone. An administrator can. The form skips that check when desk mode is `admin`, and `createReservation` enforces the same rule with `isAdministratorAtProperty`. Check-out must still be after check-in.
 
@@ -219,7 +219,7 @@ Maria is the **lead**, so she can mark the clean done. Helpers cannot.
 
 Mike passes the inspection. Maria cannot pass her own clean. A user with assign or complete permission can, including when they cleaned the room themselves.
 1. Inspection `status: "completed"` (shown as Passed). `failed` with a note would send Room 205 back for another checkout clean.
-2. **Room** `lastCleanedAt: 2024-07-18 09:40:00`. `status` stays `"available"`. The list shows **Ready**, and front desk can check the next guest in.
+2. **Room** `lastCleanedAt: 2024-07-18 09:40:00`. Occupancy is synced from checked-in stays, so `status` is `"available"` when no guest is in house. The list shows **Ready**, and front desk can check the next guest in.
 
 The system tracks productivity: Maria completed the clean in 75 minutes, which is 15 minutes over estimate. This data feeds into performance reports. On-time vs SLA uses `completedAt <= dueAt` (G3). A failed inspection is not a completion.
 
@@ -227,7 +227,7 @@ The system tracks productivity: Maria completed the clean in 75 minutes, which i
 
 The **Room** entity's `status` field drives sellability:
 - `"available"`: Can be sold once housekeeping is Ready. An open clean shows **Not ready**. An open inspection and no open clean shows **Awaiting inspection**.
-- `"occupied"`: Currently has guests. An open stayover shows **Not serviced**. An open spot-check shows **Spot-check**. Neither blocks the desk. When both are done, the list shows **Serviced**.
+- `"occupied"`: A guest is checked in. An open stayover shows **Not serviced**. An open spot-check shows **Spot-check**. Neither blocks the desk. When both are done, the list shows **Serviced**. Staff cannot set occupied by hand, and a stale occupied flag with no checked-in stay is treated as available.
 - `"out-of-order"`: Cannot be sold (maintenance issue). Front desk can return it to `available` only after the room is Ready.
 - `"maintenance"`: Under repair. Same return rule as out of order.
 

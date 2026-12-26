@@ -276,7 +276,8 @@ Waiter and Bartender, who is linked to the bar and has an F&B shift there.
 optional note. Status starts `pending`. Store staff with `inventory.update`
 approve a line (creates a store `issue` to the requester for that bar, bumps
 `newStockReceived`) or reject the request. Cancelling is allowed only by the
-requester while still `pending`.
+requester while still `pending`. The list keeps Pending and All recent, and
+search matches waiter, bar, item, note, or status.
 
 ---
 
@@ -753,7 +754,7 @@ The following Convex functions shall be implemented. All files reside in the
 | `listOrderableBeverages`     | `convex/barPurchaseOrders.ts` | Active drinks that can be added to a bar order                    |
 | `getMyTodayStock`                | `convex/userStockLogs.ts`    | Bar sheet for the property-local day                              |
 | `listOnShiftSellers`             | `convex/barSales.ts`         | Waiters on shift; administrator must choose when there are several |
-| `listStockRequests`              | `convex/stockRequests.ts`    | Pending / filtered stock requests with lines                      |
+| `listStockRequests`              | `convex/stockRequests.ts`    | Pending / filtered stock requests with lines. The page searches waiter, bar, item, or status. |
 | `getActiveStoreCount`            | `convex/storeCounts.ts`      | Draft or latest count with book/counted lines                     |
 
 Legacy names `convex/analytics.ts`, `convex/stockLogs.ts`, and `convex/alerts.ts`

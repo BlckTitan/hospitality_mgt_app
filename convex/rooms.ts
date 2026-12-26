@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requirePermission } from './lib/rbac';
 import { housekeepingSaleGate, roomSaleBlockMessage } from './lib/taskAssignment';
+import { checkedInByRoomForProperty, roomOccupiedByStay, syncRoomOccupancy } from './lib/roomOccupancy';
 import { mutation, query } from './lib/functions';
 
 async function openHousekeepingByRoom(ctx: QueryCtx, propertyId: Id<'properties'>) {
@@ -31,8 +32,17 @@ async function openHousekeepingByRoom(ctx: QueryCtx, propertyId: Id<'properties'
 function readinessForRoom(
   openByRoom: Map<string, Array<{ taskType: string }>>,
   room: { _id: string; status: string },
+  occupiedByStay: boolean,
 ) {
-  return housekeepingSaleGate(room.status, openByRoom.get(room._id) ?? []);
+  const statusForGate = occupiedByStay
+    ? 'occupied'
+    : room.status === 'occupied'
+      ? 'available'
+      : room.status;
+  return {
+    ...housekeepingSaleGate(statusForGate, openByRoom.get(room._id) ?? [], occupiedByStay),
+    occupiedByStay,
+  };
 }
 
 export const getAllRooms = query({
@@ -46,14 +56,23 @@ export const getAllRooms = query({
         .collect();
 
       const openByRoom = await openHousekeepingByRoom(ctx, args.propertyId);
+      const inHouseByRoom = await checkedInByRoomForProperty(ctx, args.propertyId);
 
       const roomsWithTypes = await Promise.all(
         rooms.map(async (room) => {
           const roomType = await ctx.db.get(room.roomTypeId);
+          const inHouse = inHouseByRoom.get(room._id);
           return {
             ...room,
+            status: inHouse && room.status !== 'out-of-order' && room.status !== 'maintenance'
+              ? 'occupied'
+              : !inHouse && room.status === 'occupied'
+                ? 'available'
+                : room.status,
             roomType,
-            ...readinessForRoom(openByRoom, room),
+            inHouseReservationId: inHouse?._id ?? null,
+            inHouseConfirmationNumber: inHouse?.confirmationNumber ?? null,
+            ...readinessForRoom(openByRoom, room, Boolean(inHouse)),
           };
         })
       );
@@ -78,10 +97,20 @@ export const getRoom = query({
     try {
       const roomType = await ctx.db.get(room.roomTypeId);
       const openByRoom = await openHousekeepingByRoom(ctx, room.propertyId);
+      const occupiedByStay = await roomOccupiedByStay(ctx, room._id);
 
       return {
         success: true,
-        data: { ...room, roomType, ...readinessForRoom(openByRoom, room) },
+        data: {
+          ...room,
+          status: occupiedByStay && room.status !== 'out-of-order' && room.status !== 'maintenance'
+            ? 'occupied'
+            : !occupiedByStay && room.status === 'occupied'
+              ? 'available'
+              : room.status,
+          roomType,
+          ...readinessForRoom(openByRoom, room, occupiedByStay),
+        },
       };
     } catch (error) {
       console.log(`Failed to fetch room: ${error}`);
@@ -113,6 +142,9 @@ export const createRoom = mutation({
 
       if (existingRoom) {
         return { success: false, message: 'Room number already exists for this property' };
+      }
+      if (args.status === 'occupied') {
+        return { success: false, message: 'Occupied is set when a guest checks in' };
       }
 
       const roomType = await ctx.db.get(args.roomTypeId);
@@ -187,6 +219,14 @@ export const updateRoom = mutation({
         return { success: false, message: 'Room type does not belong to this property' };
       }
 
+      const occupiedByStay = await roomOccupiedByStay(ctx, args.roomId);
+      if (args.status === 'occupied' && !occupiedByStay) {
+        return { success: false, message: 'Occupied is set when a guest checks in' };
+      }
+      if (args.status === 'available' && occupiedByStay) {
+        return { success: false, message: 'Check the guest out before marking this room available' };
+      }
+
       const liftingBlock =
         (existingRoom.status === 'out-of-order' || existingRoom.status === 'maintenance')
         && (args.status === 'available' || args.status === 'occupied');
@@ -195,16 +235,26 @@ export const updateRoom = mutation({
         if (block) return { success: false, message: block };
       }
 
+      const nextStatus =
+        args.status === 'out-of-order' || args.status === 'maintenance'
+          ? args.status
+          : occupiedByStay
+            ? 'occupied'
+            : 'available';
+
       const now = Date.now();
       await ctx.db.patch(args.roomId, {
         roomTypeId: args.roomTypeId,
         roomNumber: args.roomNumber,
         floor: args.floor,
-        status: args.status,
+        status: nextStatus,
         notes: args.notes,
         isActive: args.isActive,
         updatedAt: now,
       });
+      if (nextStatus === 'available' || nextStatus === 'occupied') {
+        await syncRoomOccupancy(ctx, args.roomId);
+      }
 
       return { success: true, message: 'Room updated successfully' };
     } catch (error) {

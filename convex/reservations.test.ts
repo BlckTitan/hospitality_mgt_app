@@ -272,6 +272,92 @@ describe("reservation lifecycle", () => {
     expect(room?.status).toBe("available");
   });
 
+  it("refuses a new stay while the current guest is still checked in on checkout day", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+    const desk = asUser(t, RECEPTIONIST_SUBJECT);
+    const admin = asUser(t, ADMIN_SUBJECT);
+
+    const created = await admin.mutation(api.reservations.createReservation, {
+      ...overnightBooking(seed),
+      checkInDate: utcMidnightDaysFromNow(-1),
+      checkOutDate: utcMidnightDaysFromNow(0),
+    });
+    expect(created.success).toBe(true);
+
+    const checkedIn = await desk.mutation(api.reservations.checkInReservation, {
+      reservationId: created.id!,
+    });
+    expect(checkedIn.success).toBe(true);
+
+    const blocked = await desk.mutation(api.reservations.createReservation, {
+      ...overnightBooking(seed),
+      newGuest: { firstName: "Tunde", lastName: "Guest" },
+      checkInDate: utcMidnightDaysFromNow(0),
+      checkOutDate: utcMidnightDaysFromNow(2),
+    });
+    expect(blocked).toMatchObject({
+      success: false,
+      message: "Room is occupied until the current guest checks out",
+    });
+  });
+
+  it("releases a vacant room to available after inspection even if status was left occupied", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+    const desk = asUser(t, RECEPTIONIST_SUBJECT);
+    const admin = asUser(t, ADMIN_SUBJECT);
+
+    const created = await desk.mutation(api.reservations.createReservation, overnightBooking(seed));
+    expect(created.success).toBe(true);
+    expect(
+      (await desk.mutation(api.reservations.checkInReservation, { reservationId: created.id! })).success,
+    ).toBe(true);
+    expect(
+      (await desk.mutation(api.reservations.checkOutReservation, { reservationId: created.id! })).success,
+    ).toBe(true);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(seed.roomId, { status: "occupied", updatedAt: Date.now() });
+    });
+
+    const tasks = await admin.query(api.housekeepingTasks.getAllHousekeepingTasks, {
+      propertyId: seed.propertyId,
+      board: "open",
+    });
+    const checkout = tasks.data.find((task) => task.taskType === "checkout" && task.roomId === seed.roomId);
+    expect(checkout).toBeTruthy();
+    expect(checkout?.reservationId).toBe(created.id);
+
+    const cleaned = await admin.mutation(api.housekeepingTasks.updateHousekeepingTask, {
+      taskId: checkout!._id,
+      status: "completed",
+    });
+    expect(cleaned.success).toBe(true);
+
+    const afterClean = await admin.query(api.housekeepingTasks.getAllHousekeepingTasks, {
+      propertyId: seed.propertyId,
+      board: "open",
+    });
+    const inspection = afterClean.data.find(
+      (task) => task.taskType === "inspection" && task.roomId === seed.roomId,
+    );
+    expect(inspection).toBeTruthy();
+
+    const passed = await admin.mutation(api.housekeepingTasks.updateHousekeepingTask, {
+      taskId: inspection!._id,
+      status: "completed",
+    });
+    expect(passed.success).toBe(true);
+
+    const room = await t.run(async (ctx) => ctx.db.get(seed.roomId));
+    expect(room?.status).toBe("available");
+    const reservation = await t.run(async (ctx) => ctx.db.get(created.id!));
+    expect(reservation?.status).toBe("checked-out");
+  });
+
   it("hides a reservation from a signed-out reader", async () => {
     const t = createTestBackend();
     const seed = await seedHotel(t);

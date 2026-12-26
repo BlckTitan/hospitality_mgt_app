@@ -25,6 +25,11 @@ interface HousekeepingTaskRow {
   room?: {
     roomNumber: string;
     roomType?: { name: string } | null;
+    status?: string;
+  } | null;
+  reservation?: {
+    confirmationNumber: string;
+    status: string;
   } | null;
   assignedToStaff?: {
     firstName: string;
@@ -77,6 +82,17 @@ export default function HousekeepingTasks({ currentPropertyId }: { currentProper
       label: "Type",
       key: "taskType",
       render: (_value, row) => <span>{typeLabel(row.taskType)}</span>,
+    },
+    {
+      label: "Stay",
+      key: "reservation",
+      render: (_value, row) => (
+        <span>
+          {row.reservation
+            ? `${row.reservation.confirmationNumber} · ${row.reservation.status}`
+            : "—"}
+        </span>
+      ),
     },
     {
       label: "Lead",

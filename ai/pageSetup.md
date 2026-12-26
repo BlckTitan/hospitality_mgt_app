@@ -221,14 +221,15 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Data Fetching:**
 - Fetch all `Room` records for current property (with pagination)
 - Include joined `RoomType` data
-- Include current `Reservation` status (if occupied)
+- Occupied means a guest is checked in. A stored `occupied` flag with no checked-in stay is shown as available. A checked-in stay is shown as occupied even if the stored flag is stale. Out-of-order and maintenance stay as set.
+- Include current `Reservation` status when a guest is checked in
 - Include open `HousekeepingTask` rows. A vacant room is Not ready while a clean is open, Awaiting inspection when only an inspection is open, and Ready when none are open. An occupied room is not blocked; the same tasks show Not serviced, Spot-check, or Serviced.
 - Filter by: `status`, `roomTypeId`, `floor`, `isActive`
 - Sort by: roomNumber, floor, status
 
 **Related Entities to Include:**
 - `RoomType` (joined)
-- Current `Reservation` (where `roomId` matches and `status IN ('confirmed', 'checked-in')`, limit 1)
+- Current `Reservation` (where `roomId` matches and `status` is `checked-in`, limit 1)
 - Open `HousekeepingTask` (where `roomId` matches and `status IN ('pending', 'in-progress')`)
 - `taskAssignments` for those tasks (lead + helpers)
 
@@ -243,7 +244,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Data Fetching:**
 - Fetch single `Room` by `roomId`
 - Fetch joined `RoomType` data
-- Fetch current `Reservation` (if occupied)
+- Fetch current `Reservation` when a guest is checked in
 - Fetch recent `Reservation` history (last 10)
 - Fetch recent `HousekeepingTask` records (last 10)
 - Fetch `Asset` records linked to this room (if any)
@@ -251,7 +252,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 
 **Related Entities to Include:**
 - `RoomType` (joined)
-- Current `Reservation` (where `roomId` matches and `status IN ('confirmed', 'checked-in')`)
+- Current `Reservation` (where `roomId` matches and `status` is `checked-in`)
 - `Reservation` history (where `roomId` matches, ordered by `checkInDate` DESC, limit 10)
 - `HousekeepingTask` (where `roomId` matches, ordered by `scheduledAt` DESC, limit 10)
 - `Asset` (where `roomId` matches, optional)
@@ -345,11 +346,11 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Purpose**: Primary front-desk booking surface — find-or-create guest + stay
 
 **Data Fetching:**
-- Fetch all `Reservation` records for current property (with pagination)
-- Include joined `Guest`, `Room`, `RoomType`, and `bookedBy` (User name/email from `bookedByUserId`)
-- Include desk `Payment` summaries (`deskPayments`) for the Payment column: cash, or card / transfer / other with the last 4 digits stored on the payment
-- Filter by: `status`, `checkInDate`, `checkOutDate`, `guestId`, `roomId`, `source`
-- Sort by: `checkInDate`, `createdAt`, `confirmationNumber`
+- `getAllReservations` (`reservations.read`) loads the property’s reservations, newest first, with joined guest, room, room type, booked-by, stay settlement, and desk payments. The list pages that data in the table the same way Store transactions does: 10 rows per page. Serial numbers continue across pages (page 2 starts at 11).
+- Search by confirmation, guest, or room. The status dropdown filters pending, confirmed, checked in, checked out, or cancelled.
+- Include joined `Guest`, `Room`, `RoomType`, and `bookedBy` (desk actor name from `bookedByUserId` or `bookedByEmployeeId`)
+- Include stay settlement (`settlement`) for Deposit and Balance, and desk `Payment` summaries (`deskPayments`) for the Payment column: cash, or card / transfer / other with the last 4 digits stored on the payment
+- A room with a guest still checked in cannot be booked for a stay that starts while that guest is in house, including the checkout morning. Check-in occupies the room. Passing inspection on a vacant room leaves it available.
 
 **Create booking UX:**
 - Search existing guests (`searchGuests`: name search index + phone/email match) or **New guest** (first/last + optional email/phone)
@@ -423,7 +424,8 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 
 **Data Fetching:**
 - Fetch all `HousekeepingTask` records for current property (with pagination)
-- Include joined `Room`, `RoomType`, and `taskAssignments` + `Employee`
+- Include joined `Room`, `RoomType`, linked `Reservation` (confirmation and status), and `taskAssignments` + `Employee`
+- The Stay column shows the linked confirmation and reservation status. Tasks created from check-in, checkout, or inspection keep that reservation link.
 - Filter by: `status`, `taskType`, `priority`, lead/helper `staffId`, `dueAt`, board (`unassigned` | `mine` | `overdue`)
 - Sort by: `priority`, `dueAt`, `status`
 - Include task completion statistics and G3-style on-time %
@@ -598,13 +600,14 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 ---
 
 ### 17d-ii. Stock requests (`/admin/bar-management/stock-requests`)
-**Purpose**: Waiter submits replenishment lines; store approves (creates issue → bumps Received) or rejects
+**Purpose**: Waiter submits replenishment lines; store approves (creates issue → bumps Received) or rejects. Search by waiter, bar, item, or status.
 
 **Permission:** `beverages.read` to view/create own; `inventory.update` to approve/reject
 
 **Data Fetching:**
 - `listStockRequests`, `getStockRequest`
 - Mutations: `createStockRequest`, `cancelStockRequest`, `approveStockRequestLine`, `rejectStockRequest`
+- Pending and All recent stay as list filters. Search by waiter, bar, item, note, or status after two characters. Export uses the filtered rows.
 
 **Rendering Strategy: SSR**
 
@@ -631,6 +634,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 **Data Fetching:**
 - `getAllStoreTransactions`, `getStoreTransaction`
 - Mutations: `createStoreTransaction`, `updateStoreTransaction`, `deleteStoreTransaction`
+- The list loads those transactions, then pages them 10 rows at a time. Serial numbers continue across pages. Search by beverage or type.
 
 **Rendering Strategy: SSR**
 
@@ -1907,7 +1911,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 
 ### Performance Considerations
 
-- Use pagination for all list pages (default: 20-50 items per page)
+- Use pagination for all list pages. Shared tables show 10 rows per page, and serial numbers continue across pages.
 - Limit related entity queries (e.g., "last 10 reservations")
 - Use database indexes on foreign keys and frequently filtered fields
 - Consider caching for frequently accessed data (e.g., room types, menu items)

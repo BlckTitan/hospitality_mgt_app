@@ -6,6 +6,7 @@ import {
   overnightNightCount,
   overnightNightsOverlap,
   overnightBlocksShortStay,
+  checkedInStayBlocksNewStay,
   rangesOverlap,
   reminderDaysOf,
   stayKindOf,
@@ -91,6 +92,45 @@ describe("overnightBlocksShortStay", () => {
         "UTC",
       ),
     ).toBe(true);
+  });
+});
+
+describe("checkedInStayBlocksNewStay", () => {
+  const inHouse = {
+    stayKind: "overnight" as const,
+    status: "checked-in",
+    checkInDate: Date.UTC(2026, 2, 10),
+    checkOutDate: Date.UTC(2026, 2, 12),
+  };
+
+  it("blocks an overnight arrival on the checkout morning while the guest is still in", () => {
+    expect(
+      checkedInStayBlocksNewStay(
+        inHouse,
+        {
+          stayKind: "overnight",
+          checkInDate: Date.UTC(2026, 2, 12),
+          checkOutDate: Date.UTC(2026, 2, 14),
+        },
+        "UTC",
+        Date.UTC(2026, 2, 12, 9),
+      ),
+    ).toBe(true);
+  });
+
+  it("allows an overnight arrival after the in-house checkout date", () => {
+    expect(
+      checkedInStayBlocksNewStay(
+        inHouse,
+        {
+          stayKind: "overnight",
+          checkInDate: Date.UTC(2026, 2, 13),
+          checkOutDate: Date.UTC(2026, 2, 15),
+        },
+        "UTC",
+        Date.UTC(2026, 2, 11, 9),
+      ),
+    ).toBe(false);
   });
 });
 

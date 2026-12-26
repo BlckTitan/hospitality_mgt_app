@@ -341,7 +341,7 @@ export function FormComponent({
 
   const roomOptions = availableRooms.map((room: any) => ({
     value: room._id,
-    label: `${room.roomNumber} - ${room.roomType?.name || 'N/A'} (${room.status}${roomSaleNote(room)})`,
+    label: `${room.roomNumber} - ${room.roomType?.name || 'N/A'} (${room.occupiedByStay ? 'occupied' : room.status}${roomSaleNote(room)})`,
   }));
   if (roomId && !roomOptions.some((option) => option.value === roomId)) {
     roomOptions.unshift({

@@ -257,7 +257,13 @@ export const getOccupancyCalendar = query({
         const hk = hkByRoom.get(room._id) ?? [];
         const maintenanceDays = maintenanceDaysByRoom.get(room._id);
         const structurallyBlocked = room.status === 'out-of-order' || room.status === 'maintenance';
-        const gate = housekeepingSaleGate(room.status, hk);
+        const occupiedByStay = stays.some((row) => row.stay.status === 'checked-in');
+        const statusForGate = occupiedByStay
+          ? 'occupied'
+          : room.status === 'occupied'
+            ? 'available'
+            : room.status;
+        const gate = housekeepingSaleGate(statusForGate, hk, occupiedByStay);
         const hasOpenCheckout = gate.hasOpenCheckout;
 
         const cells = days.map((day) => {
@@ -307,7 +313,11 @@ export const getOccupancyCalendar = query({
           _id: room._id,
           roomNumber: room.roomNumber,
           floor: room.floor,
-          status: room.status,
+          status: occupiedByStay && room.status !== 'out-of-order' && room.status !== 'maintenance'
+            ? 'occupied'
+            : !occupiedByStay && room.status === 'occupied'
+              ? 'available'
+              : room.status,
           isActive: room.isActive,
           isReady: gate.isReady,
           housekeepingPhase: gate.housekeepingPhase,
