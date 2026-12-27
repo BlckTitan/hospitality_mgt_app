@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react';
 import { useQuery } from 'convex/react';
-import PaginationComponent from '../../../../../shared/pagination';
+import PaginationComponent, { clientTableRows } from '../../../../../shared/pagination';
 import { TableColumn } from '../../../../../shared/table';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
@@ -71,7 +71,7 @@ export default function Payrolls({ propertyId }: { propertyId: string }) {
         <PaginationComponent
           collectionName="payrolls"
           columns={tableColumns}
-          jointTableData={response?.success === true ? response.data : []}
+          jointTableData={clientTableRows(response)}
         />
       </Suspense>
     </div>

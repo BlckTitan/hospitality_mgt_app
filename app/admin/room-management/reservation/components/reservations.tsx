@@ -266,7 +266,7 @@ const Reservations = ({ propertyId, timeZone }: { propertyId: string; timeZone?:
         <PaginationComponent
           collectionName='reservations'
           columns={tableColumns}
-          jointTableData={(reservationData?.success === true) && rows}
+          jointTableData={reservationData === undefined ? null : rows}
           propertyId={propertyId}
           filterKey={status}
           emptyLabel={status === 'all' ? undefined : 'No reservations with this status.'}

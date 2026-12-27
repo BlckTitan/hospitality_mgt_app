@@ -29,7 +29,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Purpose**: Manage multiple properties (multi-tenant support)
 
 **Data Fetching:**
-- Fetch all `Property` records (with pagination)
+- Fetch all `Property` records, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Filter by `isActive` status and `country`
 - Include summary counts:
   - Total rooms per property
@@ -71,8 +71,8 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Purpose**: Manage system users and Clerk invitations
 
 **Data Fetching:**
-- Fetch all `User` records (with pagination), scoped to properties the caller can `users.read`
-- Fetch `pendingInvites` (pending / expired / revoked / accepted history)
+- Fetch all `User` records, scoped to properties the caller can `users.read`, then page them in the table like Store transactions. Serial numbers continue across pages.
+- Fetch `pendingInvites` (pending / expired / revoked / accepted history) the same way.
 - Filter by: `isActive`, email, name
 - Sort by: name, email, lastLoginAt
 
@@ -114,7 +114,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Purpose**: Manage RBAC roles and permissions
 
 **Data Fetching:**
-- Fetch all `Role` records (with pagination)
+- Fetch all `Role` records, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Include count of `UserRole` assignments per role
 - Filter by: `isSystemRole`, name
 - Sort by: name, createdAt
@@ -145,6 +145,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Data Fetching:**
 - `auditLogs` where `propertyId` is the selected property and `entityType` is `roles`, newest first (`listRoleChanges`)
 - Property picker when the caller can act at more than one property
+- Load more appends the next rows. Serial numbers continue down the list.
 
 **Rendering Strategy: SSR**
 - **Reason**: The trail is written in the same transaction as the role change and must show the latest row immediately
@@ -178,7 +179,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 - Receptionists do not see Action, and the create (+) button is disabled. A receptionist who also holds Administrator, Director, General Manager, Operations Manager, IT Manager, Manager, Assistant Manager, or Supervisor still sees Action and can create
 
 **Data Fetching:**
-- Fetch all `RoomType` records for current property (with pagination)
+- Fetch all `RoomType` records for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Include count of `Room` records per room type
 - Include active `RatePlan` count per room type
 - Filter by: `isActive`, name
@@ -219,7 +220,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 - Receptionists do not see Action, and the create (+) button is disabled. A receptionist who also holds Administrator, Director, General Manager, Operations Manager, IT Manager, Manager, Assistant Manager, or Supervisor still sees Action and can create
 
 **Data Fetching:**
-- Fetch all `Room` records for current property (with pagination)
+- Fetch all `Room` records for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Include joined `RoomType` data
 - Occupied means a guest is checked in. A stored `occupied` flag with no checked-in stay is shown as available. A checked-in stay is shown as occupied even if the stored flag is stale. Out-of-order and maintenance stay as set.
 - Include current `Reservation` status when a guest is checked in
@@ -306,7 +307,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Purpose**: Guest CRM — enrich profiles; not a required gate before booking
 
 **Data Fetching:**
-- Fetch all `Guest` records for current property (with pagination / name search)
+- Fetch all `Guest` records for current property, then page them in the table like Store transactions. Serial numbers continue across pages. Search by name, email, or phone.
 - Include count of `Reservation` records per guest (optional aggregate)
 - Include total revenue per guest (sum of `Reservation.totalAmount`) (optional)
 - Filter by: name, email, phone, `loyaltyNumber`
@@ -423,7 +424,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 **Permission:** `housekeeping.task.read` (create and assign: `housekeeping.task.assign`; front-desk request with no lead: `housekeeping.task.request`)
 
 **Data Fetching:**
-- Fetch all `HousekeepingTask` records for current property (with pagination)
+- Fetch all `HousekeepingTask` records for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Include joined `Room`, `RoomType`, linked `Reservation` (confirmation and status), and `taskAssignments` + `Employee`
 - The Stay column shows the linked confirmation and reservation status. Tasks created from check-in, checkout, or inspection keep that reservation link.
 - Filter by: `status`, `taskType`, `priority`, lead/helper `staffId`, `dueAt`, board (`unassigned` | `mine` | `overdue`)
@@ -524,7 +525,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 
 **Permission:** `beverages.read`; pay down needs `beverages.update`.
 
-**Data Fetching:** `listOrders`, `payDownTab`
+**Data Fetching:** `listOrders`, `payDownTab`. The list pages 10 rows at a time after filters are applied, so a page does not drop rows. Serial numbers continue across pages.
 
 **Rendering Strategy: SSR**
 
@@ -573,7 +574,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 **Permission:** `beverages.read`. Recording a sale for someone else is Administrator only. A waiter or bartender records only their own sales.
 
 **Data Fetching:**
-- `getMyTodayStock` — property timezone `logDate`; `listOnShiftSellers` with `includeEnded` so a finished shift can still close that day's sheet
+- `getMyTodayStock` — property timezone `logDate`; `listOnShiftSellers` with `includeEnded` so a finished shift can still close that day's sheet. The drink list pages 10 rows at a time. Serial numbers continue across pages.
 - Mutations: `addMyTodayBeverage`, `saveMyClosingStock`, `saveMyClosingStocks`, `finalizeMyToday` (optional `salesUserId` when several waiters are on shift)
 - Link to **Request stock** (`/admin/bar-management/stock-requests`)
 
@@ -594,6 +595,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 - `getBarDailyStockLogs`, `getPropertyDailyStockLogs`
 - `getMissedBarDaySetup`, `openMissedBarDay`, `addMissedBarBeverage`
 - Mutations: `updateUserStockLog`, `finalizeUserStockLog`, `finalizeUserStockLogs`, `reopenBarDayForCorrection`, `deleteUserStockLog`
+- Each bar group pages its rows in the table. Serial numbers continue across pages.
 
 **Rendering Strategy: SSR**
 
@@ -621,6 +623,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 **Data Fetching:**
 - `getAllStoreInventories`, `getStoreInventoryById`
 - Mutations: `createStoreInventory`, `updateStoreInventory`, `deleteStoreInventory`
+- The list loads those rows, then pages them in the table like Store transactions. Serial numbers continue across pages.
 
 **Rendering Strategy: SSR**
 
@@ -828,7 +831,7 @@ List screens above are live. The following keep target fetch/permission contract
 **Permission:** `restaurant.read` (`restaurant.create` / `restaurant.update` to open/settle)
 
 **Data Fetching:**
-- Fetch all `RestaurantOrder` records for current property (with pagination)
+- Fetch `RestaurantOrder` records for current property, then page them 10 rows at a time. Type filters are applied before paging so a page does not drop rows. Serial numbers continue across pages.
 - Include joined `RestaurantTable`, `Reservation`, and server `User` data
 - Include order total and status
 - Filter by: `orderType`, `status`, `openedAtDateKey`, `tableId`, `serverUserId`
@@ -1099,7 +1102,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Define the duty for a department (`shiftTemplates`): name, start clock, and length. `endTime` is the clock that length lands on. A bar is not chosen here.
 
 **Data Fetching:**
-- Fetch Department shifts for current property
+- Fetch Department shifts for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Include assigned staff count
 - **+** creates a template (start clock plus duration in hours and minutes, 15 minutes to 72 hours). Edit is `/admin/shift-management/templates/edit?template_id=`
 
@@ -1145,7 +1148,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Reassign who should work a roster day without changing Hours
 
 **Data Fetching:**
-- Fetch roster for selected date (assigned staff + existing `rosterSlots`)
+- Fetch roster for selected date (assigned staff + existing `rosterSlots`), then page them in the table like Store transactions. Serial numbers continue across pages.
 - Assign / clear Cover. Blocked if scheduled staff already started a Shift or has Hours, or covering staff already started a Shift that day
 
 **Related Entities:** `rosterSlots`, `staffs`, `shiftTemplates`, `shifts`, `hours`
@@ -1158,7 +1161,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: List actual working sessions (`shifts`). Same table as Attendance Tracker.
 
 **Data Fetching:**
-- Managers (`staff.read`): all property shifts. Employees (`payroll.timesheet.create` or `beverages.read`): own rows only (`employeeId` / `userId`)
+- Managers (`staff.read`): all property shifts. Employees (`payroll.timesheet.create` or `beverages.read`): own rows only (`employeeId` / `userId`). The list pages those rows in the table like Store transactions. Serial numbers continue across pages.
 - Employees cannot add, edit, delete, or Finalize
 - **+** is the unscheduled path (`staff.create`). Edit is `/admin/shift-management/shift/edit?shift_id=` (`staff.update`). **Finalize** (or End shift) drafts Hours. A daily duty is one session per date. A rotation duty is one session that may have started on an earlier date. Food & beverage rows show the bar beside the department.
 
@@ -1187,7 +1190,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Record and approve hours worked (Hours; schema: `hours`). Old `/admin/payroll-management/hours` redirects here.
 
 **Data Fetching:**
-- Fetch all Hours (`hours`) for current property (with pagination)
+- Fetch all Hours (`hours`) for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Include joined `staffs` data
 - Filter by: `status`, `workDate`, `employeeId`, `approvedBy`, `source`, locked vs unlocked
 - Sort by: `workDate` DESC, `status`
@@ -1227,7 +1230,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Record and approve time off. Unpaid time off reduces salary on the next payroll.
 
 **Data Fetching:**
-- Fetch Time off (`timeOff`) for current property (pagination)
+- Fetch Time off (`timeOff`) for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Join `staffs` and Time-off type (`timeOffTypes`)
 - Filter by: `status`, `employeeId`, `timeOffTypeId`, date range
 - Actions: create, approve, reject (approved unpaid leave prorates salary)
@@ -1244,7 +1247,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: List payrolls (each is one pay period). Button: **Start payroll** from a pay cycle.
 
 **Data Fetching:**
-- Fetch all Payroll records (`payrolls`) for current property (with pagination)
+- Fetch all Payroll records (`payrolls`) for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Include summary totals (gross pay, deductions, net pay)
 - Filter by: `status`, `payCycleId`, `payPeriodStart`, `payPeriodEnd`, `payDate`
 - Start payroll **from a Pay cycle** (period/cutoff/pay date copied)
@@ -1504,7 +1507,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Property cash-outflow ledger. Period totals by category (utilities, supplies, staff, maintenance, other) plus the paid list. Record expense for ad-hoc operating spend.
 
 **Data Fetching:**
-- Fetch `Expense` records for current property in the selected period (`expenseDate` range in property timezone)
+- Fetch `Expense` records for current property in the selected period (`expenseDate` range in property timezone), then page them in the table like Store transactions. Serial numbers continue across pages.
 - Period control: day / week / month / year (default today)
 - Summarize amounts by `category` for the same range
 - Include source label and link (`PropertyBill`, `Payroll`, `MaintenanceOrder`, `PurchaseOrder`, `Manual`)
@@ -1559,7 +1562,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Admin configures standing obligations (not per-invoice)
 
 **Data Fetching:**
-- Fetch `billAccounts` for current property
+- Fetch `billAccounts` for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Filter by: `billType`, `frequency`, `isActive`
 - Sort by: name
 
@@ -1577,7 +1580,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Purpose**: Capture period amounts/documents and mark paid
 
 **Data Fetching:**
-- Fetch `billPeriods` for current property (pagination)
+- Fetch `billPeriods` for current property, then page them in the table like Store transactions. Serial numbers continue across pages.
 - Include joined `billAccounts`
 - Include `billDocuments`
 - Filter by: `status`, `billType` (via account), `dueDate`, `periodStart`
@@ -1777,7 +1780,7 @@ Sidebar: **Dashboard** (`/admin/dashboard`, `reports.read` — hidden without it
 **Permission:** `system.audit`
 
 **Data Fetching:**
-- Fetch `AuditLog` records for the current property, or organization scope (with pagination)
+- Fetch `AuditLog` records for the current property, or organization scope. Load more appends the next rows. Serial numbers continue down the list.
 - Filter by category
 - Sort by: `timestamp` DESC
 

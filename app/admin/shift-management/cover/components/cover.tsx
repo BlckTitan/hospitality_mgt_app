@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
 import { TableColumn } from '../../../../../shared/table';
-import PaginationComponent from '../../../../../shared/pagination';
+import PaginationComponent, { clientTableRows } from '../../../../../shared/pagination';
 import { DEPARTMENT_LABELS, SHIFT_DEPARTMENTS } from './validation';
 
 type CoverRow = {
@@ -126,7 +126,7 @@ export default function Cover({
         <PaginationComponent
           collectionName="shifts"
           columns={tableColumns}
-          jointTableData={(roster?.success === true) && roster?.data}
+          jointTableData={clientTableRows(roster)}
         />
       </Suspense>
     </div>

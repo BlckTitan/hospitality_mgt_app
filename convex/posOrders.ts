@@ -471,7 +471,8 @@ async function collectPosOrders(
       .withIndex('by_propertyId_and_status_and_orderType', (q) =>
         q.eq('propertyId', propertyId).eq('status', args.status!).eq('orderType', args.orderType!),
       )
-      .collect();
+      .order('desc')
+      .take(2000);
   }
   if (args.status && args.dateKey) {
     return await ctx.db
@@ -482,13 +483,15 @@ async function collectPosOrders(
           .eq('status', args.status!)
           .eq('openedAtDateKey', args.dateKey!),
       )
-      .collect();
+      .order('desc')
+      .take(2000);
   }
   if (args.status) {
     return await ctx.db
       .query('orders')
       .withIndex('by_propertyId_status', (q) => q.eq('propertyId', propertyId).eq('status', args.status!))
-      .collect();
+      .order('desc')
+      .take(2000);
   }
   if (args.orderType) {
     return await ctx.db
@@ -496,7 +499,8 @@ async function collectPosOrders(
       .withIndex('by_propertyId_and_orderType', (q) =>
         q.eq('propertyId', propertyId).eq('orderType', args.orderType!),
       )
-      .collect();
+      .order('desc')
+      .take(2000);
   }
   if (args.dateKey) {
     return await ctx.db
@@ -504,12 +508,14 @@ async function collectPosOrders(
       .withIndex('by_propertyId_openedAtDateKey', (q) =>
         q.eq('propertyId', propertyId).eq('openedAtDateKey', args.dateKey!),
       )
-      .collect();
+      .order('desc')
+      .take(2000);
   }
   return await ctx.db
     .query('orders')
     .withIndex('by_propertyId', (q) => q.eq('propertyId', propertyId))
-    .collect();
+    .order('desc')
+    .take(2000);
 }
 
 async function posOrdersMatching(ctx: QueryCtx, orders: Doc<'orders'>[], term: string) {
@@ -591,7 +597,7 @@ export const listOrders = query({
       const owned = await ctx.db
         .query('orders')
         .withIndex('by_serverUserId', (q) => q.eq('serverUserId', auth.user._id))
-        .collect();
+        .take(2000);
       let orders = owned.filter((order) => matchesOrderListFilters(order, args));
       if (term) orders = await posOrdersMatching(ctx, orders, term);
       orders.sort((a, b) => b.openedAt - a.openedAt || b._creationTime - a._creationTime);
@@ -600,7 +606,8 @@ export const listOrders = query({
       return { success: true as const, ...sliced, page };
     }
     if (term) {
-      const orders = await collectPosOrders(ctx, args);
+      const collected = await collectPosOrders(ctx, args);
+      const orders = collected.filter((order) => matchesOrderListFilters(order, args));
       const matched = await posOrdersMatching(ctx, orders, term);
       matched.sort((a, b) => b.openedAt - a.openedAt || b._creationTime - a._creationTime);
       const sliced = offsetPage(matched, args.cursor, limit);
@@ -608,66 +615,12 @@ export const listOrders = query({
       return { success: true as const, ...sliced, page };
     }
 
-    const paginationOpts = { numItems: limit, cursor: args.cursor ?? null };
-    const propertyId = args.propertyId;
-
-    const pageResult =
-      args.status && args.orderType
-        ? await ctx.db
-            .query('orders')
-            .withIndex('by_propertyId_and_status_and_orderType', (q) =>
-              q.eq('propertyId', propertyId).eq('status', args.status!).eq('orderType', args.orderType!),
-            )
-            .order('desc')
-            .paginate(paginationOpts)
-        : args.status && args.dateKey
-          ? await ctx.db
-              .query('orders')
-              .withIndex('by_propertyId_status_openedAtDateKey', (q) =>
-                q
-                  .eq('propertyId', propertyId)
-                  .eq('status', args.status!)
-                  .eq('openedAtDateKey', args.dateKey!),
-              )
-              .order('desc')
-              .paginate(paginationOpts)
-          : args.status
-            ? await ctx.db
-                .query('orders')
-                .withIndex('by_propertyId_status', (q) =>
-                  q.eq('propertyId', propertyId).eq('status', args.status!),
-                )
-                .order('desc')
-                .paginate(paginationOpts)
-            : args.orderType
-              ? await ctx.db
-                  .query('orders')
-                  .withIndex('by_propertyId_and_orderType', (q) =>
-                    q.eq('propertyId', propertyId).eq('orderType', args.orderType!),
-                  )
-                  .order('desc')
-                  .paginate(paginationOpts)
-              : args.dateKey
-                ? await ctx.db
-                    .query('orders')
-                    .withIndex('by_propertyId_openedAtDateKey', (q) =>
-                      q.eq('propertyId', propertyId).eq('openedAtDateKey', args.dateKey!),
-                    )
-                    .order('desc')
-                    .paginate(paginationOpts)
-                : await ctx.db
-                    .query('orders')
-                    .withIndex('by_propertyId', (q) => q.eq('propertyId', propertyId))
-                    .order('desc')
-                    .paginate(paginationOpts);
-
-    const page = await Promise.all(pageResult.page.map((order) => enrichOrder(ctx, order)));
-    return {
-      success: true,
-      page,
-      isDone: pageResult.isDone,
-      continueCursor: pageResult.continueCursor,
-    };
+    const collected = await collectPosOrders(ctx, args);
+    const orders = collected.filter((order) => matchesOrderListFilters(order, args));
+    orders.sort((a, b) => b.openedAt - a.openedAt || b._creationTime - a._creationTime);
+    const sliced = offsetPage(orders, args.cursor, limit);
+    const page = await Promise.all(sliced.page.map((order) => enrichOrder(ctx, order)));
+    return { success: true as const, ...sliced, page };
   },
 });
 

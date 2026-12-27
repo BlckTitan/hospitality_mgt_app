@@ -17,12 +17,16 @@ import {
   finalizeOpenBarShifts,
   finalizeOpenPriorShifts,
   isStockCorrectionOpen,
-  lastFinalizedClosingStock,
+  barBooksOnDate,
+  carryGapMessage,
+  expectedCarryOverDrinks,
+  isUncountedZeroOpening,
   latestPriorBarBooks,
   openBarBookLine,
   openPriorBarBooks,
   openPriorShifts,
   priorStockHandoverBlock,
+  sheetCarryGap,
   propertyDateKey,
   resolveViewDateKey,
   refreshSalesSummariesForLog,
@@ -953,6 +957,13 @@ export const finalizeUserStockLog = mutation({
       if (!existingLog.barId) {
         return { success: false, message: 'This stock row is not on a bar' };
       }
+      const incomplete = await refuseIncompleteSheet(
+        ctx,
+        existingLog.propertyId,
+        existingLog.barId,
+        existingLog.logDate,
+      );
+      if (incomplete) return { success: false, message: incomplete };
       const seller = await sellerForLogWrite(ctx, auth, existingLog, args.salesUserId);
       if (seller.ok === false && !isStockCorrectionOpen(existingLog)) {
         return { success: false, message: seller.message };
@@ -1018,6 +1029,8 @@ export const finalizeUserStockLogs = mutation({
         if (!log.barId) {
           return { success: false, message: 'This stock row is not on a bar', finalized: 0 };
         }
+        const incomplete = await refuseIncompleteSheet(ctx, log.propertyId, log.barId, log.logDate);
+        if (incomplete) return { success: false, message: incomplete, finalized: 0 };
         const deniedCorrection = correctionDenied(auth, log);
         if (deniedCorrection) return { success: false, message: deniedCorrection, finalized: 0 };
         const seller = await sellerForLogWrite(ctx, auth, log, args.salesUserId);
@@ -1176,6 +1189,43 @@ export const getMyTodayStock = query({
         openPriorShifts: openShifts,
         beverages: beverages.filter((row) => row.isActive),
         bars,
+        carryGaps: await Promise.all(
+          targetIds.map(async (barId) => ({
+            barId,
+            ...(await sheetCarryGap(ctx, {
+              propertyId: args.propertyId,
+              barId,
+              logDate,
+            })),
+          })),
+        ),
+        priorCarryGaps: viewingToday
+          ? await Promise.all(
+              targetIds.map(async (barId) => {
+                const priorBooks = await latestPriorBarBooks(ctx, { barId, beforeDate: today });
+                const priorDate = priorBooks[0]?.logDate;
+                if (!priorDate) {
+                  return {
+                    barId,
+                    logDate: '',
+                    expectedCount: 0,
+                    presentCount: 0,
+                    missing: [],
+                    zeroCloses: [],
+                  };
+                }
+                return {
+                  barId,
+                  logDate: priorDate,
+                  ...(await sheetCarryGap(ctx, {
+                    propertyId: args.propertyId,
+                    barId,
+                    logDate: priorDate,
+                  })),
+                };
+              }),
+            )
+          : [],
       },
     };
   },
@@ -1258,151 +1308,266 @@ export const addMyTodayBeverage = mutation({
 
 const AUTOFILL_BATCH = 30;
 
+type CarryFillResult = {
+  success: boolean;
+  message: string;
+  added: number;
+  repaired: number;
+  remaining: number;
+  expectedCount: number;
+  presentCount: number;
+  missing: Array<{ beverageId: Id<'beverages'>; name: string; closingStock: number }>;
+  zeroCloses: Array<{ beverageId: Id<'beverages'>; name: string; closingStock: number }>;
+};
+
+function emptyCarryFill(message: string, success = false): CarryFillResult {
+  return {
+    success,
+    message,
+    added: 0,
+    repaired: 0,
+    remaining: 0,
+    expectedCount: 0,
+    presentCount: 0,
+    missing: [],
+    zeroCloses: [],
+  };
+}
+
+function zeroCloseNote(zeroCloses: CarryFillResult['zeroCloses']): string {
+  if (zeroCloses.length === 0) return '';
+  const names = zeroCloses.map((drink) => drink.name);
+  const label =
+    names.length === 1
+      ? names[0]
+      : names.length === 2
+        ? `${names[0]} and ${names[1]}`
+        : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+  return zeroCloses.length === 1
+    ? ` ${label} closed at zero and was not carried.`
+    : ` ${zeroCloses.length} drinks closed at zero and were not carried: ${label}.`;
+}
+
+/** Add missing carry-over drinks and repair uncounted rows that opened at zero. */
+async function fillBarCarryOver(
+  ctx: MutationCtx,
+  args: {
+    propertyId: Id<'properties'>;
+    barId: Id<'bars'>;
+    logDate: string;
+    operatorUserId: Id<'users'>;
+    recordedByUserId: Id<'users'>;
+    shiftId?: Id<'shifts'>;
+  },
+): Promise<CarryFillResult> {
+  const books = await barBooksOnDate(ctx, args.barId, args.logDate);
+  const byBeverage = new Map(books.map((book) => [book.beverageId, book]));
+  const { expected, zeroCloses } = await expectedCarryOverDrinks(ctx, {
+    propertyId: args.propertyId,
+    barId: args.barId,
+    beforeDate: args.logDate,
+  });
+
+  const repairedLogs = [];
+  let repaired = 0;
+  for (const drink of expected) {
+    const existing = byBeverage.get(drink.beverageId);
+    if (!existing || !isUncountedZeroOpening(existing)) continue;
+    const beverage = await ctx.db.get(drink.beverageId);
+    if (!beverage) continue;
+    const unitCost = existing.unitCostAtSale ?? (await resolveBeverageUnitCost(ctx, beverage));
+    const sales = derivedSales(drink.closingStock, drink.closingStock, beverage.unitPrice, unitCost);
+    await ctx.db.patch(existing._id, {
+      openingStock: drink.closingStock,
+      totalStock: drink.closingStock,
+      closingStock: drink.closingStock,
+      ...sales,
+      lastUpdatedAt: Date.now(),
+    });
+    repaired += 1;
+    repairedLogs.push({
+      ...existing,
+      openingStock: drink.closingStock,
+      totalStock: drink.closingStock,
+      closingStock: drink.closingStock,
+      ...sales,
+    });
+  }
+
+  const missing = expected.filter((drink) => !byBeverage.has(drink.beverageId));
+  const inserted = [];
+  let considered = 0;
+  for (const drink of missing) {
+    if (inserted.length >= AUTOFILL_BATCH) break;
+    considered += 1;
+    const beverage = await ctx.db.get(drink.beverageId);
+    if (!beverage) continue;
+    await openBarBookLine(ctx, {
+      propertyId: args.propertyId,
+      barId: args.barId,
+      beverageId: drink.beverageId,
+      logDate: args.logDate,
+      operatorUserId: args.operatorUserId,
+      recordedByUserId: args.recordedByUserId,
+      shiftId: args.shiftId,
+      openingStock: drink.closingStock,
+      unitCost: await resolveBeverageUnitCost(ctx, beverage),
+      unitPrice: beverage.unitPrice,
+    });
+    inserted.push({
+      propertyId: args.propertyId,
+      barId: args.barId,
+      userId: args.operatorUserId,
+      beverageId: drink.beverageId,
+      logDate: args.logDate,
+      salesQuantity: 0,
+      salesValue: 0,
+      cogsValue: 0,
+      wasteQuantity: 0,
+      compQuantity: 0,
+    });
+  }
+  await refreshSalesSummariesForLogs(ctx, [...repairedLogs, ...inserted]);
+
+  const gap = await sheetCarryGap(ctx, {
+    propertyId: args.propertyId,
+    barId: args.barId,
+    logDate: args.logDate,
+  });
+  const remaining = Math.max(0, missing.length - considered);
+  const added = inserted.length;
+  const zeroNote = zeroCloseNote(zeroCloses);
+
+  if (gap.expectedCount === 0 && books.length === 0 && added === 0 && repaired === 0) {
+    return {
+      ...emptyCarryFill('No carry-over stock found for this bar. Add a beverage manually.'),
+      zeroCloses,
+    };
+  }
+  if (added === 0 && repaired === 0 && gap.missing.length === 0) {
+    return {
+      success: true,
+      message: `Carry-over drinks are already on this day's log.${zeroNote}`,
+      added: 0,
+      repaired: 0,
+      remaining: 0,
+      expectedCount: gap.expectedCount,
+      presentCount: gap.presentCount,
+      missing: [],
+      zeroCloses,
+    };
+  }
+  if (added === 0 && repaired === 0) {
+    return {
+      success: false,
+      message: carryGapMessage(gap, args.logDate) ?? 'No active carry-over drinks to add. Add a beverage manually.',
+      added: 0,
+      repaired: 0,
+      remaining,
+      expectedCount: gap.expectedCount,
+      presentCount: gap.presentCount,
+      missing: gap.missing,
+      zeroCloses,
+    };
+  }
+
+  const presentLabel = `${gap.presentCount} of ${gap.expectedCount}`;
+  const parts = [];
+  if (added > 0) parts.push(added === 1 ? '1 drink added' : `${added} drinks added`);
+  if (repaired > 0) parts.push(repaired === 1 ? '1 opening repaired' : `${repaired} openings repaired`);
+  const message =
+    remaining > 0
+      ? `Opened ${presentLabel} drinks from the previous close. ${parts.join(', ')}. ${remaining} more still to add.`
+      : gap.missing.length > 0
+        ? `Opened ${presentLabel} drinks from the previous close. ${parts.join(', ')}. ${gap.missing.length} still missing.`
+        : `Opened ${presentLabel} drinks from the previous close.${zeroNote}`;
+  return {
+    success: gap.missing.length === 0 || remaining > 0,
+    message,
+    added,
+    repaired,
+    remaining,
+    expectedCount: gap.expectedCount,
+    presentCount: gap.presentCount,
+    missing: gap.missing,
+    zeroCloses,
+  };
+}
+
+async function refuseIncompleteSheet(
+  ctx: MutationCtx | QueryCtx,
+  propertyId: Id<'properties'>,
+  barId: Id<'bars'>,
+  logDate: string,
+) {
+  const gap = await sheetCarryGap(ctx, { propertyId, barId, logDate });
+  return carryGapMessage(gap, logDate);
+}
+
 export const autofillMyToday = mutation({
   access: { permission: 'fnb.create', propertyArg: "propertyId" },
   args: {
     propertyId: v.id('properties'),
     barId: v.id('bars'),
     salesUserId: v.optional(v.id('users')),
+    logDate: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const auth = ctx.caller;
     const denied = await assertCanOperateBar(ctx, auth, args.barId);
-    if (denied) return { success: false as const, message: denied, added: 0, remaining: 0 };
-    const logDate = await propertyDateKey(ctx, args.propertyId);
+    if (denied) return emptyCarryFill(denied);
+    const today = await propertyDateKey(ctx, args.propertyId);
+    const logDate = args.logDate?.trim() || today;
     const bar = await ctx.db.get(args.barId);
     if (!bar || bar.propertyId !== args.propertyId || !bar.isActive) {
-      return {
-        success: false as const,
-        message: 'Bar does not exist or does not belong to this property',
-        added: 0,
-        remaining: 0,
-      };
+      return emptyCarryFill('Bar does not exist or does not belong to this property');
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(logDate) || logDate > today) {
+      return emptyCarryFill('Choose today or the previous open shift');
     }
 
-    const todayRows = await ctx.db
-      .query('userStockLogs')
-      .withIndex('by_barId_date', (q) => q.eq('barId', args.barId).eq('logDate', logDate))
-      .collect();
+    const books = await barBooksOnDate(ctx, args.barId, logDate);
+    if (books.some((log) => log.isFinalized && !isStockCorrectionOpen(log))) {
+      return emptyCarryFill(
+        logDate === today ? 'Today is already finalized for this bar' : 'That day is already finalized for this bar',
+      );
+    }
+
+    const correction = await correctionDayMessage(ctx, args.barId, logDate);
+    if (correction) {
+      if (!hasPropertyPermission(auth, args.propertyId, REOPEN_PERMISSION)) {
+        return emptyCarryFill(correction);
+      }
+    } else if (logDate !== today) {
+      const priorBooks = await latestPriorBarBooks(ctx, { barId: args.barId, beforeDate: today });
+      if (priorBooks[0]?.logDate !== logDate || priorBooks.every((log) => log.isFinalized)) {
+        return emptyCarryFill('Only today or the previous open shift can be filled from the prior close');
+      }
+    }
+
     const blocked = await priorStockHandoverBlock(ctx, {
       barId: args.barId,
       beforeDate: logDate,
       action: "opening today's stock",
     });
-    if (blocked) return { success: false as const, message: blocked, added: 0, remaining: 0 };
-    const correction = await correctionDayMessage(ctx, args.barId, logDate);
-    if (correction) return { success: false as const, message: correction, added: 0, remaining: 0 };
+    if (blocked) return emptyCarryFill(blocked);
+
     const seller = await sellerForBarWrite(ctx, auth, {
       propertyId: args.propertyId,
       barId: args.barId,
       logDate,
       salesUserId: args.salesUserId,
     });
-    if (seller.ok === false) {
-      return { success: false as const, message: seller.message, added: 0, remaining: 0 };
-    }
+    if (seller.ok === false) return emptyCarryFill(seller.message);
 
-    if (todayRows.some((log) => log.holder === 'bar' && log.isFinalized)) {
-      return { success: false as const, message: 'Today is already finalized for this bar', added: 0, remaining: 0 };
-    }
-
-    const already = new Set(
-      todayRows.filter((log) => log.holder === 'bar').map((log) => log.beverageId),
-    );
-    const priorBooks = await latestPriorBarBooks(ctx, { barId: args.barId, beforeDate: logDate });
-    const candidates: Array<{ beverageId: Id<'beverages'>; closingStock: number }> = [];
-    if (priorBooks.length > 0) {
-      for (const book of priorBooks) {
-        if (already.has(book.beverageId) || !book.isFinalized || book.closingStock <= 0) continue;
-        candidates.push({ beverageId: book.beverageId, closingStock: book.closingStock });
-      }
-    } else {
-      const beverages = await ctx.db
-        .query('beverages')
-        .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
-        .collect();
-      for (const beverage of beverages) {
-        if (!beverage.isActive || already.has(beverage._id)) continue;
-        const closingStock = await lastFinalizedClosingStock(ctx, {
-          barId: args.barId,
-          beverageId: beverage._id,
-          beforeDate: logDate,
-        });
-        if (closingStock > 0) candidates.push({ beverageId: beverage._id, closingStock });
-      }
-    }
-    if (candidates.length === 0) {
-      return already.size > 0
-        ? { success: true as const, message: 'Carry-over drinks are already on today\'s log', added: 0, remaining: 0 }
-        : {
-            success: false as const,
-            message: 'No carry-over stock found for this bar. Add a beverage manually.',
-            added: 0,
-            remaining: 0,
-          };
-    }
-
-    const inserted: Array<{
-      propertyId: Id<'properties'>;
-      barId: Id<'bars'>;
-      userId: Id<'users'>;
-      beverageId: Id<'beverages'>;
-      logDate: string;
-      salesQuantity: number;
-      salesValue: number;
-      cogsValue: number;
-      wasteQuantity: number;
-      compQuantity: number;
-    }> = [];
-    let considered = 0;
-    for (const candidate of candidates) {
-      if (inserted.length >= AUTOFILL_BATCH) break;
-      considered += 1;
-      const beverage = await ctx.db.get(candidate.beverageId);
-      if (!beverage) continue;
-      await openBarBookLine(ctx, {
-        propertyId: args.propertyId,
-        barId: args.barId,
-        beverageId: candidate.beverageId,
-        logDate,
-        operatorUserId: seller.seller.userId,
-        recordedByUserId: auth.user._id,
-        shiftId: seller.seller.shiftId,
-        openingStock: candidate.closingStock,
-        unitCost: await resolveBeverageUnitCost(ctx, beverage),
-        unitPrice: beverage.unitPrice,
-      });
-      inserted.push({
-        propertyId: args.propertyId,
-        barId: args.barId,
-        userId: seller.seller.userId,
-        beverageId: candidate.beverageId,
-        logDate,
-        salesQuantity: 0,
-        salesValue: 0,
-        cogsValue: 0,
-        wasteQuantity: 0,
-        compQuantity: 0,
-      });
-    }
-    await refreshSalesSummariesForLogs(ctx, inserted);
-
-    const remaining = candidates.length - considered;
-    const added = inserted.length;
-    if (added === 0) {
-      return {
-        success: false as const,
-        message: 'No active carry-over drinks to add. Add a beverage manually.',
-        added: 0,
-        remaining: 0,
-      };
-    }
-    const drinkLabel = added === 1 ? '1 drink' : `${added} drinks`;
-    const message =
-      remaining > 0
-        ? `Opened today from the previous shift's close for ${drinkLabel}. ${remaining} more still to add.`
-        : `Opened today from the previous shift's close for ${drinkLabel}`;
-    return { success: true as const, message, added, remaining };
+    return fillBarCarryOver(ctx, {
+      propertyId: args.propertyId,
+      barId: args.barId,
+      logDate,
+      operatorUserId: seller.seller.userId,
+      recordedByUserId: auth.user._id,
+      shiftId: seller.seller.shiftId,
+    });
   },
 });
 
@@ -1565,94 +1730,28 @@ export const openMissedBarDay = mutation({
     const gate = await missedDayGate(ctx, args);
     if (!gate.ok) return { success: false, message: gate.message, added: 0, remaining: 0 };
 
-    const already = new Set(gate.books.map((log) => log.beverageId));
-    const priorBooks = await latestPriorBarBooks(ctx, { barId: args.barId, beforeDate: args.logDate });
-    const candidates: Array<{ beverageId: Id<'beverages'>; closingStock: number }> = [];
-    if (priorBooks.length > 0) {
-      for (const book of priorBooks) {
-        if (already.has(book.beverageId) || !book.isFinalized || book.closingStock <= 0) continue;
-        const beverage = await ctx.db.get(book.beverageId);
-        if (!beverage?.isActive) continue;
-        candidates.push({ beverageId: book.beverageId, closingStock: book.closingStock });
-      }
-    } else {
-      const beverages = await ctx.db
-        .query('beverages')
-        .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
-        .take(300);
-      for (const beverage of beverages) {
-        if (!beverage.isActive || already.has(beverage._id)) continue;
-        const closingStock = await lastFinalizedClosingStock(ctx, {
-          barId: args.barId,
-          beverageId: beverage._id,
-          beforeDate: args.logDate,
-        });
-        if (closingStock > 0) candidates.push({ beverageId: beverage._id, closingStock });
-      }
-    }
-    if (candidates.length === 0) {
-      return already.size > 0
-        ? { success: true, message: 'Carry-over drinks are already on this day', added: 0, remaining: 0 }
-        : {
-            success: false,
-            message: 'No carry-over stock found for this bar. Add a drink from the paper sheet.',
-            added: 0,
-            remaining: 0,
-          };
-    }
     const seller = await missedDaySeller(ctx, args);
     if (!seller.ok) return { success: false, message: seller.message, added: 0, remaining: 0 };
 
-    const inserted = [];
-    let considered = 0;
-    for (const candidate of candidates) {
-      if (inserted.length >= AUTOFILL_BATCH) break;
-      considered += 1;
-      const beverage = await ctx.db.get(candidate.beverageId);
-      if (!beverage || !beverage.isActive) continue;
-      await openBarBookLine(ctx, {
-        propertyId: args.propertyId,
-        barId: args.barId,
-        beverageId: candidate.beverageId,
-        logDate: args.logDate,
-        operatorUserId: seller.seller.userId,
-        recordedByUserId: access.auth.user._id,
-        shiftId: seller.seller.shiftId,
-        openingStock: candidate.closingStock,
-        unitCost: await resolveBeverageUnitCost(ctx, beverage),
-        unitPrice: beverage.unitPrice,
-      });
-      inserted.push({
-        propertyId: args.propertyId,
-        barId: args.barId,
-        userId: seller.seller.userId,
-        beverageId: candidate.beverageId,
-        logDate: args.logDate,
-        salesQuantity: 0,
-        salesValue: 0,
-        cogsValue: 0,
-        wasteQuantity: 0,
-        compQuantity: 0,
-      });
-    }
-    await refreshSalesSummariesForLogs(ctx, inserted);
-    const remaining = candidates.length - considered;
-    const added = inserted.length;
-    if (added === 0) {
+    const filled = await fillBarCarryOver(ctx, {
+      propertyId: args.propertyId,
+      barId: args.barId,
+      logDate: args.logDate,
+      operatorUserId: seller.seller.userId,
+      recordedByUserId: access.auth.user._id,
+      shiftId: seller.seller.shiftId,
+    });
+    if (filled.added === 0 && filled.repaired === 0) {
       await closePastBarShiftWhenSheetIsClosed(ctx, args.propertyId, args.barId, args.logDate);
-      return {
-        success: false,
-        message: 'No active carry-over drinks to add. Add a drink from the paper sheet.',
-        added: 0,
-        remaining: 0,
-      };
     }
-    const drinkLabel = added === 1 ? '1 drink' : `${added} drinks`;
-    const message =
-      remaining > 0
-        ? `Opened ${args.logDate} from the previous close for ${drinkLabel}. ${remaining} more still to add.`
-        : `Opened ${args.logDate} from the previous close for ${drinkLabel}. Enter the paper count, then finalize the day.`;
-    return { success: true, message, added, remaining };
+    return {
+      success: filled.success,
+      message: filled.success
+        ? `${filled.message} Enter the paper count, then finalize the day.`
+        : filled.message,
+      added: filled.added,
+      remaining: filled.remaining,
+    };
   },
 });
 
@@ -1936,6 +2035,8 @@ export const finalizeMyToday = mutation({
     if (logs.length === 0) {
       return { success: false, message: 'No stock logs to finalize for today' };
     }
+    const incompleteToday = await refuseIncompleteSheet(ctx, args.propertyId, args.barId, logDate);
+    if (incompleteToday) return { success: false, message: incompleteToday };
     const corrections = logs.filter((log) => isStockCorrectionOpen(log));
     const staffLogs = logs.filter((log) => !isStockCorrectionOpen(log));
     const staffOpen = staffLogs.filter((log) => !log.isFinalized);
@@ -1998,6 +2099,13 @@ export const finalizeMyPriorDay = mutation({
         ? { success: true, message: 'The previous shift is closed' }
         : { success: false, message: 'The previous shift is already closed' };
     }
+    const incompletePrior = await refuseIncompleteSheet(
+      ctx,
+      args.propertyId,
+      args.barId,
+      staffOpen[0].logDate,
+    );
+    if (incompletePrior) return { success: false, message: incompletePrior };
     const seller = await sellerForBarWrite(ctx, auth, {
       propertyId: args.propertyId,
       barId: args.barId,

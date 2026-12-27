@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { api } from '../../../../convex/_generated/api';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { TableColumn } from '../../../../shared/table';
-import PaginationComponent from '../../../../shared/pagination';
+import PaginationComponent, { clientTableRows } from '../../../../shared/pagination';
 import { usePermissions } from '../../../../hooks/usePermissions';
 import { billTypeLabel, formatUtcDate, frequencyLabel } from './labels';
 
@@ -95,7 +95,7 @@ export function BillAccounts({ currentPropertyId }: { currentPropertyId: Id<'pro
         <PaginationComponent
           collectionName='billAccounts'
           columns={columns}
-          jointTableData={accounts?.data ?? []}
+          jointTableData={clientTableRows(accounts)}
         />
       </Suspense>
     </div>

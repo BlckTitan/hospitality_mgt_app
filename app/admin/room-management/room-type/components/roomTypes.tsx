@@ -3,12 +3,13 @@ import { FcDocument, FcEmptyTrash } from "react-icons/fc";
 import { MdEditDocument } from "react-icons/md";
 import { Button } from '../../../../../shared/button';
 import { Suspense } from "react";
+import { useQuery } from "convex/react";
 import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { TableColumn } from "../../../../../shared/table";
-import PaginationComponent from "../../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../../shared/pagination";
 import ImageThumbnail from "../../../../../shared/imageThumbnail";
 import { formatPropertyMoney, usePropertyCurrency } from "../../../inventory-management/components/money";
 import { usePermissions } from "../../../../../hooks/usePermissions";
@@ -29,6 +30,9 @@ interface RoomTypeProps {
 }
 
 const RoomTypes = ({ propertyId }: { propertyId: string }) => {
+  const roomTypeData = useQuery(api.roomTypes.getAllRoomTypes, {
+    propertyId: propertyId as Id<'properties'>,
+  });
   const removeRoomType = useMutation(api.roomTypes.deleteRoomType);
   const currency = usePropertyCurrency(propertyId);
   const { roles, isLoading: permissionsLoading } = usePermissions();
@@ -149,6 +153,7 @@ const RoomTypes = ({ propertyId }: { propertyId: string }) => {
           collectionName='roomTypes'
           columns={showActions ? tableColumns : tableColumns.filter((column) => column.label !== 'Action')}
           propertyId={propertyId}
+          jointTableData={clientTableRows(roomTypeData)}
         />
       </Suspense>
     </div>

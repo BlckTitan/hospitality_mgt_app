@@ -30,10 +30,18 @@ const inviteStatusValidator = v.union(
 );
 
 export const getAllUsers = query({
-  access: { permission: "users.read", propertyArg: "propertyId" },
+  access: { permission: "users.read" },
   args: { propertyId: v.optional(v.id("properties")) },
   handler: async (ctx, args) => {
     const auth = ctx.caller;
+    if (args.propertyId) {
+      if (!auth.propertyIds.includes(args.propertyId)) {
+        return { success: false, data: [], message: "Unauthorized: no access to this property" };
+      }
+      if (!hasGranularPermission(scopeAuthContextToProperty(auth, args.propertyId), "users.read")) {
+        return { success: false, data: [], message: "Unauthorized" };
+      }
+    }
     const propertyIds = args.propertyId
       ? [args.propertyId]
       : auth.propertyIds.filter((id) =>
@@ -45,7 +53,7 @@ export const getAllUsers = query({
         const userRoles = await ctx.db
           .query("userRoles")
           .withIndex("by_propertyId", (q) => q.eq("propertyId", propertyId))
-          .collect();
+          .take(2000);
         for (const userRole of userRoles) userIds.add(userRole.userId);
       }
       const users = (await Promise.all([...userIds].map((userId) => ctx.db.get(userId)))).filter(
@@ -769,17 +777,33 @@ export const createPendingInvite = mutation({
 });
 
 export const getPendingInvites = query({
-  access: { permission: "users.read", propertyArg: "propertyId" },
+  access: { permission: "users.read" },
   args: { propertyId: v.optional(v.id("properties")) },
   handler: async (ctx, args) => {
+    const auth = ctx.caller;
+    if (args.propertyId) {
+      if (!auth.propertyIds.includes(args.propertyId)) {
+        return { success: false, data: [], message: "Unauthorized: no access to this property" };
+      }
+      if (!hasGranularPermission(scopeAuthContextToProperty(auth, args.propertyId), "users.read")) {
+        return { success: false, data: [], message: "Unauthorized" };
+      }
+    }
 
     try {
-      const invites = args.propertyId
-        ? await ctx.db
-            .query("pendingInvites")
-            .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId!))
-            .collect()
-        : await ctx.db.query("pendingInvites").collect();
+      const propertyIds = args.propertyId
+        ? [args.propertyId]
+        : auth.propertyIds.filter((id) =>
+            hasGranularPermission(scopeAuthContextToProperty(auth, id), "users.read"),
+          );
+      const invites: Doc<"pendingInvites">[] = [];
+      for (const propertyId of propertyIds) {
+        const page = await ctx.db
+          .query("pendingInvites")
+          .withIndex("by_propertyId", (q) => q.eq("propertyId", propertyId))
+          .take(500);
+        invites.push(...page);
+      }
 
       const enrichedInvites = await Promise.all(
         invites.map(async (invite) => {

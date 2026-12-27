@@ -210,6 +210,11 @@ export default function MyStock() {
   )
   const priorShiftNames = [...new Set(openShiftsForBar.map((shift) => shift.name))]
   const priorHold = priorForBar.length > 0 || openShiftsForBar.length > 0
+  const carryGap = (data?.carryGaps ?? []).find((gap) => gap.barId === selectedBarId)
+  const priorCarryGap = (data?.priorCarryGaps ?? []).find((gap) => gap.barId === selectedBarId)
+  const missingToday = carryGap?.missing ?? []
+  const missingPrior = priorCarryGap?.missing ?? []
+  const zeroClosesToday = carryGap?.zeroCloses ?? []
   const priorCloseMessage =
     priorForBar.length > 0
       ? `Finalize ${priorForBar[0]?.logDate ?? 'the previous date'} ${priorBarName} stock for ${priorWho} before the next shift sells or autofills.`
@@ -256,8 +261,13 @@ export default function MyStock() {
     if ((data?.openPriorShifts ?? []).some((shift) => shift.barId === selectedBarId)) return
     const barLogs = (todayLogs ?? []).filter((log) => log.barId === selectedBarId)
     if (barLogs.some((log) => log.isFinalized || isAdminCorrection(log))) return
-    const key = `${currentPropertyId}:${selectedBarId}:${data.logDate}`
+    const missingCount = (data?.carryGaps ?? []).find((gap) => gap.barId === selectedBarId)?.missing.length ?? 0
+    const key = `${currentPropertyId}:${selectedBarId}:${data.logDate}:${barLogs.length}:${missingCount}`
     if (carryKey.current === key) return
+    if (missingCount === 0 && barLogs.length > 0 && carryKey.current.startsWith(`${currentPropertyId}:${selectedBarId}:${data.logDate}:`)) {
+      carryKey.current = key
+      return
+    }
     carryKey.current = key
     const run = carryRun.current + 1
     carryRun.current = run
@@ -280,14 +290,14 @@ export default function MyStock() {
             if (!quiet && carryRun.current === run) toast.error(response.message)
             break
           }
-          if ((response.remaining ?? 0) === 0) break
-        }
-        if (carryRun.current === run && added > 0) {
-          toast.success(
-            added === 1
-              ? "Today's opening stock is the previous shift's close"
-              : `Today's opening stock is the previous shift's close for ${added} drinks`,
-          )
+          if ((response.remaining ?? 0) === 0) {
+            if (carryRun.current === run && (response.missing?.length ?? 0) > 0) {
+              toast.error(response.message)
+            } else if (carryRun.current === run && added > 0) {
+              toast.success(response.message)
+            }
+            break
+          }
         }
       } catch (error: any) {
         if (carryRun.current === run) {
@@ -298,7 +308,7 @@ export default function MyStock() {
         if (carryRun.current === run) setAutofilling(false)
       }
     })()
-  }, [autofillToday, currentPropertyId, data?.logDate, data?.openPriorShifts, data?.today, logDate, priorLogs, salesRoster, salesUserId, selectedBarId, todayLogs])
+  }, [autofillToday, currentPropertyId, data?.carryGaps, data?.logDate, data?.openPriorShifts, data?.today, logDate, priorLogs, salesRoster, salesUserId, selectedBarId, todayLogs])
 
   const availableBeverages = useMemo(() => {
     const used = new Set(logs.map((log) => log.beverageId))
@@ -345,33 +355,52 @@ export default function MyStock() {
   const priorStaff = priorForBar.filter((log) => !isAdminCorrection(log))
   const priorCorrection = priorForBar.filter((log) => isAdminCorrection(log))
 
-  const handleAutofill = async () => {
-    if (!viewingToday) return
+  const fillCarryOver = async (targetDate?: string) => {
     if (!currentPropertyId || !selectedBarId) {
       toast.error('Select a bar first')
       return
     }
+    try {
+      setAutofilling(true)
+      let added = 0
+      let lastMessage = ''
+      for (let pass = 0; pass < 20; pass += 1) {
+        const response = await autofillToday({
+          propertyId: currentPropertyId as Id<'properties'>,
+          barId: selectedBarId as Id<'bars'>,
+          ...(targetDate ? { logDate: targetDate } : {}),
+          ...salesChoice,
+        })
+        added += (response.added ?? 0) + (response.repaired ?? 0)
+        lastMessage = response.message
+        if (response.success === false) {
+          toast.error(response.message)
+          return
+        }
+        if ((response.remaining ?? 0) === 0) {
+          if ((response.missing?.length ?? 0) > 0) toast.error(response.message)
+          else toast.success(response.message)
+          return
+        }
+      }
+      if (added > 0) toast.success(lastMessage || `Opened ${added} drinks from the previous close`)
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to autofill stock from the previous close')
+    } finally {
+      setAutofilling(false)
+    }
+  }
+
+  const handleAutofill = async () => {
+    if (!viewingToday) return
     if (
       !confirm(
-        'Fill any drinks still missing from today using yesterday\'s closing stock? Drinks already on today\'s log stay as they are.',
+        'Fill any drinks still missing from today using the previous close? Drinks already on today\'s log stay as they are.',
       )
     ) {
       return
     }
-    try {
-      setAutofilling(true)
-      const response = await autofillToday({
-        propertyId: currentPropertyId as Id<'properties'>,
-        barId: selectedBarId as Id<'bars'>,
-        ...salesChoice,
-      })
-      if (response.success === false) toast.error(response.message)
-      else toast.success(response.message)
-    } catch (error: any) {
-      toast.error(error?.message || 'Failed to autofill today\'s stock')
-    } finally {
-      setAutofilling(false)
-    }
+    await fillCarryOver()
   }
 
   const handleSave = async (stockLogId: string, fallback: number) => {
@@ -727,6 +756,74 @@ export default function MyStock() {
         )}
       </div>
 
+      {!sheetStale && missingToday.length > 0 && (
+        <section className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4">
+          <h3 className="text-base font-semibold">
+            {carryGap?.presentCount ?? 0} of {carryGap?.expectedCount ?? missingToday.length} drinks carried over
+          </h3>
+          <p className="mt-1 text-sm text-gray-700">
+            These drinks closed above zero and are still missing from this sheet. Autofill adds them from the previous close. This day cannot be finalized until they are on the sheet.
+          </p>
+          <ul className="mt-2 list-disc pl-5 text-sm text-gray-800">
+            {missingToday.map((drink) => (
+              <li key={drink.beverageId}>
+                {drink.name}: previous close {drink.closingStock}
+              </li>
+            ))}
+          </ul>
+          {(viewingToday || viewingYesterday) && !barFinalized && !dayCorrection && (
+            <Button
+              type="button"
+              variant="dark"
+              className="mt-3"
+              disabled={autofilling || (viewingToday && priorHold)}
+              onClick={() => fillCarryOver(viewingYesterday ? selectedDate : undefined)}
+            >
+              {autofilling ? 'Adding missing drinks…' : 'Add missing drinks'}
+            </Button>
+          )}
+        </section>
+      )}
+
+      {!sheetStale && viewingToday && missingPrior.length > 0 && (
+        <section className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4">
+          <h3 className="text-base font-semibold">
+            {priorCarryGap?.logDate ?? 'The previous day'} is missing {missingPrior.length === 1 ? '1 drink' : `${missingPrior.length} drinks`}
+          </h3>
+          <p className="mt-1 text-sm text-gray-700">
+            {priorStaff.length > 0
+              ? 'Today stays closed until those drinks are added to the previous sheet and that day is finalized.'
+              : 'That day is already closed. An administrator must reopen it in User Stock Logs, add the missing drinks, and finalize it before today can open.'}
+          </p>
+          <ul className="mt-2 list-disc pl-5 text-sm text-gray-800">
+            {missingPrior.map((drink) => (
+              <li key={drink.beverageId}>
+                {drink.name}: previous close {drink.closingStock}
+              </li>
+            ))}
+          </ul>
+          {priorStaff.length > 0 && (
+            <Button
+              type="button"
+              variant="dark"
+              className="mt-3"
+              disabled={autofilling}
+              onClick={() => fillCarryOver(priorCarryGap?.logDate)}
+            >
+              {autofilling ? 'Adding missing drinks…' : 'Add missing drinks to the previous day'}
+            </Button>
+          )}
+        </section>
+      )}
+
+      {!sheetStale && viewingToday && missingToday.length === 0 && zeroClosesToday.length > 0 && logs.length > 0 && (
+        <p className="mb-4 text-sm text-gray-600">
+          {zeroClosesToday.length === 1
+            ? `${zeroClosesToday[0].name} closed at zero and was not carried over.`
+            : `${zeroClosesToday.length} drinks closed at zero and were not carried over: ${zeroClosesToday.map((drink) => drink.name).join(', ')}.`}
+        </p>
+      )}
+
       {!sheetStale && priorCorrection.length > 0 && (
         <section className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4">
           <h3 className="text-base font-semibold">Yesterday is open for correction</h3>
@@ -831,7 +928,14 @@ export default function MyStock() {
               </tbody>
             </table>
           </div>
-          <Button type="button" variant="success" className="mt-3" onClick={handleFinalizePrior}>
+          <Button
+            type="button"
+            variant="success"
+            className="mt-3"
+            onClick={handleFinalizePrior}
+            disabled={missingPrior.length > 0 || autofilling}
+            title={missingPrior.length > 0 ? 'Add the missing carry-over drinks before finalizing' : undefined}
+          >
             Finalize previous shift
           </Button>
         </section>
@@ -841,7 +945,14 @@ export default function MyStock() {
         <section className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4">
           <h3 className="text-base font-semibold">Close the previous shift first</h3>
           <p className="mt-1 text-sm text-gray-700">{priorCloseMessage}</p>
-          <Button type="button" variant="success" className="mt-3" onClick={handleFinalizePrior}>
+          <Button
+            type="button"
+            variant="success"
+            className="mt-3"
+            onClick={handleFinalizePrior}
+            disabled={missingPrior.length > 0 || autofilling}
+            title={missingPrior.length > 0 ? 'Add the missing carry-over drinks before finalizing' : undefined}
+          >
             Finalize previous shift
           </Button>
         </section>
@@ -930,6 +1041,7 @@ export default function MyStock() {
           <table className="min-w-full border">
             <thead className="bg-gray-50">
               <tr>
+                <th className="p-2 text-left text-sm">SN</th>
                 <th className="p-2 text-left text-sm">Beverage</th>
                 <StockColumn sectionId="opening">Opening</StockColumn>
                 <StockColumn sectionId="received">Received</StockColumn>
@@ -947,7 +1059,7 @@ export default function MyStock() {
             </thead>
             
             <tbody>
-              {pageLogs.map((log) => {
+              {pageLogs.map((log, index) => {
                 const closingValue = closingEdits[log._id] ?? String(log.closingStock)
                 const wasteValue = wasteEdits[log._id] ?? String(log.wasteQuantity ?? 0)
                 const compValue = compEdits[log._id] ?? String(log.compQuantity ?? 0)
@@ -967,6 +1079,7 @@ export default function MyStock() {
                 const variance = sales - posQuantity
                 return (
                   <tr key={log._id} className="border-t">
+                    <td className="p-2">{(safePage - 1) * PAGE_SIZE + index + 1}</td>
                     <td className="p-2">{log.beverage?.name || 'Unknown'}</td>
                     <td className="p-2">{log.openingStock}</td>
                     <td className="p-2">{log.newStockReceived}</td>
@@ -1070,12 +1183,24 @@ export default function MyStock() {
             </Button>
           </Link>
           {viewingToday && logs.some((log) => !log.isFinalized && !isAdminCorrection(log)) && (
-            <Button type="button" variant="success" onClick={handleFinalize}>
+            <Button
+              type="button"
+              variant="success"
+              onClick={handleFinalize}
+              disabled={missingToday.length > 0 || autofilling}
+              title={missingToday.length > 0 ? 'Add the missing carry-over drinks before finalizing' : undefined}
+            >
               Finalize today
             </Button>
           )}
           {viewingYesterday && logs.some((log) => !log.isFinalized && !isAdminCorrection(log)) && (
-            <Button type="button" variant="success" onClick={handleFinalizePrior}>
+            <Button
+              type="button"
+              variant="success"
+              onClick={handleFinalizePrior}
+              disabled={missingToday.length > 0 || autofilling}
+              title={missingToday.length > 0 ? 'Add the missing carry-over drinks before finalizing' : undefined}
+            >
               Finalize yesterday
             </Button>
           )}

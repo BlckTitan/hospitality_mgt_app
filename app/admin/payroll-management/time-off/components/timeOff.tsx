@@ -5,7 +5,7 @@ import { useQuery } from 'convex/react';
 import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { Button } from '../../../../../shared/button';
 import { toast } from 'sonner';
-import PaginationComponent from '../../../../../shared/pagination';
+import PaginationComponent, { clientTableRows } from '../../../../../shared/pagination';
 import { TableColumn } from '../../../../../shared/table';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
@@ -86,7 +86,7 @@ export default function TimeOff({ propertyId }: { propertyId: string }) {
         <PaginationComponent
           collectionName="timeOff"
           columns={tableColumns}
-          jointTableData={response?.success === true ? response.data : []}
+          jointTableData={clientTableRows(response)}
         />
       </Suspense>
     </div>

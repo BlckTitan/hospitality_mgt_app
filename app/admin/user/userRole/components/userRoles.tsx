@@ -3,7 +3,7 @@ import { FcDocument, FcEmptyTrash } from "react-icons/fc";
 import { TableColumn } from "../../../../../shared/table";
 import { MdEditDocument } from "react-icons/md";
 import { Button } from '../../../../../shared/button';
-import PaginationComponent from "../../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../../shared/pagination";
 import { Suspense } from "react";
 import { useQuery } from "convex/react";
 import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
@@ -102,7 +102,7 @@ const UserRoles = () => {
         <PaginationComponent 
           collectionName='userRoles' 
           columns={tableColumns} 
-          jointTableData={(userRoleData?.success === true) && userRoleData?.data}
+          jointTableData={clientTableRows(userRoleData)}
         />
       </Suspense>
     </div>

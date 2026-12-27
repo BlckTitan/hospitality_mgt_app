@@ -28,7 +28,7 @@ export const getAllRoles = query({
   access: { permission: 'roles.read' },
   handler: async (ctx) => {
     try {
-      const roles = await ctx.db.query('roles').collect();
+      const roles = await ctx.db.query('roles').take(500);
       return { success: true, data: roles };
     } catch (error) {
       console.log(`Failed to fetch roles: ${error}`);

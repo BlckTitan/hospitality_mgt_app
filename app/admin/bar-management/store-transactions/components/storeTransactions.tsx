@@ -10,7 +10,7 @@ import { useGuardedMutation as useMutation } from '../../../../../shared/submitL
 import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import { TableColumn } from "../../../../../shared/table";
-import PaginationComponent from "../../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../../shared/pagination";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { formatPropertyMoney, usePropertyCurrency } from "../../../inventory-management/components/money";
 
@@ -216,7 +216,7 @@ const StoreTransactions = ({ currentPropertyId }: { currentPropertyId: Id<"prope
         <PaginationComponent 
           collectionName='storeTransactions' 
           columns={tableColumns}
-          jointTableData={(transactionData?.success === true) && transactionData?.data}  
+          jointTableData={clientTableRows(transactionData)}  
         />
       </Suspense>
     </div>

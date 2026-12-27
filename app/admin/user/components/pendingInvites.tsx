@@ -3,8 +3,10 @@ import { TableColumn } from "../../../../shared/table";
 import { MdCancel, MdRefresh } from "react-icons/md";
 import { Button } from '../../../../shared/button';
 import { toast } from "sonner";
-import PaginationComponent from "../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../shared/pagination";
 import { Suspense } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../../../convex/_generated/api";
 
 interface PendingInviteProps {
   _id: string;
@@ -21,6 +23,7 @@ interface PendingInviteProps {
 }
 
 const PendingInvites = () => {
+  const inviteData = useQuery(api.users.getPendingInvites, {});
   const handleRevoke = async (id: string, email: string) => {
     if (!confirm(`Are you sure you want to revoke the invitation for ${email}?`)) return;
     try {
@@ -184,7 +187,11 @@ const PendingInvites = () => {
         </p>
       </div>
       <Suspense fallback={<div className="text-center py-8">Loading pending invitations...</div>}>
-        <PaginationComponent collectionName='pendingInvites' columns={tableColumns} />
+        <PaginationComponent
+          collectionName='pendingInvites'
+          columns={tableColumns}
+          jointTableData={clientTableRows(inviteData)}
+        />
       </Suspense>
     </div>
   );

@@ -3,9 +3,9 @@ import { FcEmptyTrash } from "react-icons/fc";
 import { TableColumn } from "../../../../shared/table";
 import { MdEditDocument } from "react-icons/md";
 import { Button } from '../../../../shared/button';
-import PaginationComponent from "../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../shared/pagination";
 import { Suspense, useState } from "react";
-import { useAction } from "convex/react";
+import { useAction, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ interface UserProps {
 }
 
 const Users = () => {
+  const userData = useQuery(api.users.getAllUsers, {});
   const removeUser = useAction(api.users.deleteUser);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -102,7 +103,11 @@ const Users = () => {
   return (
     <div className='w-full h-full overflow-x-scroll lg:!overflow-x-hidden'>
       <Suspense fallback={<div className="text-center py-8">Loading users...</div>}>
-        <PaginationComponent collectionName='users' columns={tableColumns} />
+        <PaginationComponent
+          collectionName='users'
+          columns={tableColumns}
+          jointTableData={clientTableRows(userData)}
+        />
       </Suspense>
     </div>
   );

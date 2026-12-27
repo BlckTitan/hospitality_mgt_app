@@ -53,6 +53,16 @@ function searchPlaceholder(collectionName: string) {
   return SEARCH_PLACEHOLDERS[collectionName] ?? 'Search';
 }
 
+/** `null` while the list query is loading. An array once the rows are ready. */
+export function clientTableRows<T>(
+  result: { success?: boolean; data?: T[] } | T[] | null | undefined,
+): T[] | null {
+  if (result === undefined || result === null) return null;
+  if (Array.isArray(result)) return result;
+  if (result.success === false) return [];
+  return Array.isArray(result.data) ? result.data : [];
+}
+
 const EXPORT_TITLES: Record<string, string> = {
   staffs: 'Staff',
   users: 'Users',
@@ -150,6 +160,7 @@ export default function PaginationComponent({
   const debouncedQuery = typeof query === 'string' ? query.trim() : '';
   const searchTerm = debouncedQuery.length >= 2 ? debouncedQuery : undefined;
   const searchVisible = showSearch && Boolean(collectionName);
+  const clientMode = jointTableData !== undefined;
   const usesClientData = Array.isArray(jointTableData);
   const pagesClientRows = usesClientData;
   const clientQuery = pagesClientRows && debouncedQuery.length >= 2 ? debouncedQuery.toLowerCase() : '';
@@ -165,7 +176,7 @@ export default function PaginationComponent({
   const activePage =
     pagesClientRows && clientPageCount > 0 ? Math.min(currentPage, clientPageCount) : currentPage;
   const skipPaginated =
-    !ready || usesClientData || CLIENT_DATA_TABLES.has(collectionName) || !collectionName;
+    !ready || clientMode || usesClientData || CLIENT_DATA_TABLES.has(collectionName) || !collectionName;
   const currentCursor = cursorHistory[currentPage - 1] ?? undefined;
 
   const response = useQuery(
@@ -273,7 +284,7 @@ export default function PaginationComponent({
     ? 'No matching results were found.'
     : (emptyLabel ?? 'No data available!');
 
-  const loading = !ready || (!usesClientData && response === undefined);
+  const loading = !ready || (clientMode ? !usesClientData : response === undefined);
   const isEmpty = pagesClientRows
     ? filteredClientRows.length === 0
     : !response?.page || response.page.length === 0;

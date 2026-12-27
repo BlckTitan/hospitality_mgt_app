@@ -422,6 +422,7 @@ export default function PosOrders() {
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="border-b text-left">
+              <th className="py-2 pr-2">SN</th>
               <th className="py-2 pr-2">Check</th>
               <th className="py-2 pr-2">Opened</th>
               <th className="py-2 pr-2">Type</th>
@@ -438,13 +439,14 @@ export default function PosOrders() {
           <tbody>
             {listLoading || searchLoading ? (
               <tr>
-                <td colSpan={11} className="py-4 text-gray-500">
+                <td colSpan={12} className="py-4 text-gray-500">
                   Loading
                 </td>
               </tr>
             ) : (
-              rows.map((row) => (
+              rows.map((row, index) => (
                 <tr key={row._id} className="border-b align-top">
+                  <td className="py-2 pr-2">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
                   <td className="py-2 pr-2 font-medium whitespace-nowrap">
                     {checkLabel(row._id, row.checkSuffix)}
                   </td>
@@ -495,7 +497,7 @@ export default function PosOrders() {
             )}
             {!listLoading && !searchLoading && rows.length === 0 && (
               <tr>
-                <td colSpan={11} className="py-4 text-gray-500">
+                <td colSpan={12} className="py-4 text-gray-500">
                   {searching
                     ? searchMessage || 'No check found for that ID.'
                     : searchTerm

@@ -3,8 +3,9 @@ import { FcDocument, FcEmptyTrash } from "react-icons/fc";
 import { TableColumn } from "../../../../../shared/table";
 import { MdEditDocument } from "react-icons/md";
 import { Button } from '../../../../../shared/button';
-import PaginationComponent from "../../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../../shared/pagination";
 import { Suspense } from "react";
+import { useQuery } from "convex/react";
 import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
@@ -23,6 +24,7 @@ interface RoleProps {
 }
 
 const Roles = ({ propertyId }: { propertyId?: Id<'properties'> }) => {
+  const roleData = useQuery(api.roles.getAllRoles);
   const removeRole = useMutation(api.roles.deleteRole);
 
   const handleDelete = async (id: string, name: string) => {
@@ -116,7 +118,11 @@ const Roles = ({ propertyId }: { propertyId?: Id<'properties'> }) => {
   return (
     <div className='w-full h-full overflow-x-scroll lg:!overflow-x-hidden'>
       <Suspense>
-        <PaginationComponent collectionName='roles' columns={tableColumns} />
+        <PaginationComponent
+          collectionName='roles'
+          columns={tableColumns}
+          jointTableData={clientTableRows(roleData)}
+        />
       </Suspense>
     </div>
   );

@@ -201,7 +201,7 @@ export default function ExpensesPage() {
         ))}
       </div>
 
-      <ExpensesTable rows={expenses?.data ?? []} />
+      <ExpensesTable rows={expenses === undefined ? undefined : (expenses.data ?? [])} />
 
       <BootstrapModal
         show={recordOpen}

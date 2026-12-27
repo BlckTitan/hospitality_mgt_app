@@ -10,7 +10,7 @@ import { useGuardedMutation as useMutation } from '../../../../../shared/submitL
 import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import { TableColumn } from "../../../../../shared/table";
-import PaginationComponent from "../../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../../shared/pagination";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { BarSetupActions } from "./barSetup";
 
@@ -125,7 +125,7 @@ const Bars = ({ currentPropertyId }: { currentPropertyId: Id<"properties"> }) =>
         <PaginationComponent
           collectionName='bars'
           columns={tableColumns}
-          jointTableData={(barData?.success === true) && barData?.data}
+          jointTableData={clientTableRows(barData)}
         />
       </Suspense>
     </div>

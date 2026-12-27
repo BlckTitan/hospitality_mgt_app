@@ -106,7 +106,11 @@ const Property = () => {
 
     <div className='w-full h-full overflow-x-scroll lg:!overflow-x-hidden'>
         <Suspense>
-          <PaginationComponent collectionName='properties' columns={tableColumns}/>
+          <PaginationComponent
+            collectionName='properties'
+            columns={tableColumns}
+            jointTableData={propertiesResult.success === true ? propertiesResult.data : []}
+          />
         </Suspense>
       </div>
   )

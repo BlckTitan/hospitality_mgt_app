@@ -62,7 +62,7 @@ export const getAllGuests = query({
       const guests = await ctx.db
         .query('guests')
         .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
-        .collect();
+        .take(2000);
       
       return { success: true, data: guests };
     } catch (error) {

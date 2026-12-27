@@ -25,7 +25,7 @@ export const getAllRoomTypes = query({
       const roomTypes = await ctx.db
         .query('roomTypes')
         .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
-        .collect();
+        .take(500);
       const withRates = await Promise.all(
         roomTypes.map(async (roomType) => ({
           ...roomType,

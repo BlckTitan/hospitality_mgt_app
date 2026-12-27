@@ -495,7 +495,8 @@ async function collectRestaurantOrders(
           .eq('status', args.status!)
           .eq('openedAtDateKey', args.dateKey!),
       )
-      .collect();
+      .order('desc')
+      .take(2000);
   }
   if (args.status) {
     return await ctx.db
@@ -503,7 +504,8 @@ async function collectRestaurantOrders(
       .withIndex('by_propertyId_status', (q) =>
         q.eq('propertyId', propertyId).eq('status', args.status!),
       )
-      .collect();
+      .order('desc')
+      .take(2000);
   }
   if (args.dateKey) {
     return await ctx.db
@@ -511,12 +513,14 @@ async function collectRestaurantOrders(
       .withIndex('by_propertyId_openedAtDateKey', (q) =>
         q.eq('propertyId', propertyId).eq('openedAtDateKey', args.dateKey!),
       )
-      .collect();
+      .order('desc')
+      .take(2000);
   }
   return await ctx.db
     .query('restaurantOrders')
     .withIndex('by_propertyId', (q) => q.eq('propertyId', propertyId))
-    .collect();
+    .order('desc')
+    .take(2000);
 }
 
 async function restaurantOrdersMatching(
@@ -586,7 +590,7 @@ export const listOrders = query({
       const owned = await ctx.db
         .query('restaurantOrders')
         .withIndex('by_serverUserId', (q) => q.eq('serverUserId', auth.user._id))
-        .collect();
+        .take(2000);
       let orders = owned.filter((order) => order.propertyId === args.propertyId);
       if (args.status) orders = orders.filter((order) => order.status === args.status);
       if (args.orderType) orders = orders.filter((order) => order.orderType === args.orderType);
@@ -607,53 +611,12 @@ export const listOrders = query({
       return { success: true as const, ...sliced, page };
     }
 
-    const paginationOpts = { numItems: limit, cursor: args.cursor ?? null };
-    const propertyId = args.propertyId;
-
-    const pageResult =
-      args.status && args.dateKey
-        ? await ctx.db
-            .query('restaurantOrders')
-            .withIndex('by_propertyId_status_openedAtDateKey', (q) =>
-              q
-                .eq('propertyId', propertyId)
-                .eq('status', args.status!)
-                .eq('openedAtDateKey', args.dateKey!),
-            )
-            .order('desc')
-            .paginate(paginationOpts)
-        : args.status
-          ? await ctx.db
-              .query('restaurantOrders')
-              .withIndex('by_propertyId_status', (q) =>
-                q.eq('propertyId', propertyId).eq('status', args.status!),
-              )
-              .order('desc')
-              .paginate(paginationOpts)
-          : args.dateKey
-            ? await ctx.db
-                .query('restaurantOrders')
-                .withIndex('by_propertyId_openedAtDateKey', (q) =>
-                  q.eq('propertyId', propertyId).eq('openedAtDateKey', args.dateKey!),
-                )
-                .order('desc')
-                .paginate(paginationOpts)
-            : await ctx.db
-                .query('restaurantOrders')
-                .withIndex('by_propertyId', (q) => q.eq('propertyId', propertyId))
-                .order('desc')
-                .paginate(paginationOpts);
-
-    let page = await Promise.all(pageResult.page.map((order) => enrichOrder(ctx, order)));
-    if (args.orderType) {
-      page = page.filter((order) => order.orderType === args.orderType);
-    }
-    return {
-      success: true,
-      page,
-      isDone: pageResult.isDone,
-      continueCursor: pageResult.continueCursor,
-    };
+    let orders = await collectRestaurantOrders(ctx, args);
+    if (args.orderType) orders = orders.filter((order) => order.orderType === args.orderType);
+    orders.sort((a, b) => b.openedAt - a.openedAt || b._creationTime - a._creationTime);
+    const sliced = offsetPage(orders, args.cursor, limit);
+    const page = await Promise.all(sliced.page.map((order) => enrichOrder(ctx, order)));
+    return { success: true as const, ...sliced, page };
   },
 });
 

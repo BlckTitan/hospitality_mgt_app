@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { TableColumn } from '../../../../shared/table';
-import PaginationComponent from '../../../../shared/pagination';
+import PaginationComponent, { clientTableRows } from '../../../../shared/pagination';
 import { formatDate, formatMoney } from '../../billing/components/labels';
 
 import { EXPENSE_CATEGORY_LABELS } from './categoryLabels';
@@ -24,7 +24,7 @@ type ExpenseRow = {
   description?: string;
 };
 
-export function ExpensesTable({ rows }: { rows: ExpenseRow[] }) {
+export function ExpensesTable({ rows }: { rows: ExpenseRow[] | undefined }) {
   const columns: TableColumn<ExpenseRow>[] = [
     {
       label: 'Date',
@@ -78,7 +78,7 @@ export function ExpensesTable({ rows }: { rows: ExpenseRow[] }) {
         <PaginationComponent
           collectionName='expenses'
           columns={columns}
-          jointTableData={rows}
+          jointTableData={clientTableRows(rows)}
         />
       </Suspense>
     </div>

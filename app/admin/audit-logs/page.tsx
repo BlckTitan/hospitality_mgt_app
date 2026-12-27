@@ -226,7 +226,7 @@ export default function AuditLogsPage() {
         <table className="mb-0 w-full min-w-full border-collapse border border-neutral-200 text-left text-sm">
           <thead className="bg-neutral-50">
             <tr>
-              {['When', 'Who', 'Module', 'What happened'].map((label) => (
+              {['SN', 'When', 'Who', 'Module', 'What happened'].map((label) => (
                 <th key={label} className="whitespace-nowrap border border-neutral-200 px-3 py-2 font-semibold">
                   {label}
                 </th>
@@ -234,10 +234,11 @@ export default function AuditLogsPage() {
             </tr>
           </thead>
           <tbody>
-            {logs.results.map((row) => {
+            {logs.results.map((row, index) => {
               const detail = changeText(row.changes);
               return (
                 <tr key={row._id} className="align-top odd:bg-white even:bg-neutral-50">
+                  <td className="whitespace-nowrap border border-neutral-200 px-3 py-2">{index + 1}</td>
                   <td className="whitespace-nowrap border border-neutral-200 px-3 py-2">{formatWhen(row.timestamp)}</td>
                   <td className="whitespace-nowrap border border-neutral-200 px-3 py-2">{row.actorName}</td>
                   <td className="whitespace-nowrap border border-neutral-200 px-3 py-2">{CATEGORY_LABEL[row.category]}</td>
@@ -256,7 +257,7 @@ export default function AuditLogsPage() {
             })}
             {logs.results.length === 0 && logs.status !== 'LoadingFirstPage' && (
               <tr>
-                <td colSpan={4} className="border border-neutral-200 px-3 py-6 text-center text-neutral-600">
+                <td colSpan={5} className="border border-neutral-200 px-3 py-6 text-center text-neutral-600">
                   No audit events in this view yet.
                 </td>
               </tr>

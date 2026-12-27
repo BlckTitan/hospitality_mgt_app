@@ -5,7 +5,7 @@ import { useQuery } from 'convex/react';
 import { api } from '../../../../convex/_generated/api';
 import { Id } from '../../../../convex/_generated/dataModel';
 import { TableColumn } from '../../../../shared/table';
-import PaginationComponent from '../../../../shared/pagination';
+import PaginationComponent, { clientTableRows } from '../../../../shared/pagination';
 import BootstrapModal from '../../../../shared/modal';
 import { usePermissions } from '../../../../hooks/usePermissions';
 import { toast } from 'sonner';
@@ -136,7 +136,7 @@ export function BillsTable({ currentPropertyId }: { currentPropertyId: Id<'prope
         <PaginationComponent
           collectionName='billPeriods'
           columns={columns}
-          jointTableData={periods?.data ?? []}
+          jointTableData={clientTableRows(periods)}
         />
       </Suspense>
       <BootstrapModal

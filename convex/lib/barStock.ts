@@ -174,19 +174,178 @@ export function selectBarBooksByBar(rows: Doc<"userStockLogs">[]): Doc<"userStoc
   return [...grouped.values()].flatMap((group) => selectBarBooks(group));
 }
 
+/** Every bar-sheet row for one bar on one date. */
+export async function barBooksOnDate(
+  ctx: DbCtx,
+  barId: Id<"bars">,
+  logDate: string,
+): Promise<Doc<"userStockLogs">[]> {
+  const rows = await ctx.db
+    .query("userStockLogs")
+    .withIndex("by_barId_date", (q) => q.eq("barId", barId).eq("logDate", logDate))
+    .collect();
+  return selectBarBooks(rows);
+}
+
 /** The bar's sheet on the latest date before this one. */
 export async function latestPriorBarBooks(
   ctx: DbCtx,
   args: { barId: Id<"bars">; beforeDate: string },
 ): Promise<Doc<"userStockLogs">[]> {
-  const rows = await ctx.db
+  const latest = await ctx.db
     .query("userStockLogs")
     .withIndex("by_barId_date", (q) => q.eq("barId", args.barId).lt("logDate", args.beforeDate))
     .order("desc")
-    .take(400);
-  if (rows.length === 0) return [];
-  const latest = rows[0].logDate;
-  return selectBarBooks(rows.filter((row) => row.logDate === latest));
+    .first();
+  if (!latest) return [];
+  return barBooksOnDate(ctx, args.barId, latest.logDate);
+}
+
+export type CarryDrink = {
+  beverageId: Id<"beverages">;
+  name: string;
+  closingStock: number;
+};
+
+export type SheetCarryGap = {
+  expectedCount: number;
+  presentCount: number;
+  missing: CarryDrink[];
+  zeroCloses: CarryDrink[];
+};
+
+/** A row that was opened at zero and has not been received, counted, or sold. */
+export function isUncountedZeroOpening(log: {
+  isFinalized: boolean;
+  openingStock: number;
+  newStockReceived: number;
+  totalStock: number;
+  closingStock: number;
+  salesQuantity: number;
+  wasteQuantity?: number;
+  compQuantity?: number;
+}): boolean {
+  return (
+    !log.isFinalized &&
+    log.openingStock === 0 &&
+    log.newStockReceived === 0 &&
+    log.closingStock === log.totalStock &&
+    log.salesQuantity === 0 &&
+    (log.wasteQuantity ?? 0) === 0 &&
+    (log.compQuantity ?? 0) === 0
+  );
+}
+
+async function beverageName(ctx: DbCtx, beverageId: Id<"beverages">): Promise<string> {
+  const beverage = await ctx.db.get(beverageId);
+  return beverage?.name?.trim() || "Unknown drink";
+}
+
+/**
+ * Drinks that must be on this date's sheet.
+ * A drink on the latest earlier sheet carries only when that close is above zero.
+ * A drink missing from that sheet still carries when its last finalized close is above zero.
+ */
+export async function expectedCarryOverDrinks(
+  ctx: DbCtx,
+  args: { propertyId: Id<"properties">; barId: Id<"bars">; beforeDate: string },
+): Promise<{ expected: CarryDrink[]; zeroCloses: CarryDrink[] }> {
+  const priorBooks = await latestPriorBarBooks(ctx, {
+    barId: args.barId,
+    beforeDate: args.beforeDate,
+  });
+  const onPrior = new Set(priorBooks.map((book) => book.beverageId));
+  const expected: CarryDrink[] = [];
+  const zeroCloses: CarryDrink[] = [];
+
+  for (const book of priorBooks) {
+    if (!book.isFinalized) continue;
+    const drink = {
+      beverageId: book.beverageId,
+      name: await beverageName(ctx, book.beverageId),
+      closingStock: book.closingStock,
+    };
+    if (book.closingStock > 0) expected.push(drink);
+    else zeroCloses.push(drink);
+  }
+
+  const beverages = await ctx.db
+    .query("beverages")
+    .withIndex("by_propertyId", (q) => q.eq("propertyId", args.propertyId))
+    .take(500);
+  for (const beverage of beverages) {
+    if (!beverage.isActive || onPrior.has(beverage._id)) continue;
+    const closingStock = await lastFinalizedClosingStock(ctx, {
+      barId: args.barId,
+      beverageId: beverage._id,
+      beforeDate: args.beforeDate,
+    });
+    if (closingStock > 0) {
+      expected.push({
+        beverageId: beverage._id,
+        name: beverage.name?.trim() || "Unknown drink",
+        closingStock,
+      });
+    }
+  }
+
+  expected.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  zeroCloses.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  return { expected, zeroCloses };
+}
+
+/** Compare one bar day with the drinks that should have carried onto it. */
+export async function sheetCarryGap(
+  ctx: DbCtx,
+  args: {
+    propertyId: Id<"properties">;
+    barId: Id<"bars">;
+    logDate: string;
+  },
+): Promise<SheetCarryGap> {
+  const { expected, zeroCloses } = await expectedCarryOverDrinks(ctx, {
+    propertyId: args.propertyId,
+    barId: args.barId,
+    beforeDate: args.logDate,
+  });
+  const books = await barBooksOnDate(ctx, args.barId, args.logDate);
+  const present = new Set(books.map((book) => book.beverageId));
+  const missing = expected.filter((drink) => !present.has(drink.beverageId));
+  return {
+    expectedCount: expected.length,
+    presentCount: expected.length - missing.length,
+    missing,
+    zeroCloses,
+  };
+}
+
+export function carryGapMessage(gap: SheetCarryGap, logDate: string): string | null {
+  if (gap.missing.length === 0) return null;
+  const names = joinNames(gap.missing.map((drink) => drink.name));
+  const drinkLabel = gap.missing.length === 1 ? "1 drink" : `${gap.missing.length} drinks`;
+  return `${logDate} is missing ${drinkLabel} from the previous close: ${names}. Add them before this day can close.`;
+}
+
+/** The latest prior sheet is finalized, but drinks that should have carried onto it are absent. */
+export async function incompletePriorSheetMessage(
+  ctx: DbCtx,
+  args: { barId: Id<"bars">; beforeDate: string; action: string },
+): Promise<string | null> {
+  const priorBooks = await latestPriorBarBooks(ctx, args);
+  if (priorBooks.length === 0) return null;
+  if (priorBooks.some((book) => !book.isFinalized)) return null;
+  const bar = await ctx.db.get(args.barId);
+  if (!bar) return null;
+  const priorDate = priorBooks[0].logDate;
+  const gap = await sheetCarryGap(ctx, {
+    propertyId: bar.propertyId,
+    barId: args.barId,
+    logDate: priorDate,
+  });
+  if (gap.missing.length === 0) return null;
+  const names = joinNames(gap.missing.map((drink) => drink.name));
+  const drinkLabel = gap.missing.length === 1 ? "1 drink" : `${gap.missing.length} drinks`;
+  return `The ${priorDate} sheet at ${bar.name} is missing ${drinkLabel} from the previous close: ${names}. Add those drinks and finalize that day before ${args.action}.`;
 }
 
 /** Open bar-sheet rows on the latest date before this one. */
@@ -292,6 +451,15 @@ export async function closeBarDayWhenShiftsAreFinalized(
   if (books.some((log) => isStockCorrectionOpen(log))) return 0;
   const people = await personShiftsForBarDate(ctx, args.barId, args.shiftDate);
   if (people.length === 0 || people.some((shift) => !shift.isFinalized)) return 0;
+  const bar = await ctx.db.get(args.barId);
+  if (bar) {
+    const gap = await sheetCarryGap(ctx, {
+      propertyId: bar.propertyId,
+      barId: args.barId,
+      logDate: args.shiftDate,
+    });
+    if (gap.missing.length > 0) return 0;
+  }
 
   const finalized = [];
   for (const log of books) {
@@ -368,7 +536,9 @@ export async function priorStockHandoverBlock(
     return STOCK_CORRECTION_MESSAGE;
   }
   const staffOpen = open.filter((log) => !isStockCorrectionOpen(log));
-  if (staffOpen.length === 0 && openShifts.length === 0) return null;
+  if (staffOpen.length === 0 && openShifts.length === 0) {
+    return incompletePriorSheetMessage(ctx, args);
+  }
   if (
     args.allowOwner &&
     args.actorUserId &&

@@ -6,7 +6,7 @@ import { MdEditDocument } from 'react-icons/md';
 import { api } from '../../../../../convex/_generated/api';
 import { Id } from '../../../../../convex/_generated/dataModel';
 import { TableColumn } from '../../../../../shared/table';
-import PaginationComponent from '../../../../../shared/pagination';
+import PaginationComponent, { clientTableRows } from '../../../../../shared/pagination';
 import { DEPARTMENT_LABELS, formatDutyLength, SHIFT_DEPARTMENTS } from './validation';
 
 type TemplateRow = {
@@ -95,7 +95,7 @@ export default function Templates({ currentPropertyId }: { currentPropertyId: Id
         <PaginationComponent
           collectionName="shiftTemplates"
           columns={tableColumns}
-          jointTableData={(templates?.success === true) && templates?.data}
+          jointTableData={clientTableRows(templates)}
         />
       </Suspense>
     </div>

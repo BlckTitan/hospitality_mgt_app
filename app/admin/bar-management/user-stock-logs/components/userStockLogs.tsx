@@ -576,7 +576,6 @@ const UserStockLogs = ({
                 jointTableData={group.logs}
                 filterKey={`${filterKey}:${group.key}`}
                 showSearch={false}
-                showIndex={false}
               />
             </Suspense>
           </section>

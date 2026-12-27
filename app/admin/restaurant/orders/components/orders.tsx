@@ -397,6 +397,7 @@ export default function Orders() {
         <table className="w-full text-sm border">
           <thead>
             <tr className="bg-slate-50 text-left">
+              <th className="p-2">SN</th>
               <th className="p-2">Order</th>
               <th className="p-2">Opened</th>
               <th className="p-2">Type</th>
@@ -411,14 +412,14 @@ export default function Orders() {
           <tbody>
             {(listLoading || searchLoading) && (
               <tr>
-                <td className="p-3" colSpan={9}>
+                <td className="p-3" colSpan={10}>
                   Loading
                 </td>
               </tr>
             )}
             {!listLoading && !searchLoading && rows.length === 0 && (
               <tr>
-                <td className="p-3" colSpan={9}>
+                <td className="p-3" colSpan={10}>
                   {searching
                     ? searchMessage || 'No check found for that ID.'
                     : searchTerm
@@ -427,8 +428,9 @@ export default function Orders() {
                 </td>
               </tr>
             )}
-            {rows.map((order) => (
+            {rows.map((order, index) => (
               <tr key={order._id} className="border-t">
+                <td className="p-2">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
                 <td className="p-2">#{order.checkSuffix || String(order._id).slice(-6)}</td>
                 <td className="p-2 whitespace-nowrap">{order.openedAtDateKey}</td>
                 <td className="p-2">{ORDER_TYPE_LABELS[order.orderType] ?? order.orderType}</td>

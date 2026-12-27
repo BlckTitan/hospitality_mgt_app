@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { TableColumn } from "../../../../../shared/table";
-import PaginationComponent from "../../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../../shared/pagination";
 import { formatPropertyMoney, usePropertyCurrency } from "../../components/money";
 
 interface PurchaseOrderLineProps {
@@ -132,7 +132,7 @@ const PurchaseOrderLines = ({ currentPropertyId }: { currentPropertyId: Id<"prop
         <PaginationComponent 
           collectionName='purchaseOrderLines' 
           columns={tableColumns}
-          jointTableData={(purchaseOrderLinesResponse?.success === true) && purchaseOrderLinesResponse?.data}  
+          jointTableData={clientTableRows(purchaseOrderLinesResponse)}  
         />
       </Suspense>
     </div>

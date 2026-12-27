@@ -9,7 +9,7 @@ import { useGuardedMutation as useMutation } from '../../../../../shared/submitL
 import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import { TableColumn } from "../../../../../shared/table";
-import PaginationComponent from "../../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../../shared/pagination";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { DEPARTMENT_LABELS, SHIFT_DEPARTMENTS } from "./validation";
 import { PunctualityStatusLabel } from "../../punctuality/components/punctualityReport";
@@ -207,7 +207,7 @@ const Shifts = ({ currentPropertyId }: { currentPropertyId: Id<"properties"> }) 
         <PaginationComponent 
           collectionName='shifts' 
           columns={tableColumns}
-          jointTableData={(shiftData?.success === true) && shiftData?.data}  
+          jointTableData={clientTableRows(shiftData)}  
         />
       </Suspense>
     </div>

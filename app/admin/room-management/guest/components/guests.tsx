@@ -3,12 +3,13 @@ import { FcEmptyTrash } from "react-icons/fc";
 import { MdEditDocument, MdHotel } from "react-icons/md";
 import { Button } from '../../../../../shared/button';
 import { Suspense } from "react";
+import { useQuery } from "convex/react";
 import { useGuardedMutation as useMutation } from '../../../../../shared/submitLock';
 import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import { TableColumn } from "../../../../../shared/table";
-import PaginationComponent from "../../../../../shared/pagination";
+import PaginationComponent, { clientTableRows } from "../../../../../shared/pagination";
 import ImageThumbnail from "../../../../../shared/imageThumbnail";
 import { staffAvatarSrc } from "../../../../../lib/staffAvatar";
 
@@ -31,6 +32,9 @@ interface GuestProps {
 }
 
 const Guests = ({ propertyId }: { propertyId: string }) => {
+  const guestData = useQuery(api.guests.getAllGuests, {
+    propertyId: propertyId as Id<'properties'>,
+  });
   const removeGuest = useMutation(api.guests.deleteGuest);
 
   const handleDelete = async (id: string, name: string) => {
@@ -136,7 +140,12 @@ const Guests = ({ propertyId }: { propertyId: string }) => {
   return (
     <div className='w-full h-full overflow-x-scroll lg:!overflow-x-hidden'>
       <Suspense>
-        <PaginationComponent collectionName='guests' columns={tableColumns} propertyId={propertyId} />
+        <PaginationComponent
+          collectionName='guests'
+          columns={tableColumns}
+          propertyId={propertyId}
+          jointTableData={clientTableRows(guestData)}
+        />
       </Suspense>
     </div>
   );
