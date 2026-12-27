@@ -22,7 +22,7 @@ const GUIDES: Record<GuidePage, GuideSection[] | string> = {
     {
       id: 'opening-value',
       title: 'Opening stock value',
-      body: 'Bottles at the bar at the start of the selected date, times each drink’s selling price. This is the same opening figure User Stock Logs uses. Store bottles are listed separately and are not included.',
+      body: 'Bottles at the bar at the start of the selected date, times each drink’s selling price. This is the same opening figure User Stock Logs uses. Store bottles are listed separately at bottle cost for that date and are not included.',
     },
     {
       id: 'sales-value',
@@ -32,7 +32,7 @@ const GUIDES: Record<GuidePage, GuideSection[] | string> = {
     {
       id: 'stock-at-hand',
       title: 'Stock at hand',
-      body: 'Closing bottles on that day’s bar sheet, times each drink’s selling price. This is the same stock-left figure User Stock Logs uses. Store bottles are listed separately and are not included. Pick a date to see the value on an earlier day.',
+      body: 'Closing bottles on that day’s bar sheet, times each drink’s selling price. This is the same stock-left figure User Stock Logs uses. Store bottles are listed separately at bottle cost for that date and are not included. Pick a date to see the value on an earlier day.',
     },
     {
       id: 'total-revenue',

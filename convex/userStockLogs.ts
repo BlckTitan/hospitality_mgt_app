@@ -31,7 +31,7 @@ import {
   resolveViewDateKey,
   refreshSalesSummariesForLog,
   refreshSalesSummariesForLogs,
-  replayStoreQtyOnDate,
+  replayStoreValuesOnDate,
   resolveBeverageUnitCost,
   STOCK_CORRECTION_MESSAGE,
   selectBarBooks,
@@ -2263,10 +2263,9 @@ export const getBarStockValueSummary = query({
     const includeStoreStock =
       !args.barId && hasPropertyPermission(auth, args.propertyId, 'inventory.read');
     const storeValues = includeStoreStock
-      ? await storeStockAtSellingPrice(ctx, {
+      ? await storeStockAtBottleCost(ctx, {
           propertyId: args.propertyId,
           dateKey,
-          unitPriceOf,
         })
       : { openingValue: 0, onHandValue: 0 };
 
@@ -2285,24 +2284,31 @@ export const getBarStockValueSummary = query({
   },
 });
 
-/** Store bottles on the selected day, priced at each drink's selling price. */
-async function storeStockAtSellingPrice(
+/** Store bottles on the selected day, priced at bottle cost like Store Inventory. */
+async function storeStockAtBottleCost(
   ctx: QueryCtx,
   args: {
     propertyId: Id<'properties'>;
     dateKey: string;
-    unitPriceOf: (beverageId: Id<'beverages'>) => Promise<number>;
   },
 ) {
   const inventories = await ctx.db
     .query('storeInventories')
     .withIndex('by_propertyId', (q) => q.eq('propertyId', args.propertyId))
     .take(500);
+  const transactions = await ctx.db
+    .query('storeTransactions')
+    .withIndex('by_propertyId_txnDateKey', (q) =>
+      q.eq('propertyId', args.propertyId).gte('txnDateKey', args.dateKey),
+    )
+    .take(2000);
   const movementsByBeverage = new Map<
     Id<'beverages'>,
     Array<{
       txnType: 'receive' | 'issue' | 'count_adjust';
       qty: number;
+      unitCost?: number;
+      totalCost?: number;
       txnDate: number;
       createdAt: number;
       txnDateKey: string;
@@ -2310,15 +2316,13 @@ async function storeStockAtSellingPrice(
     }>
   >();
 
-  for await (const transaction of ctx.db
-    .query('storeTransactions')
-    .withIndex('by_propertyId_txnDate', (q) => q.eq('propertyId', args.propertyId))
-    .order('desc')) {
-    if (transaction.txnDateKey < args.dateKey) break;
+  for (const transaction of transactions) {
     const rows = movementsByBeverage.get(transaction.beverageId) ?? [];
     rows.push({
       txnType: transaction.txnType,
       qty: transaction.qty,
+      unitCost: transaction.unitCost,
+      totalCost: transaction.totalCost,
       txnDate: transaction.txnDate,
       createdAt: transaction._creationTime,
       txnDateKey: transaction.txnDateKey,
@@ -2330,14 +2334,17 @@ async function storeStockAtSellingPrice(
   let openingValue = 0;
   let onHandValue = 0;
   for (const inventory of inventories) {
-    const unitPrice = await args.unitPriceOf(inventory.beverageId);
-    const qty = replayStoreQtyOnDate({
+    const beverage = await ctx.db.get(inventory.beverageId);
+    const unitCost =
+      inventory.unitCost ?? (await resolveBeverageUnitCost(ctx, beverage));
+    const values = replayStoreValuesOnDate({
       qtyInStore: inventory.qtyInStore,
+      unitCost,
       dateKey: args.dateKey,
       movements: movementsByBeverage.get(inventory.beverageId) ?? [],
     });
-    openingValue += Math.max(0, qty.openingQty) * unitPrice;
-    onHandValue += Math.max(0, qty.onHandQty) * unitPrice;
+    openingValue += values.openingValue;
+    onHandValue += values.onHandValue;
   }
 
   return { openingValue, onHandValue };

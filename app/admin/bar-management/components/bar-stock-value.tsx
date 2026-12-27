@@ -113,7 +113,7 @@ export default function BarStockValue({
       <p className="text-xs text-gray-500 mt-2">
         Opening and stock at hand are bar stock only, at each drink&apos;s selling price. Stock at hand is the closing bottles on that day’s sheet, the same stock-left figure as User Stock Logs.
         {summary.includesStoreStock
-          ? ' Store bottles are listed separately and are not included in these bar totals.'
+          ? ' Store bottles are listed separately at bottle cost for the selected date, the same store inventory figures, and are not included in these bar totals.'
           : ''}
       </p>
 

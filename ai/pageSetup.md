@@ -569,13 +569,15 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 
 ---
 ### 17d. My Stock Today (`/admin/bar-management/my-stock`)
-**Purpose**: The linked bar's stock for today — Opening / Received / Total / Closing / Waste / Comps / Sales. Opening is the bar's last close, or the quantity entered on the bar during setup. Sales belong to the waiter or bartender on shift at that bar. An administrator may enter the count; with one waiter the page names them, and with more than one the administrator chooses. The sale is refused when no waiter has a shift there.
+**Purpose**: The linked bar's stock for today — Opening / Received / Total / Closing / Waste / Comps / Sales. Opening is the bar's last finalized close above 0, including a drink that dropped off the latest earlier sheet. A drink that closed at 0 is not carried and is named on the page. Sales belong to the waiter or bartender on shift at that bar. An administrator may enter the count; with one waiter the page names them, and with more than one the administrator chooses. The sale is refused when no waiter has a shift there.
+
+If the sheet is short of the previous close, the page shows how many drinks carried over and lists the missing drinks. Autofill runs again until those drinks are added. A row that opened at 0 and has not been received or counted is repaired from the previous close. Finalize stays disabled while drinks are missing. The previous open day can be filled the same way. A finalized incomplete previous day must be reopened in User Stock Logs before today can open.
 
 **Permission:** `beverages.read`. Recording a sale for someone else is Administrator only. A waiter or bartender records only their own sales.
 
 **Data Fetching:**
 - `getMyTodayStock` — property timezone `logDate`; `listOnShiftSellers` with `includeEnded` so a finished shift can still close that day's sheet. The drink list pages 10 rows at a time. Serial numbers continue across pages.
-- Mutations: `addMyTodayBeverage`, `saveMyClosingStock`, `saveMyClosingStocks`, `finalizeMyToday` (optional `salesUserId` when several waiters are on shift)
+- Mutations: `addMyTodayBeverage`, `autofillMyToday`, `saveMyClosingStock`, `saveMyClosingStocks`, `finalizeMyToday`, `finalizeMyPriorDay` (optional `salesUserId` when several waiters are on shift). `getMyTodayStock` returns `carryGaps` and, for today, `priorCarryGaps`.
 - Link to **Request stock** (`/admin/bar-management/stock-requests`)
 
 **Sales formula:** `salesQuantity = totalStock − closingStock − waste − comps`
@@ -589,7 +591,7 @@ Bar management, beverages catalog, and beverage POS. Spec: `ai/Bar inventory and
 
 **Permission:** `beverages.read` to list. `beverages.create` to add today's drink. `fnb.stock.reopen` to reopen a finalized day and to record a missed day (`fnb.create` as well). `fnb.stock.received` to set new stock received on an open row.
 
-**Missed day:** Choose one bar and a date before today. Name a waiter or bartender linked to that bar. **Open from the previous close** writes one row per drink whose last finalized close is above 0. **Add drink** writes one drink, including a first sheet whose opening is 0. Closing starts equal to opening. Edit the paper closing, received, waste, and comps, then finalize. Enter blank days oldest first. An open earlier day blocks the next. Finalizing writes the same sales summary as any other day. This does not create POS checks or store issues. The next shift cannot sell until this day is finalized.
+**Missed day:** Choose one bar and a date before today. Name a waiter or bartender linked to that bar. **Open from the previous close** writes one row per drink that should carry onto that date: a drink on the latest earlier sheet whose close is above 0, and a drink missing from that sheet whose last finalized close is above 0. A close of 0 is not copied. **Add drink** writes one drink, including a first sheet whose opening is 0. Closing starts equal to opening. Edit the paper closing, received, waste, and comps, then finalize. Enter blank days oldest first. An open earlier day, or a finalized earlier day that is missing carry-over drinks, blocks the next. Finalize is refused while carry-over drinks are missing. Finalizing writes the same sales summary as any other day. This does not create POS checks or store issues. The next shift cannot sell until this day is finalized.
 
 **Data Fetching:**
 - `getBarDailyStockLogs`, `getPropertyDailyStockLogs`

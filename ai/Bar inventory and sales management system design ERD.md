@@ -167,7 +167,7 @@ are never mutated.
 | `barId`            | `v.id("bars")`         | **[NEW]** Denormalized — direct bar reference                |
 | `beverageId`       | `v.id("beverages")`    | Beverage being tracked                                       |
 | `logDate`          | `v.string()`           | **[NEW]** ISO 8601 date this record covers, e.g. `"2026-03-26"` |
-| `openingStock`     | `v.number()`           | Units carried over from previous day's `closingStock`        |
+| `openingStock`     | `v.number()`           | Units carried over from the last finalized `closingStock`. A drink missing from the latest earlier sheet still opens from that last close when it is above 0. A close of 0 is not carried. |
 | `newStockReceived` | `v.number()`           | Cumulative qty issued via `storeTransactions` on this day. F&B FULL (`fnb.stock.received`) may set it on an open log without a store issue. |
 | `totalStock`       | `v.number()`           | `openingStock + newStockReceived` (persisted)                |
 | `closingStock`     | `v.number()`           | Physical count at end of day                                 |
@@ -192,7 +192,8 @@ resolves the correct `userStockLogs` record using `(barId, beverageId, logDate)`
 where `logDate` equals the transaction's `txnDateKey` (property-local date). It then increments
 `newStockReceived` and recomputes `totalStock`. If no record exists for that date,
 a new one is created with `openingStock` seeded from the bar's **last finalized**
-closing stock for that beverage. The row's `userId` is still the salesperson
+closing stock for that beverage. Autofill uses the same close, and also restores
+a drink that dropped off the latest earlier sheet when that last close is above 0. The row's `userId` is still the salesperson
 from `resolveBarSalesPerson` when a sale is saved, not the store clerk who issued
 the stock.
 If the record is already `isFinalized: true`, the mutation throws.
@@ -502,7 +503,7 @@ export default defineSchema({
     barId:            v.id("bars"),       // the bar that holds this stock
     beverageId:       v.id("beverages"),
     logDate:          v.string(),         // ISO 8601 e.g. "2026-03-26"
-    openingStock:     v.number(),         // carried over from previous day's closingStock
+    openingStock:     v.number(),         // last finalized close above 0, including a drink missing from the latest earlier sheet
     newStockReceived: v.number(),         // cumulative qty issued today via storeTransactions
     totalStock:       v.number(),         // openingStock + newStockReceived (persisted)
     closingStock:     v.number(),         // physical count at end of day

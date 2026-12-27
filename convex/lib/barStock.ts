@@ -1172,27 +1172,19 @@ function movementPurchaseCost(movement: StoreDayMovement, fallback: number): num
   return fallback;
 }
 
-/**
- * Values one beverage for the property day.
- * Walks today's movements newest-first so a receipt's weighted average is undone
- * before earlier issues are priced at the bottle cost then in effect.
- */
-export function replayStoreDayValues(args: {
-  qtyInStore: number;
-  unitCost: number;
-  movements: StoreDayMovement[];
-}): { openingValue: number; issuedValue: number; onHandValue: number } {
-  const costNow = resolveUnitCost(args.unitCost);
-  const qtyNow = Number.isFinite(args.qtyInStore) ? args.qtyInStore : 0;
-  const movements = [...args.movements].sort(
+function undoStoreDayMovements(
+  qtyNow: number,
+  costNow: number,
+  movements: StoreDayMovement[],
+): { qty: number; cost: number; issuedValue: number } {
+  const movementsNewestFirst = [...movements].sort(
     (a, b) => b.txnDate - a.txnDate || b.createdAt - a.createdAt,
   );
-
-  let qty = qtyNow;
-  let cost = costNow;
+  let qty = Number.isFinite(qtyNow) ? qtyNow : 0;
+  let cost = resolveUnitCost(costNow);
   let issuedValue = 0;
 
-  for (const movement of movements) {
+  for (const movement of movementsNewestFirst) {
     if (!movement.changesStoreQty) continue;
     if (movement.txnType === "issue") {
       const issuedQty = Math.max(movement.qty, 0);
@@ -1209,11 +1201,48 @@ export function replayStoreDayValues(args: {
     qty -= purchaseQty;
   }
 
+  return { qty, cost, issuedValue };
+}
+
+/**
+ * Values one beverage for the property day.
+ * Walks today's movements newest-first so a receipt's weighted average is undone
+ * before earlier issues are priced at the bottle cost then in effect.
+ */
+export function replayStoreDayValues(args: {
+  qtyInStore: number;
+  unitCost: number;
+  movements: StoreDayMovement[];
+}): { openingValue: number; issuedValue: number; onHandValue: number } {
+  const costNow = resolveUnitCost(args.unitCost);
+  const qtyNow = Number.isFinite(args.qtyInStore) ? args.qtyInStore : 0;
+  const opening = undoStoreDayMovements(qtyNow, costNow, args.movements);
+
   return {
-    openingValue: qty > 0 ? qty * cost : 0,
-    issuedValue,
+    openingValue: opening.qty > 0 ? opening.qty * opening.cost : 0,
+    issuedValue: opening.issuedValue,
     onHandValue: Math.max(qtyNow, 0) * costNow,
   };
+}
+
+/**
+ * Store inventory value on dateKey, at bottle cost.
+ * Later movements are undone first so a past day keeps that day's quantity and average cost.
+ */
+export function replayStoreValuesOnDate(args: {
+  qtyInStore: number;
+  unitCost: number;
+  dateKey: string;
+  movements: Array<StoreDayMovement & { txnDateKey: string }>;
+}): { openingValue: number; issuedValue: number; onHandValue: number } {
+  const later = args.movements.filter((movement) => movement.txnDateKey > args.dateKey);
+  const onDay = args.movements.filter((movement) => movement.txnDateKey === args.dateKey);
+  const endOfDay = undoStoreDayMovements(args.qtyInStore, args.unitCost, later);
+  return replayStoreDayValues({
+    qtyInStore: endOfDay.qty,
+    unitCost: endOfDay.cost,
+    movements: onDay,
+  });
 }
 
 /** Catalog transfers are stored as receipts but never change central-store quantity. */

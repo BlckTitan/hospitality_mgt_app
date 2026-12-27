@@ -1616,6 +1616,8 @@ export function getPostLoginPath(
 
 `propertyDateKey` (`convex/lib/barStock.ts`): property-local ISO date via `localDayBounds` + `propertyTimeZone`. Used for `userStockLogs.logDate`, `storeTransactions.txnDateKey`, and current `salesSummaries` `periodKey`.
 
+`expectedCarryOverDrinks` / `sheetCarryGap` (`convex/lib/barStock.ts`): drinks that must be on a bar day. A drink on the latest earlier sheet carries when that finalized close is above 0. A drink missing from that sheet still carries when its last finalized close is above 0. `sheetCarryGap` compares that list with the day's bar book and returns the missing drinks and the zero closes. `autofillMyToday`, `openMissedBarDay`, finalize, and the next-day handover use this check.
+
 `periodDateKeys(dateKey, periodType)`: daily = that day; weekly = last 7 days; monthly = 1st through `dateKey`; yearly (health window) = last 30 days.
 
 `getBarHealthMetrics` (`convex/barHealth.ts`, `beverages.read`): finalization rate, waiter-shift revenue, SKU ranks, optional YoY deltas, reorder aging if `inventory.read`.

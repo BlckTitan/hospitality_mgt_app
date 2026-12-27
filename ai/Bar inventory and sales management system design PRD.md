@@ -210,6 +210,10 @@ efficient day-scoped queries:
 
 **FR-SHF-005** — When a waiter finalises their day, a mutation shall set
 `isFinalized: true` on the `userStockLogs` document for each beverage.
+Finalize is refused while any drink that should have carried onto that day is
+missing from the sheet. The same check applies to `finalizeMyToday`,
+`finalizeMyPriorDay`, `finalizeUserStockLog`, `finalizeUserStockLogs`, and the
+automatic close when every worked shift for that bar and date has ended.
 A finalized log cannot be edited until `reopenBarDayForCorrection` sets
 `isFinalized: false` and `correctionOpen: true` for that bar and date. That
 mutation requires `fnb.stock.reopen`, which is included in F&B FULL.
@@ -227,19 +231,40 @@ be the bar's last finalized `closingStock` for that beverage. If no prior
 finalized close exists, `openingStock` defaults to `0`. Opening is not taken
 from another waiter's personal row.
 
+A drink on the latest earlier sheet carries only when that close is above 0.
+A drink that closed at 0 stays off the new sheet and is reported as a zero
+close. A drink missing from the latest earlier sheet still carries when its
+last finalized close is above 0, so a partial sheet cannot become the next
+day's source. `autofillMyToday` and `openMissedBarDay` add every such drink.
+If a drink is already on the day with opening 0, nothing received, and no
+count or sale yet, the opening is repaired from that previous close. An
+existing row that has already received stock or been counted is left as it is.
+
+The day is incomplete while any carry-over drink is absent. My Stock shows
+how many of the expected drinks are present and names the missing drinks with
+their previous close. Autofill runs again until those drinks are on the sheet
+or the remaining drinks cannot be added. The next shift cannot sell or open
+today while the previous sheet is unfinalized or incomplete. An open previous
+day can be filled from My Stock. A finalized incomplete day must be reopened
+in User Stock Logs before the missing drinks can be added.
+
 **FR-SHF-007** — Waiters and bartenders with `beverages.read` use **My Stock
 Today** (`/admin/bar-management/my-stock`) for a bar they are linked to, on
 their own open shift. An administrator may use the same page, and User Stock
 Logs, to enter that bar's count. Queries `getMyTodayStock` and mutations
-`addMyTodayBeverage`, `saveMyClosingStock`, `saveMyClosingStocks`, and
+`addMyTodayBeverage`, `autofillMyToday`, `saveMyClosingStock`, `saveMyClosingStocks`, and
 `finalizeMyToday` use the property timezone `logDate` from `propertyDateKey`.
+`autofillMyToday` may also fill the previous open day, or a correction-open day
+when the caller has `fnb.stock.reopen`.
 Sales = Total − Closing − Waste − Comps. **Received** increments only when the
 store issues stock (including approve of a stock request).
 
 **FR-SHF-007a** — An administrator with `fnb.stock.reopen` (F&B FULL) and
 `fnb.create` may record a bar day that was never written, from **User Stock
 Logs**, for one bar and a property-local date before today. `openMissedBarDay`
-copies drinks whose previous finalized close is above 0. `addMissedBarBeverage`
+copies every drink that should carry onto that date, including a drink missing
+from the latest earlier sheet whose last finalized close is above 0. Drinks
+that closed at 0 are not copied. `addMissedBarBeverage`
 adds one drink, including a drink whose opening is 0. Opening is that previous
 close. Closing starts equal to opening until the paper count is edited.
 `newStockReceived`, waste, and comps stay 0 until edited. The waiter named for
@@ -610,7 +635,7 @@ storeTransactions "issue" created (txnDateKey = today's ISO date)
           │                                        totalStock = openingStock + newStockReceived
           │
           ├── Not found                  →  insert new record for today
-          │                                        openingStock = prev day closingStock (or 0)
+          │                                        openingStock = last finalized close (or 0)
           │                                        newStockReceived = qty
           │                                        totalStock = openingStock + qty
           │
