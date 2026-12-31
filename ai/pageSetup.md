@@ -351,7 +351,7 @@ The signed-in admin chrome (`shared/navigation.tsx`) shows a notification bell f
 - Search by confirmation, guest, or room. The status dropdown filters pending, confirmed, checked in, checked out, or cancelled.
 - Include joined `Guest`, `Room`, `RoomType`, and `bookedBy` (desk actor name from `bookedByUserId` or `bookedByEmployeeId`)
 - Include stay settlement (`settlement`) for Deposit and Balance, and desk `Payment` summaries (`deskPayments`) for the Payment column: cash, or card / transfer / other with the last 4 digits stored on the payment
-- A room with a guest still checked in cannot be booked for a stay that starts while that guest is in house, including the checkout morning. Check-in occupies the room. Passing inspection on a vacant room leaves it available.
+- A room with a guest still checked in cannot be booked or checked in for a stay that starts while that guest is in house, including the checkout morning and any overstay through today. That in-house stay is read by room and status, so older bookings cannot hide it. Check-in occupies the room. Passing inspection on a vacant room leaves it available.
 
 **Create booking UX:**
 - Search existing guests (`searchGuests`: name search index + phone/email match) or **New guest** (first/last + optional email/phone)

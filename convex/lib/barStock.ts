@@ -137,12 +137,31 @@ export function resolveViewDateKey(today: string, requested?: string): string {
 export function previousDateKey(dateKey: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
   if (!match) return dateKey;
-  const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  utc.setUTCDate(utc.getUTCDate() - 1);
-  const year = utc.getUTCFullYear();
-  const month = String(utc.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(utc.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return shiftDateKey(dateKey, -1);
+}
+
+/** Calendar day after a property date key. The key is already in the property timezone. */
+export function nextDateKey(dateKey: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return dateKey;
+  return shiftDateKey(dateKey, 1);
+}
+
+/**
+ * Staff may fill today, the latest sheet before today while it is still open,
+ * or the next day after the last sheet when that day was never opened.
+ */
+export function canFillCarryFromPriorClose(args: {
+  today: string;
+  logDate: string;
+  latestPriorDate: string | null;
+  latestPriorOpen: boolean;
+}): boolean {
+  if (args.logDate === args.today) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(args.logDate) || args.logDate > args.today) return false;
+  if (args.latestPriorDate === args.logDate) return args.latestPriorOpen;
+  if (args.latestPriorOpen || !args.latestPriorDate) return false;
+  return nextDateKey(args.latestPriorDate) === args.logDate && args.logDate < args.today;
 }
 
 /** The bar's sheet for each drink on one day. One personal leftover row is used until a bar book exists. */
@@ -187,18 +206,46 @@ export async function barBooksOnDate(
   return selectBarBooks(rows);
 }
 
-/** The bar's sheet on the latest date before this one. */
-export async function latestPriorBarBooks(
+/** The latest stock date for this bar before the given day, even when that date has no bar book. */
+export async function latestPriorBarDate(
   ctx: DbCtx,
   args: { barId: Id<"bars">; beforeDate: string },
-): Promise<Doc<"userStockLogs">[]> {
+): Promise<string | null> {
   const latest = await ctx.db
     .query("userStockLogs")
     .withIndex("by_barId_date", (q) => q.eq("barId", args.barId).lt("logDate", args.beforeDate))
     .order("desc")
     .first();
-  if (!latest) return [];
-  return barBooksOnDate(ctx, args.barId, latest.logDate);
+  return latest?.logDate ?? null;
+}
+
+/** The bar's sheet on the latest date before this one. */
+export async function latestPriorBarBooks(
+  ctx: DbCtx,
+  args: { barId: Id<"bars">; beforeDate: string },
+): Promise<Doc<"userStockLogs">[]> {
+  const latestDate = await latestPriorBarDate(ctx, args);
+  if (!latestDate) return [];
+  return barBooksOnDate(ctx, args.barId, latestDate);
+}
+
+/**
+ * The previous day My Stock should finish before today.
+ * An open latest sheet stays the target. A finalized sheet is followed by the
+ * next unopened day, so a missing yesterday is filled from that close.
+ */
+export async function priorCarryTarget(
+  ctx: DbCtx,
+  args: { barId: Id<"bars">; today: string },
+): Promise<{ logDate: string; canFill: boolean } | null> {
+  const latestDate = await latestPriorBarDate(ctx, { barId: args.barId, beforeDate: args.today });
+  if (!latestDate) return null;
+  const books = await barBooksOnDate(ctx, args.barId, latestDate);
+  const latestOpen = books.length === 0 || books.some((book) => !book.isFinalized);
+  if (latestOpen) return { logDate: latestDate, canFill: true };
+  const nextDay = nextDateKey(latestDate);
+  if (nextDay < args.today) return { logDate: nextDay, canFill: true };
+  return { logDate: latestDate, canFill: false };
 }
 
 export type CarryDrink = {
@@ -537,6 +584,11 @@ export async function priorStockHandoverBlock(
   }
   const staffOpen = open.filter((log) => !isStockCorrectionOpen(log));
   if (staffOpen.length === 0 && openShifts.length === 0) {
+    const latestDate = await latestPriorBarDate(ctx, args);
+    const nextDay = latestDate ? nextDateKey(latestDate) : null;
+    if (nextDay && nextDay < args.beforeDate) {
+      return `The ${nextDay} sheet has not been opened. Fill it from the previous close before ${args.action}.`;
+    }
     return incompletePriorSheetMessage(ctx, args);
   }
   if (

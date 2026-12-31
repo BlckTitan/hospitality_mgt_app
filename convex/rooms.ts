@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 import { Id } from './_generated/dataModel';
 import { requirePermission } from './lib/rbac';
 import { housekeepingSaleGate, roomSaleBlockMessage } from './lib/taskAssignment';
-import { checkedInByRoomForProperty, roomOccupiedByStay, syncRoomOccupancy } from './lib/roomOccupancy';
+import { checkedInByRoomForProperty, roomOccupiedByStay, staysForRoomStatus, syncRoomOccupancy } from './lib/roomOccupancy';
 import { mutation, query } from './lib/functions';
 
 async function openHousekeepingByRoom(ctx: QueryCtx, propertyId: Id<'properties'>) {
@@ -277,17 +277,11 @@ export const deleteRoom = mutation({
     await requirePermission(ctx, 'rooms.delete', existingRoom.propertyId);
 
     try {
-      // Check if room has active reservations
-      const activeReservation = await ctx.db
-        .query('reservations')
-        .withIndex('by_roomId', (q) => q.eq('roomId', args.roomId))
-        .filter((q) =>
-          q.or(
-            q.eq(q.field('status'), 'confirmed'),
-            q.eq(q.field('status'), 'checked-in')
-          )
-        )
-        .first();
+      const [confirmed, inHouse] = await Promise.all([
+        staysForRoomStatus(ctx, args.roomId, 'confirmed'),
+        staysForRoomStatus(ctx, args.roomId, 'checked-in'),
+      ]);
+      const activeReservation = inHouse[0] ?? confirmed[0];
 
       if (activeReservation) {
         return { success: false, message: 'Cannot delete room - has active reservations' };

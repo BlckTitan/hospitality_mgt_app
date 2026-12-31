@@ -701,6 +701,7 @@ export default defineSchema({
   })
     .index("by_propertyId", ["propertyId"])
     .index("by_roomId", ["roomId"])
+    .index("by_roomId_and_status", ["roomId", "status"])
     .index("by_guestId", ["guestId"])
     .index("by_confirmationNumber", ["confirmationNumber"])
     .index("by_propertyId_status", ["propertyId", "status"])

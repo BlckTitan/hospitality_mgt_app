@@ -369,7 +369,7 @@ export default function MyStock() {
           propertyId: currentPropertyId as Id<'properties'>,
           barId: selectedBarId as Id<'bars'>,
           ...(targetDate ? { logDate: targetDate } : {}),
-          ...salesChoice,
+          ...(targetDate && viewingToday ? priorSalesChoice : salesChoice),
         })
         added += (response.added ?? 0) + (response.repaired ?? 0)
         lastMessage = response.message
@@ -749,8 +749,8 @@ export default function MyStock() {
               ? `Showing ${selectedDate}. An administrator reopened this day for correction. Update and finalize it in User Stock Logs.`
               : viewingToday
               ? `Date: ${selectedDate}. Opening stock is the previous shift's closing count for this bar. Sales belong to the person on rotation.`
-              : viewingYesterday && logs.some((log) => !log.isFinalized)
-                ? `Showing ${selectedDate}. Save the count and finalize it before today's stock can open.`
+              : viewingYesterday && (logs.length === 0 || logs.some((log) => !log.isFinalized))
+                ? `Showing ${selectedDate}. Add any drinks still missing from the previous close, then finalize this day before today's stock can open.`
                 : `Showing ${selectedDate}. This day's sheet is read-only.`}
           </p>
         )}
@@ -791,7 +791,7 @@ export default function MyStock() {
             {priorCarryGap?.logDate ?? 'The previous day'} is missing {missingPrior.length === 1 ? '1 drink' : `${missingPrior.length} drinks`}
           </h3>
           <p className="mt-1 text-sm text-gray-700">
-            {priorStaff.length > 0
+            {priorCarryGap?.canFill
               ? 'Today stays closed until those drinks are added to the previous sheet and that day is finalized.'
               : 'That day is already closed. An administrator must reopen it in User Stock Logs, add the missing drinks, and finalize it before today can open.'}
           </p>
@@ -802,13 +802,13 @@ export default function MyStock() {
               </li>
             ))}
           </ul>
-          {priorStaff.length > 0 && (
+          {priorCarryGap?.canFill && priorCarryGap.logDate && (
             <Button
               type="button"
               variant="dark"
               className="mt-3"
               disabled={autofilling}
-              onClick={() => fillCarryOver(priorCarryGap?.logDate)}
+              onClick={() => fillCarryOver(priorCarryGap.logDate)}
             >
               {autofilling ? 'Adding missing drinks…' : 'Add missing drinks to the previous day'}
             </Button>

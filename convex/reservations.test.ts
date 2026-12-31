@@ -303,6 +303,139 @@ describe("reservation lifecycle", () => {
     });
   });
 
+  it("refuses check-in of a later booking while an overstaying guest is still in the room", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+    const desk = asUser(t, RECEPTIONIST_SUBJECT);
+    const admin = asUser(t, ADMIN_SUBJECT);
+
+    const first = await admin.mutation(api.reservations.createReservation, {
+      ...overnightBooking(seed),
+      checkInDate: utcMidnightDaysFromNow(-7),
+      checkOutDate: utcMidnightDaysFromNow(-5),
+    });
+    expect(first.success).toBe(true);
+    expect(
+      (await desk.mutation(api.reservations.checkInReservation, { reservationId: first.id! })).success,
+    ).toBe(true);
+
+    const laterId = await t.run(async (ctx) => {
+      const firstStay = await ctx.db.get(first.id!);
+      if (!firstStay) throw new Error("First stay missing");
+      const now = Date.now();
+      return await ctx.db.insert("reservations", {
+        propertyId: seed.propertyId,
+        roomId: seed.roomId,
+        guestId: firstStay.guestId,
+        confirmationNumber: "RES-LATER-CHECKIN",
+        checkInDate: utcMidnightDaysFromNow(0),
+        checkOutDate: utcMidnightDaysFromNow(2),
+        numberOfGuests: 1,
+        rate: 25000,
+        totalAmount: 50000,
+        status: "confirmed",
+        stayKind: "overnight",
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    const blockedCreate = await desk.mutation(api.reservations.createReservation, {
+      ...overnightBooking(seed),
+      newGuest: { firstName: "Tunde", lastName: "Guest" },
+      checkInDate: utcMidnightDaysFromNow(0),
+      checkOutDate: utcMidnightDaysFromNow(2),
+    });
+    expect(blockedCreate).toMatchObject({
+      success: false,
+      message: "Room is occupied until the current guest checks out",
+    });
+
+    const blockedCheckIn = await desk.mutation(api.reservations.checkInReservation, {
+      reservationId: laterId,
+    });
+    expect(blockedCheckIn).toMatchObject({
+      success: false,
+      message: "Room is occupied until the current guest checks out",
+    });
+  });
+
+  it("still sees a checked-in guest when the room has a long cancelled history", async () => {
+    const t = createTestBackend();
+    const seed = await seedHotel(t);
+    await openFrontOfficeShift(t, seed);
+    const desk = asUser(t, RECEPTIONIST_SUBJECT);
+    const admin = asUser(t, ADMIN_SUBJECT);
+
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const guestId = await ctx.db.insert("guests", {
+        propertyId: seed.propertyId,
+        firstName: "History",
+        lastName: "Guest",
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (let i = 0; i < 500; i++) {
+        await ctx.db.insert("reservations", {
+          propertyId: seed.propertyId,
+          roomId: seed.roomId,
+          guestId,
+          confirmationNumber: `RES-OLD-${i}`,
+          checkInDate: utcMidnightDaysFromNow(-40),
+          checkOutDate: utcMidnightDaysFromNow(-38),
+          numberOfGuests: 1,
+          rate: 25000,
+          totalAmount: 50000,
+          status: "cancelled",
+          stayKind: "overnight",
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+
+    const first = await admin.mutation(api.reservations.createReservation, {
+      ...overnightBooking(seed),
+      checkInDate: utcMidnightDaysFromNow(-7),
+      checkOutDate: utcMidnightDaysFromNow(-5),
+    });
+    expect(first.success).toBe(true);
+    expect(
+      (await desk.mutation(api.reservations.checkInReservation, { reservationId: first.id! })).success,
+    ).toBe(true);
+
+    const laterId = await t.run(async (ctx) => {
+      const firstStay = await ctx.db.get(first.id!);
+      if (!firstStay) throw new Error("First stay missing");
+      const now = Date.now();
+      return await ctx.db.insert("reservations", {
+        propertyId: seed.propertyId,
+        roomId: seed.roomId,
+        guestId: firstStay.guestId,
+        confirmationNumber: "RES-LATER-HISTORY",
+        checkInDate: utcMidnightDaysFromNow(0),
+        checkOutDate: utcMidnightDaysFromNow(2),
+        numberOfGuests: 1,
+        rate: 25000,
+        totalAmount: 50000,
+        status: "confirmed",
+        stayKind: "overnight",
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    const blockedCheckIn = await desk.mutation(api.reservations.checkInReservation, {
+      reservationId: laterId,
+    });
+    expect(blockedCheckIn).toMatchObject({
+      success: false,
+      message: "Room is occupied until the current guest checks out",
+    });
+  }, 20000);
+
   it("releases a vacant room to available after inspection even if status was left occupied", async () => {
     const t = createTestBackend();
     const seed = await seedHotel(t);

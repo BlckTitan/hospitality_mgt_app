@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryGapMessage, isUncountedZeroOpening } from "./barStock";
+import { canFillCarryFromPriorClose, carryGapMessage, isUncountedZeroOpening, nextDateKey } from "./barStock";
 
 describe("isUncountedZeroOpening", () => {
   const openZero = {
@@ -50,5 +50,52 @@ describe("carryGapMessage", () => {
         "2026-12-26",
       ),
     ).toBeNull();
+  });
+});
+
+describe("canFillCarryFromPriorClose", () => {
+  it("fills the next day after the last close when that day was never opened", () => {
+    expect(nextDateKey("2026-12-29")).toBe("2026-12-30");
+    expect(
+      canFillCarryFromPriorClose({
+        today: "2026-12-31",
+        logDate: "2026-12-30",
+        latestPriorDate: "2026-12-29",
+        latestPriorOpen: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("fills the latest sheet while it is still open", () => {
+    expect(
+      canFillCarryFromPriorClose({
+        today: "2026-12-31",
+        logDate: "2026-12-30",
+        latestPriorDate: "2026-12-30",
+        latestPriorOpen: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("refuses an older day once a later sheet exists", () => {
+    expect(
+      canFillCarryFromPriorClose({
+        today: "2026-12-31",
+        logDate: "2026-12-29",
+        latestPriorDate: "2026-12-30",
+        latestPriorOpen: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("refuses the next day while the last sheet is still open", () => {
+    expect(
+      canFillCarryFromPriorClose({
+        today: "2026-12-31",
+        logDate: "2026-12-30",
+        latestPriorDate: "2026-12-29",
+        latestPriorOpen: true,
+      }),
+    ).toBe(false);
   });
 });

@@ -30,7 +30,7 @@ import { checkInRoomSettlement, collectionRefusal, depositAboveStay, incidentalT
 import { recordAudit } from './lib/audit';
 import { resolvedTransactionRef } from './lib/paymentReference';
 import { mutation, query } from './lib/functions';
-import { roomOccupiedByStay, syncRoomOccupancy } from './lib/roomOccupancy';
+import { blockingStaysForRoom, roomOccupiedByStay, syncRoomOccupancy } from './lib/roomOccupancy';
 
 function generateConfirmationNumber(timestamp: number): string {
   const date = new Date(timestamp);
@@ -111,11 +111,8 @@ async function bookingConflict(
   },
 ): Promise<string | null> {
   const now = args.now ?? Date.now();
-  const existing = await ctx.db
-    .query('reservations')
-    .withIndex('by_roomId', (q) => q.eq('roomId', args.roomId))
-    .collect();
-  const others = existing.filter((row) => row._id !== args.excludeId && isBlockingStatus(row.status));
+  const existing = await blockingStaysForRoom(ctx, args.roomId);
+  const others = existing.filter((row) => row._id !== args.excludeId);
 
   if (args.checkingIn && others.some((row) => row.status === 'checked-in')) {
     return 'Room is occupied until the current guest checks out';

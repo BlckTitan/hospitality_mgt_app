@@ -4,17 +4,30 @@ import { MutationCtx, QueryCtx } from "../_generated/server";
 type DbCtx = QueryCtx | MutationCtx;
 
 const ROOM_STAY_CAP = 500;
+const BLOCKING_STATUSES = ["pending", "confirmed", "checked-in"] as const;
 
-export async function staysForRoom(ctx: DbCtx, roomId: Id<"rooms">) {
+export async function staysForRoomStatus(
+  ctx: DbCtx,
+  roomId: Id<"rooms">,
+  status: "pending" | "confirmed" | "checked-in" | "checked-out" | "cancelled",
+) {
   return await ctx.db
     .query("reservations")
-    .withIndex("by_roomId", (q) => q.eq("roomId", roomId))
+    .withIndex("by_roomId_and_status", (q) => q.eq("roomId", roomId).eq("status", status))
+    .order("desc")
     .take(ROOM_STAY_CAP);
 }
 
+/** Pending, confirmed, and checked-in stays. A checked-in guest is not crowded out by old history. */
+export async function blockingStaysForRoom(ctx: DbCtx, roomId: Id<"rooms">) {
+  const pages = await Promise.all(
+    BLOCKING_STATUSES.map((status) => staysForRoomStatus(ctx, roomId, status)),
+  );
+  return pages.flat();
+}
+
 export async function checkedInStaysForRoom(ctx: DbCtx, roomId: Id<"rooms">) {
-  const stays = await staysForRoom(ctx, roomId);
-  return stays.filter((row) => row.status === "checked-in");
+  return await staysForRoomStatus(ctx, roomId, "checked-in");
 }
 
 export async function roomOccupiedByStay(ctx: DbCtx, roomId: Id<"rooms">) {
@@ -42,13 +55,11 @@ export async function reservationIdForHousekeeping(
   explicit?: Id<"reservations">,
 ) {
   if (explicit) return explicit;
-  const stays = await staysForRoom(ctx, roomId);
-  const inHouse = stays.find((row) => row.status === "checked-in");
-  if (inHouse) return inHouse._id;
+  const inHouse = await checkedInStaysForRoom(ctx, roomId);
+  if (inHouse[0]) return inHouse[0]._id;
   if (taskType === "stayover") return undefined;
-  const departed = stays
-    .filter((row) => row.status === "checked-out")
-    .sort((a, b) => (b.checkedOutAt ?? b.checkOutDate) - (a.checkedOutAt ?? a.checkOutDate));
+  const departed = await staysForRoomStatus(ctx, roomId, "checked-out");
+  departed.sort((a, b) => (b.checkedOutAt ?? b.checkOutDate) - (a.checkedOutAt ?? a.checkOutDate));
   return departed[0]?._id;
 }
 

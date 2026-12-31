@@ -18,11 +18,14 @@ import {
   finalizeOpenPriorShifts,
   isStockCorrectionOpen,
   barBooksOnDate,
+  canFillCarryFromPriorClose,
   carryGapMessage,
   expectedCarryOverDrinks,
   isUncountedZeroOpening,
   latestPriorBarBooks,
+  latestPriorBarDate,
   openBarBookLine,
+  priorCarryTarget,
   openPriorBarBooks,
   openPriorShifts,
   priorStockHandoverBlock,
@@ -1202,12 +1205,12 @@ export const getMyTodayStock = query({
         priorCarryGaps: viewingToday
           ? await Promise.all(
               targetIds.map(async (barId) => {
-                const priorBooks = await latestPriorBarBooks(ctx, { barId, beforeDate: today });
-                const priorDate = priorBooks[0]?.logDate;
-                if (!priorDate) {
+                const target = await priorCarryTarget(ctx, { barId, today });
+                if (!target) {
                   return {
                     barId,
                     logDate: '',
+                    canFill: false,
                     expectedCount: 0,
                     presentCount: 0,
                     missing: [],
@@ -1216,11 +1219,12 @@ export const getMyTodayStock = query({
                 }
                 return {
                   barId,
-                  logDate: priorDate,
+                  logDate: target.logDate,
+                  canFill: target.canFill,
                   ...(await sheetCarryGap(ctx, {
                     propertyId: args.propertyId,
                     barId,
-                    logDate: priorDate,
+                    logDate: target.logDate,
                   })),
                 };
               }),
@@ -1539,8 +1543,18 @@ export const autofillMyToday = mutation({
         return emptyCarryFill(correction);
       }
     } else if (logDate !== today) {
-      const priorBooks = await latestPriorBarBooks(ctx, { barId: args.barId, beforeDate: today });
-      if (priorBooks[0]?.logDate !== logDate || priorBooks.every((log) => log.isFinalized)) {
+      const latestPriorDate = await latestPriorBarDate(ctx, { barId: args.barId, beforeDate: today });
+      const priorBooks = latestPriorDate ? await barBooksOnDate(ctx, args.barId, latestPriorDate) : [];
+      const latestPriorOpen =
+        Boolean(latestPriorDate) && (priorBooks.length === 0 || priorBooks.some((log) => !log.isFinalized));
+      if (
+        !canFillCarryFromPriorClose({
+          today,
+          logDate,
+          latestPriorDate,
+          latestPriorOpen,
+        })
+      ) {
         return emptyCarryFill('Only today or the previous open shift can be filled from the prior close');
       }
     }
